@@ -1,0 +1,35 @@
+# 코단스 버그 신고 양식 (2026-12-10)
+name: 버그 신고 · Bug report
+description: 예상과 다르게 동작했어요
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 무엇이 어떻게 됐나요
+      description: 한 일과 화면에 보인 것, 기대한 것을 적어 주세요. 화면 캡처를 붙이면 빨라요.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 버전
+      description: 제목 표시줄 로고를 누르면 보여요 (예 C.0.91)
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: 사용 환경
+      options:
+        - 윈도우 PC
+        - 안드로이드 앱
+        - 휴대폰 브라우저 원격 제어
+        - 내 서버(Cloudflare)
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: 추가 정보
+      description: 대화·문서 내용, 키·토큰은 붙이지 마세요.

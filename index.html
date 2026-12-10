@@ -1,0 +1,48 @@
+<!-- 한스에디터 — 화면 뼈대 (2026-12-04) -->
+<!doctype html>
+<html lang="ko" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>코단스</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <header id="titlebar"></header>
+    <header id="toolbar"></header>
+
+    <div id="workspace">
+      <aside id="sidebar">
+        <nav id="side-tabs"></nav>
+        <div id="explorer"></div>
+        <div id="outline" hidden></div>
+      </aside>
+      <div class="resizer col" data-resize="explorer"></div>
+
+      <main id="main">
+        <div id="tabbar">
+          <div id="tabs"></div>
+          <div id="viewmodes"></div>
+          <div id="chatbtn" hidden></div>
+        </div>
+        <div id="notice" hidden></div>
+        <section id="agentdocs" hidden></section>
+
+        <div id="docarea" class="mode-source">
+          <div id="editor-pane"></div>
+          <div class="resizer col" data-resize="split"></div>
+          <div id="preview-pane"></div>
+        </div>
+
+        <div class="resizer row" data-resize="terminal" hidden></div>
+        <section id="terminal-panel" hidden></section>
+      </main>
+
+      <aside id="cheatsheet" hidden></aside>
+      <aside id="chatside" hidden></aside>
+    </div>
+
+    <footer id="statusbar"></footer>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

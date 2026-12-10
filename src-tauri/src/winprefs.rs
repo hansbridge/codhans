@@ -1,0 +1,123 @@
+// 코단스 — 윈도우 설정 알아보기(읽기만): 이 파일 형식의 기본 앱, 알림이 꺼져 있는지.
+// 기능을 쓰는 자리에서 안 되는 이유와 고치는 길을 바로 보이려고 쓴다 (2026-12-09)
+use serde::Serialize;
+use std::path::Path;
+use windows::core::HSTRING;
+use windows::Win32::System::Registry::{
+  RegGetValueW, HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+};
+
+const PUSH_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\PushNotifications";
+const NOTIFY_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
+
+fn read_number(key: &str, value: &str) -> Option<u32> {
+  let mut number = 0u32;
+  let mut size = 4u32;
+  unsafe {
+    RegGetValueW(
+      HKEY_CURRENT_USER,
+      &HSTRING::from(key),
+      &HSTRING::from(value),
+      RRF_RT_REG_DWORD,
+      None,
+      Some((&mut number as *mut u32).cast()),
+      Some(&mut size),
+    )
+    .ok()
+    .ok()?;
+  }
+  Some(number)
+}
+
+/// 윈도우 알림이 꺼져 있으면 어디서 꺼졌는지("all" 전체 · "app" 이 앱만), 켜져 있으면 null
+#[tauri::command]
+pub fn notifications_blocked(app: tauri::AppHandle) -> Option<&'static str> {
+  if read_number(PUSH_KEY, "ToastEnabled") == Some(0) {
+    return Some("all");
+  }
+  let key = format!(r"{NOTIFY_KEY}\{}", app.config().identifier);
+  (read_number(&key, "Enabled") == Some(0)).then_some("app")
+}
+
+fn read_text(root: HKEY, key: &str, value: Option<&str>) -> Option<String> {
+  let key = HSTRING::from(key);
+  let value = value.map(HSTRING::from).unwrap_or_default();
+  let mut size = 0u32;
+  unsafe {
+    RegGetValueW(root, &key, &value, RRF_RT_REG_SZ, None, None, Some(&mut size)).ok().ok()?;
+    let mut buffer = vec![0u16; size as usize / 2 + 1];
+    RegGetValueW(
+      root,
+      &key,
+      &value,
+      RRF_RT_REG_SZ,
+      None,
+      Some(buffer.as_mut_ptr().cast()),
+      Some(&mut size),
+    )
+    .ok()
+    .ok()?;
+    let text = String::from_utf16_lossy(&buffer);
+    Some(text.trim_end_matches('\0').to_string())
+  }
+}
+
+/// 사용자가 고른 앱(윈도우 11 새 자리 먼저), 없으면 형식에 등록된 기본값
+fn prog_id(ext: &str) -> Option<String> {
+  let base = format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ext}");
+  read_text(HKEY_CURRENT_USER, &format!(r"{base}\UserChoiceLatest\ProgId"), Some("ProgId"))
+    .or_else(|| read_text(HKEY_CURRENT_USER, &format!(r"{base}\UserChoice"), Some("ProgId")))
+    .or_else(|| read_text(HKEY_CLASSES_ROOT, ext, None))
+}
+
+/// 여는 명령 줄의 첫 실행 파일 경로
+fn exe_of(command: &str) -> String {
+  let command = command.trim();
+  match command.strip_prefix('"') {
+    Some(rest) => rest.split('"').next().unwrap_or_default().to_string(),
+    None => command.split(' ').next().unwrap_or_default().to_string(),
+  }
+}
+
+fn shown_name(exe: &str) -> String {
+  let stem = Path::new(exe)
+    .file_stem()
+    .map(|stem| stem.to_string_lossy().into_owned())
+    .unwrap_or_default();
+  match stem.to_lowercase().as_str() {
+    "notepad" => "메모장".into(),
+    "code" => "VS Code".into(),
+    "winword" => "Word".into(),
+    "msedge" => "Edge".into(),
+    "chrome" => "Chrome".into(),
+    _ => stem,
+  }
+}
+
+#[derive(Serialize)]
+pub struct DefaultApp {
+  /// 두 번 누르면 이 앱(지금 실행 중인 코단스)이 열리는가
+  mine: bool,
+  /// 대신 열리는 앱 이름. 정해진 앱이 없으면 빈 문자열(윈도우가 고르라고 묻는다)
+  app: String,
+}
+
+#[tauri::command]
+pub fn default_app_for(ext: String) -> Option<DefaultApp> {
+  let ext = format!(".{}", ext.trim_start_matches('.').to_lowercase());
+  let me = std::env::current_exe().ok()?;
+  let Some(id) = prog_id(&ext) else {
+    return Some(DefaultApp { mine: false, app: String::new() });
+  };
+  if id.starts_with("HansEditorC") {
+    return Some(DefaultApp { mine: true, app: String::new() });
+  }
+  let command = read_text(HKEY_CLASSES_ROOT, &format!(r"{id}\shell\open\command"), None)?;
+  let exe = exe_of(&command);
+  let mine = Path::new(&exe)
+    .canonicalize()
+    .ok()
+    .zip(me.canonicalize().ok())
+    .is_some_and(|(theirs, ours)| theirs == ours);
+  Some(DefaultApp { mine, app: shown_name(&exe) })
+}

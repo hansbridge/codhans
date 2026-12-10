@@ -1,0 +1,67 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "코단스",
+  "mainBinaryName": "CodHans",
+  "version": "0.91.0",
+  "identifier": "kr.hansbridge.editor.c",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "코단스",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 640,
+        "minHeight": 400,
+        "center": true,
+        "visible": false,
+        "focus": false,
+        "decorations": false,
+        "shadow": true,
+        "dragDropEnabled": true,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "한스브릿지",
+    "copyright": "ⓒ 2026 한스브릿지(HANSBRIDGE) 최창용. MIT License.",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
+    "resources": {
+      "icons/files/*.ico": "icons/files/",
+      "../src/manual/*": "manual/",
+      "../src/agent/*.md": "agent/",
+      "../src/agent/plugin/.claude-plugin/*": "agent/plugin/.claude-plugin/",
+      "../src/agent/plugin/skills/workroom/*": "agent/plugin/skills/workroom/"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Korean"],
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "installer-hooks.nsh"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU5MzFBMTM1NkMyRDdDNzgKUldSNGZDMXNOYUV4V1lSMXdnT1U0ZWZUd3E0Y3BVQjg0OVR1L3ZwQ3pmV2N4cXBIRDNseGhYL0YK",
+      "endpoints": ["https://github.com/hansbridge/codhans/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "quiet"
+      }
+    }
+  }
+}

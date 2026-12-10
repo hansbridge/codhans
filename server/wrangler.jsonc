@@ -1,0 +1,20 @@
+// 코단스 자기 서버 설정(공개용) — 「Deploy to Cloudflare」 버튼이 이 파일 그대로 무료 계정에 올린다 (2026-12-10)
+{
+  "name": "codhans-server",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-10",
+  "workers_dev": true,
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  // 원격 중계(방 = PC 하나, 짝짓기 칸 = 6자리 번호 하나)와 서버 한 대(열쇠 지문·알림 키·보관함 파일). 무료 요금제라 SQLite 방식만
+  "durable_objects": {
+    "bindings": [
+      { "name": "AGENT_ROOM", "class_name": "AgentRoom" },
+      { "name": "AGENT_PAIR", "class_name": "AgentPair" },
+      { "name": "SERVER", "class_name": "CodhansServer" }
+    ]
+  },
+  "migrations": [
+    { "tag": "rc-v1", "new_sqlite_classes": ["AgentRoom", "AgentPair"] },
+    { "tag": "server-v1", "new_sqlite_classes": ["CodhansServer"] }
+  ]
+}

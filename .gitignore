@@ -1,0 +1,9 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+.wrangler/
+
+# 안드로이드 빌드 부산물
+mobile/src-tauri/gen/android/.kotlin/
+mobile/src-tauri/gen/schemas/

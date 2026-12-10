@@ -1,0 +1,32 @@
+<!-- 코단스 — 에이전트 작업실 화면 뼈대: 맨 위 줄, 에이전트 목록, 탭과 탭 자리(실시간 보기: 원본·나란히·미리보기), 사장님 차례, 아래 줄 (2026-12-07) -->
+<!doctype html>
+<html lang="ko" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <title>코단스 작업실</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/workroom.css" />
+  </head>
+  <body class="workroom">
+    <header id="wr-top" data-tauri-drag-region></header>
+    <aside id="wr-agents"></aside>
+    <main id="wr-center">
+      <nav id="wr-tabs">
+        <div id="wr-tablist"></div>
+        <div id="viewmodes"></div>
+      </nav>
+      <section id="wr-stage">
+        <div id="wr-live" hidden>
+          <div id="docarea" class="mode-source">
+            <div id="editor-pane"><header id="wr-file"></header></div>
+            <div class="resizer col" data-resize="split"></div>
+            <div id="preview-pane"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <aside id="wr-turn"></aside>
+    <footer id="wr-foot"></footer>
+    <script type="module" src="/src/workroom.js"></script>
+  </body>
+</html>

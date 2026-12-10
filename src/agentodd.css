@@ -1,0 +1,96 @@
+/* 코단스 — 에이전트 안내 창·특이점 목록 모양 (2026-12-09) */
+
+.guide-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+}
+
+.guide-pair h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.guide-shared,
+.odd-preview {
+  margin: 0;
+  max-height: 340px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: 12.5px/1.6 var(--font-code);
+  color: var(--text);
+}
+
+.guide-mine {
+  width: 100%;
+  min-height: 300px;
+  resize: vertical;
+  font: 13px/1.6 var(--font-code);
+}
+
+.guide-pair .hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.odd-preview {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.odd-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.odd-row {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  padding: 9px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.odd-row:hover {
+  background: var(--hover);
+}
+
+.odd-row span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.odd-mark p {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+/* 에이전트 답 아래 「이상함」: 평소엔 흐리게, 답에 손을 올리면 또렷하게 */
+.cv-odd {
+  display: block;
+  margin: 4px 0 0 auto;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cv-agent:hover .cv-odd,
+.cv-odd:focus-visible {
+  opacity: 1;
+}
+
+.cv-odd:hover {
+  color: var(--danger, #c0392b);
+}

@@ -1,0 +1,644 @@
+/* 코단스 — 작업실 화면 모양: 편집기와 정반대인 먹색 한 판. 칸은 선 하나로 나누고,
+   주황은 사장님이 눌러야 할 것과 손 모드에만 쓴다 (2026-12-07) */
+
+body.workroom {
+  --bg: #17181b;
+  --stage: #101113;
+  --line: #2a2c31;
+  --hover: #222429;
+  --text: #d8d6d0;
+  --strong: #f4f3ef;
+  --muted: #8d9097;
+  --faint: #5d6067;
+  --accent: #e8610a;
+  --float: #202226;
+  --live: #3fb27f;
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr) 300px;
+  grid-template-rows: 40px minmax(0, 1fr) 30px;
+  grid-template-areas:
+    "top top top"
+    "agents center turn"
+    "foot foot foot";
+  user-select: none;
+  word-break: keep-all;
+}
+
+/* ── 맨 위 줄 ── */
+
+#wr-top {
+  grid-area: top;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(240px, 560px) minmax(max-content, 1fr);
+  align-items: center;
+  height: 40px;
+  padding-left: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.wr-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+}
+
+.wr-sym {
+  width: 18px;
+  height: 18px;
+}
+
+.wr-sym .up {
+  fill: var(--strong);
+}
+
+.wr-sym .lo {
+  fill: var(--muted);
+}
+
+.wr-sym .or {
+  fill: var(--accent);
+}
+
+.wr-brand strong {
+  color: var(--strong);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.wr-badge {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.wr-address-box {
+  display: flex;
+  justify-content: center;
+  padding: 0 12px;
+}
+
+.wr-address {
+  width: 100%;
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #24262b;
+  color: var(--text);
+  font: 12.5px var(--font-ui);
+  text-align: center;
+  text-overflow: ellipsis;
+  outline: none;
+}
+
+.wr-address:focus {
+  box-shadow: 0 0 0 1px var(--accent);
+  text-align: left;
+}
+
+.wr-address[readonly] {
+  cursor: default;
+}
+
+.wr-address[readonly]:focus {
+  box-shadow: none;
+  text-align: center;
+}
+
+.wr-top-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+}
+
+.wr-memory {
+  margin-right: 14px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 왼쪽: 지금 일하는 에이전트 · 보는 중 ── */
+
+#wr-agents {
+  grid-area: agents;
+  overflow: auto;
+  padding: 18px 16px;
+  border-right: 1px solid var(--line);
+}
+
+.wr-head {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wr-head.rule {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.wr-agent + .wr-agent {
+  margin-top: 14px;
+}
+
+.wr-agent-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--strong);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.wr-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--live);
+}
+
+.wr-agent.gone .wr-agent-name {
+  color: var(--muted);
+}
+
+.wr-agent.gone .wr-dot {
+  background: var(--faint);
+}
+
+.wr-agent-line {
+  margin: 3px 0 0 16px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wr-recents {
+  margin: 6px 0 0 16px;
+}
+
+.wr-recent {
+  display: block;
+  max-width: 100%;
+  padding: 2px 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wr-recent:hover .wr-recent-name {
+  text-decoration: underline;
+}
+
+.wr-recent.latest {
+  color: var(--accent);
+}
+
+.wr-empty {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12.5px;
+}
+
+.wr-empty p {
+  margin: 0 0 8px;
+}
+
+.wr-watch {
+  display: block;
+  width: calc(100% + 16px);
+  margin: 0 -8px 2px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wr-watch:hover,
+.wr-watch.on {
+  background: var(--hover);
+}
+
+.wr-watch strong,
+.wr-watch span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wr-watch strong {
+  color: var(--strong);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.wr-watch span {
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* ── 가운데: 탭 줄과 탭 자리 ── */
+
+#wr-center {
+  grid-area: center;
+  display: grid;
+  grid-template-rows: 40px minmax(0, 1fr);
+  min-width: 0;
+}
+
+#wr-tabs {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+#wr-tablist {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+#wr-tabs #viewmodes {
+  flex: none;
+  padding: 0 12px;
+}
+
+.wr-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  max-width: 230px;
+  height: 34px;
+  padding: 0 6px;
+  border-radius: 6px 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.wr-tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.wr-tab.on {
+  background: var(--strong);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.wr-tab-title {
+  overflow: hidden;
+  padding: 0 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wr-tab-pin,
+.wr-tab-close {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.wr-tab:hover .wr-tab-pin,
+.wr-tab:hover .wr-tab-close,
+.wr-tab.pinned .wr-tab-pin {
+  opacity: 1;
+}
+
+.wr-tab.pinned .wr-tab-pin {
+  color: var(--accent);
+}
+
+.wr-tab-pin:hover,
+.wr-tab-close:hover {
+  background: rgba(128, 128, 128, 0.22);
+}
+
+.wr-tab-pin .icon,
+.wr-tab-close .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.wr-tab-add {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  margin: 0 0 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.wr-tab-add:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+#wr-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--stage);
+}
+
+/* ── 실시간 보기: 원본(읽기만)·나란히·미리보기 ── */
+
+#wr-live {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  background: var(--bg);
+}
+
+#wr-live[hidden] {
+  display: none;
+}
+
+#wr-live #docarea {
+  height: 100%;
+}
+
+#wr-live #editor-pane {
+  display: flex;
+  flex-direction: column;
+}
+
+#wr-live #editor-pane .cm-editor {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+#wr-live .cm-content,
+#wr-live .cm-line {
+  user-select: text;
+}
+
+#wr-file {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.wr-file-name {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--strong);
+  font: 700 13px var(--font-code);
+  text-overflow: ellipsis;
+}
+
+.wr-file-meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+
+.wr-file-change {
+  flex: none;
+  margin-left: -4px;
+  color: var(--muted);
+}
+
+.wr-follow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.wr-follow::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--faint);
+  border-radius: 50%;
+}
+
+.wr-follow.on {
+  color: var(--text);
+}
+
+.wr-follow.on::before {
+  border-color: var(--live);
+  background: var(--live);
+}
+
+.wr-follow:hover {
+  background: var(--hover);
+}
+
+.wr-file-server {
+  overflow: hidden;
+  color: var(--accent);
+  text-overflow: ellipsis;
+}
+
+.wr-follow,
+.wr-open {
+  flex: none;
+}
+
+.wr-open {
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wr-open:hover {
+  text-decoration: underline;
+}
+
+/* 에이전트가 방금 바꾼 줄 — 잠깐 칠했다가 옅어지며 사라진다 */
+#wr-live .cm-line.wr-changed {
+  background: rgba(232, 97, 10, 0.24);
+  box-shadow: inset 3px 0 var(--accent);
+  transition:
+    background-color 1.2s,
+    box-shadow 1.2s;
+}
+
+#wr-live .cm-line.wr-changed.fading {
+  background: rgba(232, 97, 10, 0.06);
+  box-shadow: inset 3px 0 rgba(232, 97, 10, 0.3);
+}
+
+#wr-live .cm-gutterElement.wr-changed-gutter {
+  background: rgba(232, 97, 10, 0.24);
+  color: var(--strong);
+  transition: background-color 1.2s;
+}
+
+#wr-live .cm-gutterElement.wr-changed-gutter.fading {
+  background: transparent;
+}
+
+/* ── 오른쪽: 사장님 차례 ── */
+
+#wr-turn {
+  grid-area: turn;
+  overflow: auto;
+  padding: 18px;
+  border-left: 1px solid var(--line);
+}
+
+.wr-turn-title {
+  margin: 0;
+  color: var(--strong);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.wr-turn-sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.wr-ask {
+  margin-top: 22px;
+}
+
+.wr-ask + .wr-ask {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.wr-ask h3 {
+  margin: 0;
+  color: var(--strong);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.wr-ask p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.wr-ask .wr-ask-reason {
+  color: var(--text);
+}
+
+.wr-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+
+.wr-ask-command {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  max-height: 160px;
+  overflow: auto;
+  border-left: 2px solid var(--accent);
+  background: var(--active-line);
+  color: var(--strong);
+  font: 12px/1.5 var(--font-code);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.wr-ask .btn.primary {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+/* ── 아래 줄 ── */
+
+#wr-foot {
+  grid-area: foot;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding-left: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.wr-hand {
+  height: 100%;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wr-hand:hover {
+  background: var(--hover);
+}
+
+.wr-hand.on {
+  background: var(--accent);
+  color: #fff;
+}

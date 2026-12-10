@@ -1,0 +1,391 @@
+/* 코단스 사용 매뉴얼 HTML판 모양 — build.cjs가 HTML 안에 넣는다 (2026-12-08) */
+:root {
+  --bg: #fbfaf7;
+  --text: #1c1e21;
+  --soft: #44484e;
+  --muted: #6b7078;
+  --rule: #e4e1da;
+  --rule-strong: #c9c5bc;
+  --accent: #c4500a;
+  --code-bg: #f0ede6;
+  --side-bg: #f4f2ec;
+  --sans: "Pretendard", "Pretendard Variable", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --mono: "D2Coding", "Cascadia Mono", Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16181b;
+    --text: #e3e5e8;
+    --soft: #c3c7cd;
+    --muted: #8f959d;
+    --rule: #2b2f34;
+    --rule-strong: #454a51;
+    --accent: #f08a3c;
+    --code-bg: #22252a;
+    --side-bg: #1b1d21;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 16.5px;
+  line-height: 1.75;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+}
+
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 72px 28px 160px;
+}
+
+/* ── 제목 ── */
+
+h1 {
+  margin: 0 0 20px;
+  font-size: 2.25rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+h1 + p {
+  font-size: 1.125rem;
+  color: var(--soft);
+}
+
+h2 {
+  margin: 88px 0 20px;
+  padding-top: 28px;
+  border-top: 1px solid var(--rule-strong);
+  font-size: 1.6rem;
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+h2 .num,
+.toc-side .num {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+h2 .num {
+  display: inline-block;
+  min-width: 1.4em;
+}
+
+h3 {
+  margin: 44px 0 10px;
+  font-size: 1.15rem;
+  line-height: 1.45;
+  font-weight: 700;
+}
+
+h2,
+h3 {
+  scroll-margin-top: 24px;
+}
+
+h2 + h3 {
+  margin-top: 28px;
+}
+
+/* ── 본문 ── */
+
+p {
+  margin: 0 0 14px;
+}
+
+ul,
+ol {
+  margin: 0 0 16px;
+  padding-left: 1.35em;
+}
+
+li {
+  margin: 4px 0;
+}
+
+li::marker {
+  color: var(--muted);
+}
+
+ol > li::marker {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+strong {
+  font-weight: 700;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  padding: 0.12em 0.38em;
+  border-radius: 4px;
+  background: var(--code-bg);
+}
+
+pre {
+  margin: 0 0 18px;
+  padding: 16px 18px;
+  border-radius: 6px;
+  background: var(--code-bg);
+  overflow-x: auto;
+  line-height: 1.55;
+}
+
+pre code {
+  padding: 0;
+  background: none;
+  font-size: 0.86rem;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  padding: 0 0.42em;
+  border: 1px solid var(--rule-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: 0.8em;
+  line-height: 1.7;
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: 0.08em;
+}
+
+/* ── 표: 바깥 상자 없이 줄로만 ── */
+
+table {
+  width: 100%;
+  margin: 8px 0 22px;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+th {
+  padding: 8px 14px 8px 0;
+  border-bottom: 1.5px solid var(--text);
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+td {
+  padding: 10px 14px 10px 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+td:first-child {
+  font-weight: 600;
+}
+
+/* ── 그림 ── */
+
+figure {
+  margin: 26px 0 30px;
+}
+
+figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+figcaption {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+/* ── 본문 목차(좁은 화면) ── */
+
+.toc-inline h2 {
+  margin-top: 56px;
+}
+
+.toc-inline ol {
+  columns: 2;
+  column-gap: 32px;
+  padding-left: 1.6em;
+}
+
+.toc-inline li {
+  break-inside: avoid;
+}
+
+.toc-inline a {
+  color: var(--text);
+}
+
+/* ── 왼쪽 목차(넓은 화면) ── */
+
+.toc-side {
+  display: none;
+}
+
+@media (min-width: 1200px) {
+  body {
+    padding-left: 280px;
+  }
+
+  .toc-inline {
+    display: none;
+  }
+
+  .toc-side {
+    display: block;
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: 280px;
+    padding: 40px 18px 60px 28px;
+    overflow-y: auto;
+    background: var(--side-bg);
+    border-right: 1px solid var(--rule);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  .toc-title {
+    display: block;
+    margin-bottom: 26px;
+    color: var(--text);
+    font-size: 1.05rem;
+    font-weight: 800;
+    line-height: 1.35;
+  }
+
+  .toc-title span {
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .toc-title:hover {
+    text-decoration: none;
+  }
+
+  .toc-side ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .toc-side > ol > li {
+    margin: 0 0 6px;
+  }
+
+  .toc-side > ol > li > a {
+    font-weight: 700;
+  }
+
+  .toc-side .num {
+    display: inline-block;
+    min-width: 1.7em;
+  }
+
+  .toc-side ol ol {
+    margin: 2px 0 10px 1.7em;
+  }
+
+  .toc-side ol ol li {
+    margin: 0;
+  }
+
+  .toc-side a {
+    display: block;
+    padding: 3px 0;
+    color: var(--soft);
+  }
+
+  .toc-side ol ol a {
+    color: var(--muted);
+  }
+
+  .toc-side a.on {
+    color: var(--accent);
+  }
+
+  .toc-side a:hover {
+    color: var(--text);
+    text-decoration: none;
+  }
+}
+
+@media (max-width: 640px) {
+  main {
+    padding: 40px 18px 100px;
+  }
+
+  h1 {
+    font-size: 1.8rem;
+  }
+
+  h2 {
+    margin-top: 64px;
+    font-size: 1.35rem;
+  }
+
+  .toc-inline ol {
+    columns: 1;
+  }
+
+  table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+@media print {
+  body {
+    padding-left: 0;
+    background: #fff;
+    color: #000;
+  }
+
+  .toc-side {
+    display: none;
+  }
+
+  .toc-inline {
+    display: block;
+  }
+
+  h2 {
+    break-before: page;
+  }
+}

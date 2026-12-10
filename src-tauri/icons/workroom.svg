@@ -1,0 +1,10 @@
+<!-- 한스에디터 C 작업실 창·작업 표시줄 아이콘 원본: 먹색 판에 브랜드 기호, workroom.png(256)로 그려 씀 (2026-12-07) -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#17181B"/>
+  <rect x="8" y="8" width="496" height="496" rx="106" fill="none" stroke="#3A3D44" stroke-width="16"/>
+  <svg x="96" y="100" width="320" height="320" viewBox="25 20 570 575">
+    <path d="M35 355 420 228V458L35 585Z" fill="#8B939E"/>
+    <path d="M215 382 420 314V420Z" fill="#E8610A"/>
+    <path d="M215 152 585 30V260L215 382Z" fill="#F4F6F8"/>
+  </svg>
+</svg>

@@ -1,0 +1,16 @@
+# 코단스 제안 양식 (2026-12-10)
+name: 제안 · Idea
+description: 이런 게 있으면 좋겠어요
+labels: [idea]
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: 언제 불편했나요
+      description: 어떤 일을 하다가, 무엇이 귀찮거나 아쉬웠는지 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: wish
+    attributes:
+      label: 어떻게 되면 좋을까요

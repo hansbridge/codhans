@@ -1,0 +1,67 @@
+[package]
+name = "hanseditor-c"
+version = "0.91.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["unstable", "image-png", "tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+serde = { version = "1", features = ["derive"] }
+# 에이전트 설정 파일(~/.claude.json)을 고칠 때 항목 순서를 그대로 두기
+serde_json = { version = "1", features = ["preserve_order"] }
+memchr = "2"
+ruzstd = "0.9"
+encoding_rs = "0.8"
+portable-pty = "0.9"
+tiny_http = "0.12"
+trash = "5"
+tauri-plugin-updater = "2"
+# 에이전트가 답을 기다릴 때 윈도우 알림(시험 창에서는 붙이지 않는다)
+tauri-plugin-notification = "2"
+# 깃허브 요청 통로 — 업데이터가 이미 쓰는 부품이라 새로 늘지 않는다
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+base64 = "0.23"
+# 구글 허용 받기의 PKCE(S256) — 화면 엔진이 이미 쓰는 판
+sha2 = "0.11"
+# 창을 내렸을 때 화면 엔진 메모리 줄이기 — 화면 엔진(wry)이 이미 쓰는 판과 같게
+webview2-com = "0.39"
+windows-core = "0.62"
+# 작업실 중계 — 화면 엔진이 이미 쓰는 tokio에 통신 기능만 켜고, 웹소켓 부품을 더한다
+tokio = { version = "1", features = ["net", "time", "macros", "sync", "io-util"] }
+tokio-tungstenite = "0.29"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+# 작업실 제어 통로의 1회용 열쇠
+getrandom = "0.3"
+# 작업실 실시간 보기 — 레포의 파일이 바뀌는 것을 지켜보기
+notify = { version = "8", default-features = false }
+# 작업실 창을 작업 표시줄에서 따로 보이게 하기, 작업실 메모리 재기, 기록 파일 날짜(이 PC 시각),
+# 작업실이 켠 개발 서버를 자식 프로세스까지 묶어 끄기(job)
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Storage_EnhancedStorage",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_JobObjects",
+  "Win32_System_ProcessStatus",
+  "Win32_System_Registry",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"

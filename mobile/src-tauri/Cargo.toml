@@ -1,0 +1,25 @@
+# 코단스 안드로이드판 — Rust 쪽 묶음 설정. 파일·미리보기 코드는 PC판 것을 그대로 쓴다 (2026-12-06)
+[package]
+name = "hanseditor-mobile"
+version = "0.91.0"
+edition = "2021"
+
+[lib]
+name = "hanseditor_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+encoding_rs = "0.8"
+tiny_http = "0.12"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"

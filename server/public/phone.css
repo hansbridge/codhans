@@ -1,0 +1,337 @@
+/* 코단스 휴대폰 보관함 화면 — 앱 밝은 테마 값을 그대로 쓴다 (2026-12-10) */
+:root {
+  --text: #1d2024;
+  --strong: #000;
+  --muted: #646b73;
+  --faint: #a2a8ae;
+  --line: #e6e4e1;
+  --hover: #f4f3f1;
+  --accent: #e0590a;
+  --accent-soft: rgba(224, 89, 10, 0.12);
+  --link: #1f5fbf;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0 20px 60px;
+  background: #fff;
+  color: var(--text);
+  font:
+    15px/1.6 Pretendard,
+    "Apple SD Gothic Neo",
+    "Malgun Gothic",
+    system-ui,
+    sans-serif;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-text-size-adjust: 100%;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+h1 {
+  margin: 22px 0 0;
+  color: var(--strong);
+  font-size: 24px;
+}
+
+/* 입장·잠금 풀기 */
+
+body.login main,
+.unlock {
+  max-width: 380px;
+  margin: 18vh auto 0;
+}
+
+body.login p,
+.unlock p {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+
+.warn {
+  color: var(--accent) !important;
+  font-weight: 600;
+}
+
+form {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.unlock form {
+  flex-direction: column;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid #cfd3d8;
+  border-radius: 8px;
+  color: var(--strong);
+  font-size: 17px;
+}
+
+form button,
+.primary {
+  padding: 11px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+.textbutton {
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: underline;
+}
+
+/* 목록 */
+
+/* PC가 마지막으로 올린 때: 며칠 지난 내용인지 맨 위에서 바로 보이게 */
+.fresh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.fresh strong {
+  color: var(--strong);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.fresh strong.old {
+  color: var(--accent);
+}
+
+.seg {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 18px;
+  margin: 14px -20px 0;
+  padding: 10px 20px 0;
+  overflow-x: auto;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.seg button {
+  padding: 0 0 9px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.seg button.on {
+  color: var(--strong);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.seg em {
+  margin-left: 4px;
+  color: var(--accent);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.find {
+  width: 100%;
+  margin: 14px 0 2px;
+  font-size: 15px;
+}
+
+.lead {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.lead b {
+  color: var(--strong);
+}
+
+.it {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.it > button.head {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--strong);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.it small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.acc {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ctx {
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+.ctx b {
+  display: block;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ctx .said + .said {
+  margin-top: 4px;
+}
+
+.ctx .said span {
+  margin-right: 6px;
+  color: var(--faint);
+}
+
+.acts {
+  display: flex;
+  gap: 20px;
+  margin-top: 12px;
+}
+
+.acts button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.acts button.mark {
+  color: var(--accent);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-size: inherit;
+  text-align: left;
+}
+
+.text {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+
+mark {
+  background: var(--accent-soft);
+  color: var(--strong);
+  font-weight: 600;
+}
+
+.more {
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.empty {
+  padding: 40px 0;
+  color: var(--muted);
+}
+
+/* 문서 보기 */
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+}
+
+.viewer header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.viewer header strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--strong);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.viewer header button {
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.viewer pre {
+  flex: 1;
+  margin: 0;
+  padding: 16px 20px 40px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font:
+    14px/1.7 Pretendard,
+    "Apple SD Gothic Neo",
+    sans-serif;
+}
+
+.viewer iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
