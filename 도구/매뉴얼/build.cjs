@@ -84,7 +84,7 @@ if (open) side.push("</ol></li>");
 const css = fs.readFileSync(path.join(__dirname, "style.css"), "utf8");
 const script = fs.readFileSync(path.join(__dirname, "spy.js"), "utf8");
 
-const html = `<!-- 코단스 사용 매뉴얼 (2026-12-08) — 코단스 C.0.91(내부 0.91.0) 기준. 내용은 사용매뉴얼.md와 같다 -->
+const html = `<!-- 코단스 사용 매뉴얼 (2026-12-08) — 코단스 C.0.91.1(내부 0.91.1) 기준. 내용은 사용매뉴얼.md와 같다 -->
 <!doctype html>
 <html lang="ko">
 <head>

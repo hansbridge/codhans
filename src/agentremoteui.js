@@ -33,7 +33,7 @@ function pairingView(pairing, onCancel) {
         el("p.rm-label", {}, "다른 기기에서 이 페어링 코드를 입력하거나 QR을 스캔하세요"),
         el("strong.rm-code", {}, `${pairing.code.slice(0, 3)} ${pairing.code.slice(3)}`),
         el("p.rm-note", {}, [
-          "다른 PC 코단스의 「다른 PC 원격 제어」, 또는 브라우저에서 ",
+          "다른 PC 코단스의 「다른 PC 원격 제어」, 휴대폰 코단스의 「에이전트」, 또는 브라우저에서 ",
           el("span.rm-link", {}, pairing.link.replace(/#.*/, "")),
           " — 5분 동안 쓸 수 있어요.",
         ]),

@@ -25,11 +25,13 @@ import {
   withinDays,
   sortDocs,
   summaryBlock,
+  showDemo,
 } from "./agentdata.js";
 import { renderQuestions, renderNew, renderSaid, newCount, resetSaidPaging } from "./agentviews.js";
 import { renderSessions, sessionsCount, watchLive, selectChat, side } from "./agentsessions.js";
 import { isImage, isShot, thumb, showImages } from "./agentimages.js";
 import { actionName } from "./agentnames.js";
+import { sampleData } from "./agentsample.js";
 import {
   cloudStatus,
   mergeRemote,
@@ -64,6 +66,8 @@ const FIRST_REFRESH = 90_000;
 const REFRESH_EVERY = 15 * 60_000;
 
 let localData = null;
+/** 예시로 둘러보는 동안 치워 둔 실제 기록 */
+let keptData = null;
 let loading = false;
 let progress = null;
 let failure = "";
@@ -91,7 +95,8 @@ const SESSION_CHOICES = 200;
 /* ── 불러오기 ── */
 
 export async function load({ quiet = false, pick = false } = {}) {
-  if (loading) return;
+  if (loading || (state.demo && !pick)) return;
+  if (pick && state.demo) showDemo(false);
   loading = true;
   failure = "";
   if (!quiet) render();
@@ -117,13 +122,31 @@ export async function load({ quiet = false, pick = false } = {}) {
 /** 이 PC 기록과 다른 기기에서 내려받은 기록을 합쳐 화면 자료로 만든다. */
 function applyData() {
   if (!localData) return;
-  state.data = prepare(mergeRemote(localData));
+  state.data = prepare(state.demo ? localData : mergeRemote(localData));
   if (isDocsViewOpen()) render();
   announceCount();
   document.dispatchEvent(new CustomEvent("agent-data-ready"));
 }
 
+document.addEventListener("agent-demo", () => {
+  if (state.demo) {
+    keptData = localData;
+    localData = sampleData();
+    state.seenBase = 0;
+  } else {
+    localData = keptData;
+    keptData = null;
+    state.seenBase = lastSeen();
+    state.data = null;
+  }
+  opened.clear();
+  sessionFilter = "";
+  applyData();
+  render();
+});
+
 function announceCount() {
+  if (state.demo) return;
   const count = waitingCount();
   if (count !== settings.agentWaiting) setSetting("agentWaiting", count);
   document.dispatchEvent(new CustomEvent("docs-view-toggled"));
@@ -659,6 +682,7 @@ function phoneEmpty() {
       { type: "button", onclick: () => load({ pick: true }) },
       "암호화 파일 열기",
     ),
+    el("button.btn", { type: "button", onclick: () => showDemo(true) }, "예시로 둘러보기"),
   ]);
 }
 
@@ -700,11 +724,17 @@ function freshLine() {
   ]);
 }
 
+const demoLine = () =>
+  el("p.ad-demo", {}, [
+    el("span", {}, "예시 화면이에요"),
+    el("button.btn", { type: "button", onclick: () => showDemo(false) }, "나가기"),
+  ]);
+
 function render() {
   const focused = document.activeElement?.classList.contains("ag-find");
   setChildren(
     host,
-    freshLine(),
+    state.demo ? demoLine() : freshLine(),
     settings.agentHeadFolded
       ? null
       : el("header.ad-head", {}, [
@@ -715,6 +745,8 @@ function render() {
     tab === "docs" && state.data ? docControls() : null,
     el(`div.ad-list.tab-${tab}`),
   );
+  // 좁은 화면에서는 칸 이름 줄이 옆으로 밀린다 — 고른 칸의 이름이 늘 보이게
+  host.querySelector(".ag-tab.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   host.classList.toggle("busy", loading);
   renderBody();
   if (focused) host.querySelector(".ag-find")?.focus();
@@ -739,10 +771,13 @@ export function showDocsView() {
 
 export function hide() {
   if (!isDocsViewOpen()) return;
+  // 예시는 이 화면을 닫으면 끝난다. 예시 숫자가 책장 버튼에 남지 않게 한다
+  const wasDemo = state.demo;
   main.classList.remove("docs-view");
   host.hidden = true;
   // 「새로」는 이 화면을 마지막으로 보신 때부터 센다
-  if (openedAt) setSeen(openedAt);
+  if (wasDemo) showDemo(false);
+  else if (openedAt) setSeen(openedAt);
   sessionFilter = "";
   watchLive(false);
   document.dispatchEvent(new CustomEvent("docs-view-toggled"));

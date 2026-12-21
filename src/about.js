@@ -84,6 +84,8 @@ export async function showAbout() {
       el("dd", {}, link("github.com/hansbridge/codhans", "https://github.com/hansbridge/codhans")),
       el("dt", {}, "버그·제안"),
       el("dd", {}, link("깃허브 이슈", "https://github.com/hansbridge/codhans/issues")),
+      el("dt", {}, "개인정보"),
+      el("dd", {}, link("개인정보처리방침", "https://hansbridge.co.kr/privacy/codhans")),
     ]),
     el("p.about-copy", {}, "ⓒ 2026 HANSBRIDGE · MIT 라이선스 · 무료"),
   ]);

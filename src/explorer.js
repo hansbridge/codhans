@@ -7,8 +7,24 @@ import { IS_ANDROID, RUNNABLE_EXT, isUri, openLink } from "./platform.js";
 import * as docfiles from "./docfiles.js";
 import * as github from "./github.js";
 import { settings, setSetting, pushRecentFolder } from "./store.js";
-import { docs, openPath, renderTabs, openWithDialog } from "./docs.js";
-import { isFavorite, toggleFavorite, moveFavorite, renameFavorite } from "./favorites.js";
+import { docs, openPath, closeDoc, renderTabs, openWithDialog } from "./docs.js";
+import {
+  isFavorite,
+  isGroup,
+  toggleFavorite,
+  moveFavorite,
+  renameFavorite,
+  favoriteTree,
+  favoriteCount,
+  groupChoices,
+  createGroup,
+  renameGroup,
+  removeGroup,
+  toggleGroup,
+  setAlias,
+  addToGroup,
+  DRIVE_GROUP,
+} from "./favorites.js";
 import {
   el,
   icon,
@@ -62,6 +78,8 @@ let selected = null;
 let selectedIsDir = false;
 const expanded = new Set();
 const children = new Map();
+/** 읽지 못한 폴더와 그 이유 — 알림이 사라진 뒤에도 빈 폴더로 보이지 않게 그 자리에 둔다 */
+const failed = new Map();
 let query = "";
 let results = [];
 let searchToken = 0;
@@ -78,13 +96,14 @@ export function currentFolder() {
 /* ── 목록 불러오기 ── */
 
 async function load(dir) {
+  failed.delete(dir);
   try {
     children.set(dir, await api.listDir(dir));
   } catch (error) {
     children.set(dir, []);
     if (connectionLost(dir, error)) lostToast(dir, (next) => setRoot(next));
     else if (await gone(dir, error)) forget(dir);
-    else toast(`폴더를 읽지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    else failed.set(dir, errorText(error));
   }
 }
 
@@ -113,12 +132,29 @@ async function openPlace(path) {
   if (next) await setRoot(next);
 }
 
+/** 깃허브 주소가 가리키는 저장소·폴더를 탐색기에 열고, 파일 주소면 그 파일까지 연다 */
+async function openGithubAddress(text) {
+  const { path, dir } = await github.openAddress(text);
+  await setRoot(dir ? path : dirname(path));
+  if (!dir) await openPath(path);
+}
+
+async function askGithubAddress() {
+  const text = await promptDialog("깃허브 주소로 열기", "", "https://github.com/소유자/저장소", "열기");
+  if (!text) return;
+  await openGithubAddress(text).catch((error) => toast(errorText(error), { tone: "danger" }));
+}
+
+const openGithub = () =>
+  github.isConnected() ? openPlace(github.GITHUB_ROOT) : setRoot(github.GITHUB_ROOT);
+
 /** 탐색기 「저장 위치」 메뉴 끝에 붙는 깃허브 항목 */
 function githubPlaces(fallback) {
   if (!github.isAvailable()) return [];
   return [
     "-",
-    { label: "깃허브 — 읽기 전용", icon: "cloud", action: () => openPlace(github.GITHUB_ROOT) },
+    { label: "깃허브 — 읽기 전용", icon: "cloud", action: openGithub },
+    github.isConnected() ? { label: "깃허브 주소로 열기", icon: "link", action: askGithubAddress } : null,
     github.isConnected()
       ? {
           label: "깃허브 연결 끊기",
@@ -133,10 +169,49 @@ function githubPlaces(fallback) {
   ].filter(Boolean);
 }
 
-async function openFolderPicker() {
-  const picked = await api.android.pickFolder();
-  if (picked) await setRoot(picked);
+/** 「모든 파일 접근」으로 보는 휴대폰 전체의 맨 위. 폴더 이름이 사용자 번호(0)라 화면에는 「휴대폰 전체」로 보인다 */
+const isPhoneRoot = (path) => IS_ANDROID && /^\/storage\/emulated\/\d+$/.test(path);
+
+/** 안드로이드는 휴대폰 맨 위·Download·드라이브 맨 위를 고르지 못하게 막는다. 그 화면에서 그냥 돌아온 사람에게 한 번 알린다 */
+let pickerHintShown = false;
+
+async function openFolderPicker(near) {
+  const picked = await api.android.pickFolder(near);
+  if (!picked) {
+    if (!pickerHintShown) {
+      pickerHintShown = true;
+      toast("휴대폰 맨 위·Download, 드라이브 맨 위·내 드라이브는 통째로 고를 수 없어요. 한 단계 안의 폴더를 골라 주세요", { duration: 9000 });
+    }
+    return null;
+  }
+  if (!isPhoneRoot(picked)) pushRecentFolder(picked);
+  // 구글 드라이브 폴더는 「구글 드라이브」 묶음에 모아 드라이브 맨 위처럼 쓰게 한다
+  if (isDrivePath(picked)) addToGroup(picked, DRIVE_GROUP, "구글 드라이브");
+  await setRoot(picked);
+  return picked;
 }
+
+/** 파일 하나만 골라 연 문서를 폴더째 다시 연다. 고른 폴더 안의 같은 이름 문서로 이어 준다 */
+async function reopenInFolder(doc) {
+  const picked = await openFolderPicker(doc.path);
+  if (!picked) return;
+  const found = (await api.searchFiles(picked, doc.name)).find(
+    (entry) => !entry.dir && basename(entry.path) === doc.name,
+  );
+  if (!found) {
+    toast(`고른 폴더에 「${doc.name}」이 없어요. 문서가 든 폴더를 골라 주세요`);
+    return;
+  }
+  await openPath(found.path);
+  // 이미지 없이 열렸던 탭은 닫는다. 저장 안 한 글이 있으면 남긴다
+  if (!doc.dirty && found.path !== doc.path) await closeDoc(doc);
+}
+
+document.addEventListener("open-doc-folder", (event) => {
+  reopenInFolder(event.detail).catch((error) =>
+    toast(`폴더를 열지 못했어요 — ${errorText(error)}`, { tone: "danger" }),
+  );
+});
 
 /** 최근 연 폴더·파일 한 줄. 권한이 사라졌으면 「다시 골라 주세요」를 달고, 누르면 그 자리에서 파일 선택 창을 연다 */
 function recentPlace(path, dir, granted) {
@@ -160,7 +235,7 @@ async function recentPlaces() {
   return [
     ...settings.recentFolders.slice(0, 5).map((path) => recentPlace(path, true, granted)),
     ...settings.recent
-      .filter(isUri)
+      .filter((path) => !github.isGithub(path))
       .slice(0, 6)
       .map((path) => recentPlace(path, false, granted)),
   ];
@@ -176,7 +251,7 @@ async function androidPlaces() {
   const recents = await recentPlaces();
   return [
     { label: "파일 열기", icon: "fileText", action: openWithDialog },
-    { label: "폴더 열기", icon: "open", action: openFolderPicker },
+    { label: "폴더 열기", icon: "open", action: () => openFolderPicker() },
     {
       label: "휴대폰 전체",
       icon: "phone",
@@ -195,7 +270,8 @@ async function androidPlaces() {
 export async function setRoot(path) {
   root = path.replace(/[\\/]+$/, "") || path;
   if (/^[A-Za-z]:$/.test(root)) root += "\\";
-  setSetting("explorerRoot", root);
+  // 주소를 받는 화면은 다음에 켤 때 다시 열지 않는다
+  if (root !== github.GITHUB_ROOT || github.isConnected()) setSetting("explorerRoot", root);
   if (isUri(root)) pushRecentFolder(root);
   expanded.clear();
   children.clear();
@@ -347,7 +423,12 @@ async function trashEntry(entry) {
 }
 
 document.addEventListener("favorites-changed", () => render());
-window.addEventListener("focus", () => !query && refresh());
+refreshFavGranted();
+// 로그인 없이 보는 깃허브는 볼 수 있는 횟수가 적어 저절로 다시 읽지 않는다
+window.addEventListener("focus", () => {
+  if (!query && !(github.isGithub(root) && !github.isConnected())) refresh();
+  refreshFavGranted();
+});
 
 const favoriteItem = (path) => ({
   label: isFavorite(path) ? "즐겨찾기에서 제거" : "즐겨찾기에 추가",
@@ -521,6 +602,10 @@ function row(entry, depth, detail = null) {
 }
 
 function treeRows(dir, depth, out) {
+  if (failed.has(dir)) {
+    const why = `폴더를 읽지 못했어요 — ${failed.get(dir)}`;
+    out.push(el("p.ex-note.danger", { style: `--depth:${depth}` }, why));
+  }
   for (const entry of children.get(dir) || []) {
     out.push(row(entry, depth));
     if (entry.dir && expanded.has(entry.path)) treeRows(entry.path, depth + 1, out);
@@ -532,17 +617,22 @@ function treeRows(dir, depth, out) {
 function rootPlace() {
   if (isUri(root)) return { trail: docfiles.docTrail(root), home: "고른 폴더" };
   if (github.isGithub(root)) return { trail: github.githubTrail(root), home: "읽기 전용" };
+  if (isPhoneRoot(root)) return { trail: "내장 저장공간", home: "" };
   return { trail: root, home: root };
 }
 
 function header() {
-  const name = basename(root) || root;
+  const name = isPhoneRoot(root) ? "휴대폰 전체" : basename(root) || root;
   const { trail, home } = rootPlace();
   const place = trail === name ? home : trail;
   return el("div.ex-head", {}, [
     el("div.ex-root", { title: root }, [el("strong", {}, name), el("span", {}, place)]),
     el("div.ex-tools", {}, [
-      iconButton("up", "상위 폴더", () => dirname(root) && setRoot(dirname(root))),
+      iconButton(
+        "up",
+        "상위 폴더",
+        () => !isPhoneRoot(root) && dirname(root) && setRoot(dirname(root)),
+      ),
       IS_ANDROID
         ? iconButton("fileText", "파일 열기 — 휴대폰·구글 드라이브·원드라이브 등", openWithDialog)
         : null,
@@ -577,16 +667,42 @@ function header() {
             if (cwd) setRoot(cwd);
             else toast("열린 터미널이 없어요");
           }),
-      iconButton("refresh", "새로고침", refresh),
+      iconButton("refresh", "새로고침", () => {
+        github.forgetTrees();
+        refresh();
+      }),
     ]),
   ]);
 }
 
 /* ── 즐겨찾기: 폴더는 탐색기 맨 위로, 파일은 바로 열기. 끌어서 순서를 바꾼다 ── */
 
-let dragging = null;
+// 화면의 즐겨찾기 줄이 가리키는 칸: 항목은 { path }, 묶음은 { id }
+const favTargets = new WeakMap();
+let favGranted = null;
+
+/** 안드로이드에서 고른 폴더는 권한이 풀릴 수 있어, 즐겨찾기를 그릴 때 한 번 읽어 둔다 */
+function refreshFavGranted() {
+  if (!IS_ANDROID) return;
+  docfiles
+    .grantedSet()
+    .then((set) => {
+      favGranted = set;
+      render();
+    })
+    .catch(() => {});
+}
+
+const isDrivePath = (path) => path.startsWith("content://com.google.android.apps.docs.storage");
 
 async function openFavorite(path) {
+  if (IS_ANDROID && isUri(path) && favGranted && !docfiles.hasAccess(path, favGranted)) {
+    const picked = await (extname(path) ? api.android.pickFile() : api.android.pickFolder());
+    if (!picked) return;
+    renameFavorite(path, picked);
+    refreshFavGranted();
+    path = picked;
+  }
   const kind = await api.pathKind(path).catch((error) => {
     if (connectionLost(path, error)) lostToast(path, (next) => openFavorite(next));
     else toast(`열지 못했어요 — ${errorText(error)}`, { tone: "danger" });
@@ -598,8 +714,33 @@ async function openFavorite(path) {
   else toast("찾을 수 없는 경로예요. 삭제됐거나 옮겨졌어요");
 }
 
-function favoriteMenu(path, event) {
+/** 「묶음으로 옮기기」 하위 목록. 묶음을 옮길 때는 자기와 그 안의 묶음을 뺀다 */
+function moveTargets(what, event) {
+  const choices = groupChoices(what.id || null).map((choice) => ({
+    label: `${"\u3000".repeat(choice.depth)}${choice.name}`,
+    icon: "folder",
+    action: () => moveFavorite(what, { into: choice.id }),
+  }));
+  menu(
+    [{ label: "맨 위(묶음 밖)", icon: "up", action: () => moveFavorite(what) }, ...choices],
+    event.clientX,
+    event.clientY,
+  );
+}
+
+async function askGroupName(title, initial = "") {
+  const name = (await promptDialog(title, initial, "예: 업무, 구글 드라이브", "확인"))?.trim();
+  return name || null;
+}
+
+async function newGroup(parentId = null) {
+  const name = await askGroupName(parentId ? "안에 만들 묶음 이름" : "새 묶음 이름");
+  if (name) createGroup(name, parentId);
+}
+
+function favoriteMenu(node, event) {
   event.preventDefault();
+  const { path } = node;
   menu(
     [
       extname(path)
@@ -616,8 +757,23 @@ function favoriteMenu(path, event) {
         desktop: true,
         action: () => api.revealPath(path),
       },
-      { label: "경로 복사", icon: "copy", action: () => navigator.clipboard.writeText(path) },
+      isUri(path)
+        ? null
+        : { label: "경로 복사", icon: "copy", action: () => navigator.clipboard.writeText(path) },
       "-",
+      {
+        label: "즐겨찾기 이름 바꾸기",
+        icon: "pencil",
+        action: async () => {
+          const alias = await promptDialog(
+            "즐겨찾기에 보일 이름 (비우면 원래 이름)",
+            node.alias || basename(path),
+            basename(path),
+          );
+          if (alias !== null) setAlias(path, alias.trim() === basename(path) ? "" : alias.trim());
+        },
+      },
+      { label: "묶음으로 옮기기", icon: "folderInput", action: () => moveTargets({ path }, event) },
       { label: "즐겨찾기에서 제거", icon: "star", action: () => toggleFavorite(path) },
     ].filter(Boolean),
     event.clientX,
@@ -625,47 +781,171 @@ function favoriteMenu(path, event) {
   );
 }
 
-function favoriteRow(path) {
+function groupMenu(group, event) {
+  event.preventDefault();
+  menu(
+    [
+      { label: "안에 새 묶음", icon: "folderPlus", action: () => newGroup(group.id) },
+      {
+        label: "묶음 이름 바꾸기",
+        icon: "pencil",
+        action: async () => {
+          const name = await askGroupName("묶음 이름", group.name);
+          if (name) renameGroup(group.id, name);
+        },
+      },
+      {
+        label: "묶음 옮기기",
+        icon: "folderInput",
+        action: () => moveTargets({ id: group.id }, event),
+      },
+      "-",
+      {
+        label: "묶음 풀기 (안의 항목은 남음)",
+        icon: "trash",
+        action: () => removeGroup(group.id),
+      },
+    ],
+    event.clientX,
+    event.clientY,
+  );
+}
+
+/** 마우스 아래의 놓을 자리. 묶음 줄의 윗부분은 그 앞, 나머지는 그 안. 맨 위 제목 줄은 묶음 밖 맨 끝 */
+function dropPlace(x, y) {
+  const under = document.elementFromPoint(x, y);
+  const row = under?.closest(".fav, .fav-head");
+  if (!row) return null;
+  if (row.matches(".fav-head")) return { row, mark: "drop-into", to: {} };
+  const target = favTargets.get(row);
+  const box = row.getBoundingClientRect();
+  return target.id && y - box.top > box.height * 0.35
+    ? { row, target, mark: "drop-into", to: { into: target.id } }
+    : { row, target, mark: "drop-before", to: { before: target } };
+}
+
+/**
+ * PC에서 끌어 옮기기. 파일을 창에 끌어다 여는 기능(dragDropEnabled)이 켜져 있으면
+ * 윈도우에서는 웹의 dragover·drop이 오지 않아 포인터를 직접 따라간다
+ */
+function startFavDrag(event, moving) {
+  if (event.pointerType !== "mouse" || event.button !== 0) return;
+  const row = event.currentTarget;
+  const start = [event.clientX, event.clientY];
+  let dragging = false;
+  let place = null;
+  row.setPointerCapture(event.pointerId);
+
+  const unmark = () => place?.row.classList.remove("drop-before", "drop-into");
+
+  const onMove = ({ clientX, clientY }) => {
+    dragging ||= Math.hypot(clientX - start[0], clientY - start[1]) > 5;
+    if (!dragging) return;
+    row.classList.add("dragging");
+    unmark();
+    place = dropPlace(clientX, clientY);
+    place?.row.classList.add(place.mark);
+  };
+
+  const finish = (endEvent) => {
+    row.removeEventListener("pointermove", onMove);
+    row.removeEventListener("pointerup", finish);
+    row.removeEventListener("pointercancel", finish);
+    row.classList.remove("dragging");
+    unmark();
+    if (!dragging) return;
+    // 끌고 나서 손을 떼는 것은 누른 것이 아니다
+    const skipClick = (click) => click.stopPropagation();
+    window.addEventListener("click", skipClick, true);
+    setTimeout(() => window.removeEventListener("click", skipClick, true));
+    if (endEvent.type === "pointerup" && place && place.row !== row) moveFavorite(moving, place.to);
+  };
+
+  row.addEventListener("pointermove", onMove);
+  row.addEventListener("pointerup", finish);
+  row.addEventListener("pointercancel", finish);
+}
+
+/** 끌어 옮길 수 있는 즐겨찾기 줄 */
+function favRow(spec, target, props, children) {
+  const row = el(spec, { ...props, onpointerdown: (event) => startFavDrag(event, target) }, children);
+  favTargets.set(row, target);
+  return row;
+}
+/** 즐겨찾기 줄 옆의 「어디에 있는지」. 휴대폰 맨 위는 내부 이름이 「0」이라 「휴대폰」으로 쓴다 */
+function parentLabel(path) {
+  const parent = dirname(path);
+  return isPhoneRoot(parent) ? "휴대폰" : basename(parent);
+}
+
+const indent = (depth) => ({ style: `padding-left: ${14 + depth * 16}px` });
+
+function favoriteRow(node, depth) {
+  const { path } = node;
   const name = basename(path) || path;
-  return el(
+  const lost = IS_ANDROID && isUri(path) && favGranted && !docfiles.hasAccess(path, favGranted);
+  return favRow(
     "div.fav",
+    { path },
     {
-      title: `${path}\n드래그해 순서를 바꿀 수 있어요`,
-      draggable: true,
+      ...indent(depth),
+      title: `${isUri(path) ? name : path}\n${IS_ANDROID ? "길게 눌러" : "끌거나 오른쪽 클릭해"} 옮기거나 이름을 바꿔요`,
       onclick: () => openFavorite(path),
-      oncontextmenu: (event) => favoriteMenu(path, event),
-      ondragstart: (event) => {
-        dragging = path;
-        event.dataTransfer.effectAllowed = "move";
-      },
-      ondragover: (event) => {
-        if (!dragging) return;
-        event.preventDefault();
-        event.currentTarget.classList.add("drop-before");
-      },
-      ondragleave: (event) => event.currentTarget.classList.remove("drop-before"),
-      ondrop: (event) => {
-        event.preventDefault();
-        event.currentTarget.classList.remove("drop-before");
-        if (dragging && dragging !== path) moveFavorite(dragging, path);
-        dragging = null;
-      },
-      ondragend: () => (dragging = null),
+      oncontextmenu: (event) => favoriteMenu(node, event),
     },
     [
       icon(extname(name) ? fileIcon({ name }) : "folder"),
-      el("span.fav-name", {}, name),
-      el("span.fav-where", {}, basename(dirname(path))),
+      el("span.fav-name", {}, node.alias || name),
+      el(
+        "span.fav-where",
+        {},
+        lost ? "다시 골라 주세요" : node.alias ? name : parentLabel(path),
+      ),
     ],
   );
 }
 
+function groupRow(group, depth) {
+  const count = favoriteCount(group);
+  return favRow(
+    "div.fav.fav-group",
+    { id: group.id },
+    {
+      ...indent(depth),
+      onclick: () => toggleGroup(group.id),
+      oncontextmenu: (event) => groupMenu(group, event),
+    },
+    [
+      el("span.twisty", {}, icon(group.open ? "chevronDown" : "chevronRight")),
+      el("span.fav-name", {}, group.name),
+      el("span.fav-where", {}, count ? `${count}` : "비어 있음"),
+    ],
+  );
+}
+
+function favoriteNodes(nodes, depth) {
+  return nodes.flatMap((node) =>
+    isGroup(node)
+      ? [groupRow(node, depth), ...(node.open ? favoriteNodes(node.items, depth + 1) : [])]
+      : [favoriteRow(node, depth)],
+  );
+}
+
 function favoritesBlock() {
+  const nodes = favoriteTree();
   return el("section.ex-favorites", {}, [
-    el("div.fav-head", {}, [icon("star"), el("span", {}, "즐겨찾기")]),
-    settings.favorites.length
-      ? el("div.fav-list", {}, settings.favorites.map(favoriteRow))
-      : el("p.fav-empty", {}, "탐색기 줄의 ☆를 누르거나 폴더·파일·탭을 오른쪽 클릭해 넣어요"),
+    el("div.fav-head", {}, [
+      icon("star"),
+      el("span", {}, "즐겨찾기"),
+      iconButton("folderPlus", "새 묶음", () => newGroup(), "fav-add"),
+    ]),
+    nodes.length
+      ? el("div.fav-list", {}, favoriteNodes(nodes, 0))
+      : el(
+          "p.fav-empty",
+          {},
+          `탐색기 줄의 ☆를 누르거나 폴더·파일·탭을 ${IS_ANDROID ? "길게 눌러" : "오른쪽 클릭해"} 넣어요`,
+        ),
   ]);
 }
 
@@ -690,6 +970,45 @@ function searchBox() {
   return input;
 }
 
+/** 깃허브를 연결하지 않았으면 공개 저장소 주소를 받거나 내 깃허브를 연결한다 */
+function githubGate() {
+  const input = el("input.field", {
+    inputmode: "url",
+    placeholder: "https://github.com/소유자/저장소",
+    "aria-label": "공개 저장소 주소",
+    spellcheck: false,
+    autocapitalize: "off",
+  });
+  const note = el("small", { role: "alert" });
+  const open = async (text) => {
+    note.textContent = "";
+    if (!text.trim()) return input.focus();
+    await openGithubAddress(text).catch((error) => (note.textContent = errorText(error)));
+  };
+  const submit = (event) => {
+    event.preventDefault();
+    open(input.value);
+  };
+  return el("div.ex-gate", {}, [
+    el("form", { onsubmit: submit }, [
+      el("h3", {}, "공개 저장소 열기"),
+      el("p", {}, "깃허브 주소를 붙여 넣으면 로그인 없이 열려요."),
+      input,
+      note,
+      el("button.btn.primary", { type: "submit" }, "열기"),
+      el(
+        "button.ex-gate-example",
+        { type: "button", onclick: () => open("hansbridge/codhans") },
+        "코단스 저장소로 열어 보기",
+      ),
+    ]),
+    el("div.ex-gate-mine", {}, [
+      el("p", {}, "비공개 저장소는 깃허브에 로그인하면 열려요."),
+      el("button.btn", { type: "button", onclick: () => openPlace(github.GITHUB_ROOT) }, "내 깃허브 연결"),
+    ]),
+  ]);
+}
+
 /** 깃허브 앱을 어느 저장소에도 설치하지 않으면 목록이 비어 있다 — 왜 비었는지와 갈 곳을 보여 준다 */
 function githubEmpty() {
   if (root !== github.GITHUB_ROOT || children.get(root)?.length !== 0) return null;
@@ -711,6 +1030,10 @@ function githubEmpty() {
 }
 
 function render() {
+  if (root === github.GITHUB_ROOT && !github.isConnected()) {
+    setChildren(host, header(), githubGate());
+    return;
+  }
   const focused =
     document.activeElement?.classList.contains("search") && host.contains(document.activeElement);
   const list = el("div.ex-tree", {}, githubEmpty() || treeRows(root, 0, []));
@@ -757,13 +1080,14 @@ async function androidHome() {
     el("div.ex-ask", {}, [
       el("p", {}, "폴더나 파일을 고르면 열려요. 구글 드라이브·원드라이브도 파일 선택 창의 메뉴에 있어요."),
       el("div.ex-ask-actions", {}, [
-        el("button.btn.primary", { type: "button", onclick: openFolderPicker }, "폴더 열기"),
+        el("button.btn.primary", { type: "button", onclick: () => openFolderPicker() }, "폴더 열기"),
         el("button.btn", { type: "button", onclick: openWithDialog }, "파일 열기"),
         el(
           "button.btn",
           { type: "button", onclick: api.android.requestStorage },
           "휴대폰 전체 둘러보기",
         ),
+        el("button.btn", { type: "button", onclick: openGithub }, "깃허브 열기"),
       ]),
     ]),
     recents.length ? el("div.ex-tree", {}, recents.map(recentRow)) : null,

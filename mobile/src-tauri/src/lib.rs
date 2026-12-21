@@ -3,6 +3,8 @@
 mod files;
 #[path = "../../../src-tauri/src/preview.rs"]
 mod preview;
+#[cfg(target_os = "android")]
+mod docpreview;
 
 use tauri::plugin::{Builder as PluginBuilder, TauriPlugin};
 use tauri::Runtime;
@@ -12,7 +14,11 @@ fn ed<R: Runtime>() -> TauriPlugin<R> {
   PluginBuilder::new("ed")
     .setup(|_app, _api| {
       #[cfg(target_os = "android")]
-      _api.register_android_plugin("kr.hansbridge.editor", "EdPlugin")?;
+      {
+        use tauri::Manager;
+        let handle = _api.register_android_plugin("kr.hansbridge.codhans", "EdPlugin")?;
+        _app.manage(docpreview::Ed(handle));
+      }
       Ok(())
     })
     .build()
@@ -41,6 +47,8 @@ pub fn run() {
       files::create_dir,
       files::rename_path,
       preview::preview_url,
+      #[cfg(target_os = "android")]
+      docpreview::preview_doc_url,
       preview::preview_set_overlay,
       preview::preview_clear_overlay,
     ])

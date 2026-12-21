@@ -1,8 +1,11 @@
 // 코단스 안드로이드판 — 화면(웹)에서 부르는 안드로이드 기능 창구: 모든 파일 접근 권한, 파일 선택 창으로 고른 파일·폴더(구글 드라이브·원드라이브 포함) 열기·저장·둘러보기, 다른 앱에서 「열기」로 받은 파일, 비밀값 잠금, 화면 가장자리 여백, 깃허브 요청 통로 (2026-12-06, 파일 선택 창·비밀값 잠금 2026-12-10)
-package kr.hansbridge.editor
+package kr.hansbridge.codhans
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -10,9 +13,14 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
+import android.webkit.MimeTypeMap
 import android.webkit.WebView
+import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
+import androidx.core.content.FileProvider
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -21,6 +29,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.io.File
 import java.io.FileNotFoundException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -42,6 +51,9 @@ private const val GRANT_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.
 /** 화면은 이 말(「다시 골라」)을 보고 그 자리에서 「다시 고르기」를 띄운다 */
 private const val NO_ACCESS = "권한이 사라졌어요 — 다시 골라 주세요"
 
+/** 화면을 가로로 둘지 기억하는 이름 */
+private const val WIDE = "wide"
+
 @TauriPlugin
 class EdPlugin(private val activity: Activity) : Plugin(activity) {
   private var webView: WebView? = null
@@ -52,6 +64,9 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   override fun load(webView: WebView) {
     this.webView = webView
     pending = fileOf(activity.intent)
+    holdScreen()
+    (activity as ComponentActivity).addOnConfigurationChangedListener { holdScreen() }
+    watchKeyboard()
   }
 
   /** 앱이 떠 있는 동안 다른 앱에서 「열기」로 파일을 넘겨받으면 화면에 알린다 */
@@ -66,8 +81,13 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
       else -> null
     } ?: return null
     keep(uri, intent?.flags ?: 0)
-    return JSObject().put("uri", uri.toString()).put("name", nameOf(uri))
+    return placed(uri, nameOf(uri))
   }
+
+  /** 화면에 주는 파일·폴더 자리. 「모든 파일 접근」을 허용했고 휴대폰 안 파일이면 경로(path)도 줘서 휴대폰 전체에서 연 것과 똑같이 쓴다 */
+  private fun placed(uri: Uri, name: String): JSObject =
+    JSObject().put("uri", uri.toString()).put("name", name)
+      .put("path", if (hasStorage()) DocFiles.realPath(activity, uri) else null)
 
   /** 받은 권한을 앱을 다시 켜도 쓰게 붙잡는다. 보낸 쪽이 허락하지 않았으면 이번만 쓴다 */
   private fun keep(uri: Uri, flags: Int) {
@@ -92,6 +112,8 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.reject(NO_ACCESS, "NO_ACCESS")
       } catch (error: FileNotFoundException) {
         invoke.reject("$failed — 파일이 없어요. 지워졌거나 옮겨졌을 수 있어요")
+      } catch (error: OutOfMemoryError) {
+        invoke.reject("$failed — 파일이 너무 커요")
       } catch (error: Exception) {
         invoke.reject("$failed — ${error.message}")
       }
@@ -147,7 +169,13 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun pickFolder(invoke: Invoke) {
-    startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "pickedFolder")
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+    // 문서 주소를 주면 그 문서가 든 폴더에서, 없으면 Documents에서 창이 열린다.
+    // 휴대폰 맨 위는 안드로이드가 고르지 못하게 막아 두어 거기서 열리면 처음부터 막힌 화면이 된다
+    val near = invoke.getArgs().optString("near").takeIf { it.isNotEmpty() }
+      ?: "content://com.android.externalstorage.documents/document/primary%3ADocuments"
+    intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(near))
+    startActivityForResult(invoke, intent, "pickedFolder")
   }
 
   @Command
@@ -165,7 +193,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     val uri = result.data?.data
     if (result.resultCode != Activity.RESULT_OK || uri == null) return invoke.resolve(JSObject())
     keep(uri, result.data!!.flags)
-    invoke.resolve(JSObject().put("uri", uri.toString()).put("name", nameOf(uri)))
+    invoke.resolve(placed(uri, nameOf(uri)))
   }
 
   /** 폴더는 나무(tree) 권한을 붙잡고, 화면에는 그 맨 위 문서 주소를 준다(아래 항목 주소와 같은 꼴) */
@@ -175,7 +203,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     if (result.resultCode != Activity.RESULT_OK || tree == null) return invoke.resolve(JSObject())
     keep(tree, result.data!!.flags)
     val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-    invoke.resolve(JSObject().put("uri", folder.toString()).put("name", nameOf(folder)))
+    invoke.resolve(placed(folder, nameOf(folder)))
   }
 
   /** 붙잡아 둔 권한 목록(파일 주소·폴더 나무 주소). 최근 목록에서 권한이 사라진 항목을 가린다 */
@@ -229,7 +257,15 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   private fun encode(text: String, encoding: String): ByteArray = when (encoding) {
     "UTF-8 BOM" -> byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) +
       text.toByteArray(Charsets.UTF_8)
-    "EUC-KR" -> text.toByteArray(Charset.forName("MS949"))
+    "UTF-16LE" -> byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + text.toByteArray(Charsets.UTF_16LE)
+    "UTF-16BE" -> byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + text.toByteArray(Charsets.UTF_16BE)
+    "EUC-KR" -> {
+      val korean = Charset.forName("MS949")
+      require(korean.newEncoder().canEncode(text)) {
+        "EUC-KR로 저장할 수 없는 글자가 있어요. 인코딩을 UTF-8로 바꿔 저장하세요"
+      }
+      text.toByteArray(korean)
+    }
     else -> text.toByteArray(Charsets.UTF_8)
   }
 
@@ -244,12 +280,34 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  /** PC판과 같은 판정: BOM → UTF-8(틀린 바이트 없음) → 한글 윈도우 글자(EUC-KR) */
+  /** 미리보기가 쓰는 길: 문서가 든 폴더부터 윗폴더 차례로 상대 경로(path)의 파일을 찾아 내용을 준다. 없으면 data가 비어 있다 */
+  @Command
+  fun readNear(invoke: Invoke) {
+    val args = invoke.getArgs()
+    val folders = args.getJSONArray("folders")
+    val path = args.getString("path") ?: ""
+    background(invoke, "파일을 읽지 못했어요") {
+      val found = DocFiles.findNear(resolver, (0 until folders.length()).map { Uri.parse(folders.getString(it)) }, path)
+      val bytes = found?.let { resolver.openInputStream(it) }?.use { it.readBytes() }
+      JSObject().put("data", bytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
+    }
+  }
+
+  /** PC판과 같은 판정: BOM → 글이 아닌 파일 막기(깨진 글자로 열어 저장하면 원본이 망가진다) → UTF-8 → 한글 윈도우 글자(EUC-KR) */
   private fun decode(bytes: ByteArray): Pair<String, String> {
     if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() &&
       bytes[2] == 0xBF.toByte()
     ) {
       return String(bytes, 3, bytes.size - 3, Charsets.UTF_8) to "UTF-8 BOM"
+    }
+    if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
+      return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE) to "UTF-16LE"
+    }
+    if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+      return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE) to "UTF-16BE"
+    }
+    require((0 until minOf(bytes.size, 8000)).none { bytes[it] == 0.toByte() }) {
+      "텍스트 파일이 아니라서 열 수 없어요"
     }
     val strict = Charsets.UTF_8.newDecoder()
       .onMalformedInput(CodingErrorAction.REPORT)
@@ -275,7 +333,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     val query = args.getString("query") ?: ""
     val limit = args.getInteger("limit", 400)
     background(invoke, "찾지 못했어요") {
-      JSObject().put("entries", DocFiles.search(resolver, root, query, limit))
+      DocFiles.search(resolver, root, query, limit)
     }
   }
 
@@ -389,7 +447,37 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     pending = null
   }
 
-  /** 화면 가장자리(상태 표시줄·제스처 줄) 여백. 웹 화면 단위(CSS px)로 준다 */
+  /** 상태 표시줄·제스처 줄 글자색을 앱 테마에 맞춘다(휴대폰 설정의 테마와 다를 수 있다) */
+  @Command
+  fun barStyle(invoke: Invoke) {
+    val dark = invoke.getArgs().getBoolean("dark", true) == true
+    activity.runOnUiThread {
+      WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+        isAppearanceLightStatusBars = !dark
+        isAppearanceLightNavigationBars = !dark
+      }
+    }
+    invoke.resolve()
+  }
+
+  private var keyboard = 0
+
+  /**
+   * 키보드가 오르내리면 화면에 알려 아래 여백을 다시 재게 한다.
+   * 웹뷰 판마다 키보드를 다루는 방식이 달라, 웹뷰에는 키보드가 없는 것으로 넘기고 화면이 직접 비킨다
+   */
+  private fun watchKeyboard() {
+    ViewCompat.setOnApplyWindowInsetsListener(activity.findViewById(android.R.id.content)) { _, insets ->
+      val height = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+      if (height != keyboard) {
+        keyboard = height
+        trigger("insets", JSObject())
+      }
+      WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build()
+    }
+  }
+
+  /** 화면 가장자리(상태 표시줄·제스처 줄·키보드) 여백. 웹 화면 단위(CSS px)로 준다 */
   @Command
   fun insets(invoke: Invoke) {
     val view = webView ?: return invoke.resolve(JSObject())
@@ -399,9 +487,68 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(
       JSObject()
         .put("top", (bars?.top ?: 0) / density)
-        .put("bottom", (bars?.bottom ?: 0) / density)
+        .put("bottom", maxOf(bars?.bottom ?: 0, keyboard) / density)
         .put("left", (bars?.left ?: 0) / density)
         .put("right", (bars?.right ?: 0) / density)
+        .put("typing", keyboard > 0)
+        .put("turnable", turnable)
     )
+  }
+
+  /* ── 가로·세로 전환 ── */
+
+  private val screen = activity.getSharedPreferences("screen", Context.MODE_PRIVATE)
+
+  /** 휴대폰 폭에서만 돌린다. 펼친 폴더블·태블릿·다중 창은 안드로이드가 앱의 요청을 받아 주지 않아 시스템에 맡긴다 */
+  private val turnable
+    get() = activity.resources.configuration.smallestScreenWidthDp < 600 && !activity.isInMultiWindowMode
+
+  /** 휴대폰을 기울여도 화면이 따라 돌지 않는다. 사용자가 버튼으로 고른 방향을 앱을 다시 켜도 지킨다 */
+  private fun holdScreen() {
+    activity.requestedOrientation = when {
+      !turnable -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+      screen.getBoolean(WIDE, false) -> ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+      else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+  }
+
+  @Command
+  fun turn(invoke: Invoke) {
+    val wide = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    screen.edit().putBoolean(WIDE, !wide).apply()
+    activity.runOnUiThread { holdScreen() }
+    invoke.resolve()
+  }
+
+  /** 닫을 것이 없을 때의 「뒤로 가기」: 앱을 끝내지 않고 뒤로 보내, 돌아오면 쓰던 화면 그대로다 */
+  @Command
+  fun leave(invoke: Invoke) {
+    activity.runOnUiThread { activity.moveTaskToBack(true) }
+    invoke.resolve()
+  }
+
+  /* ── 다른 앱으로 열기 ── */
+
+  /** 코단스가 다루지 않는 형식(워드·압축 파일 등)이나 PDF를 다른 앱에 넘긴다. 고르는 창에서 코단스는 뺀다 */
+  @Command
+  fun openWith(invoke: Invoke) {
+    val place = invoke.getArgs().getString("place") ?: ""
+    try {
+      val uri =
+        if (place.startsWith("content:")) Uri.parse(place)
+        else FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", File(place))
+      val ext = nameOf(uri).substringAfterLast('.', "").lowercase()
+      val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: resolver.getType(uri) ?: "*/*"
+      val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      activity.startActivity(
+        Intent.createChooser(view, null)
+          .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(activity.componentName))
+      )
+      invoke.resolve()
+    } catch (error: IllegalArgumentException) {
+      invoke.reject("다른 앱으로 넘길 수 없는 자리에 있는 파일이에요")
+    } catch (error: SecurityException) {
+      invoke.reject(NO_ACCESS, "NO_ACCESS")
+    }
   }
 }

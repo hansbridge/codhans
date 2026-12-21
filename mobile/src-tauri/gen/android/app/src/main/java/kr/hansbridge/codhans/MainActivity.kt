@@ -1,4 +1,4 @@
-package kr.hansbridge.editor
+package kr.hansbridge.codhans
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

@@ -4,7 +4,9 @@ import { api } from "./api.js";
 import { el, iconButton, menuAt, dialog, toast } from "./ui.js";
 import { showAbout } from "./about.js";
 import { APP_NAME } from "./app.js";
+import { IS_ANDROID } from "./platform.js";
 import { checkForUpdate } from "./updater.js";
+import * as androidUpdate from "./androidupdate.js";
 import { showAgentLinks } from "./agentlink.js";
 import { showVault } from "./keyvault.js";
 
@@ -104,9 +106,13 @@ export function appMenuButton() {
       { label: "MCP 연결", icon: "plug", desktop: true, action: showAgentLinks },
       { label: "보관함", icon: "shield", desktop: true, action: showVault },
       "-",
-      { label: "기본 앱으로 설정", icon: "fileCheck", action: openDefaultApps },
+      { label: "기본 앱으로 설정", icon: "fileCheck", desktop: true, action: openDefaultApps },
       { label: "단축키", icon: "keyboard", action: showShortcuts },
-      { label: "업데이트 확인", icon: "refresh", action: checkForUpdate },
+      {
+        label: "업데이트 확인",
+        icon: "refresh",
+        action: IS_ANDROID ? androidUpdate.checkNow : checkForUpdate,
+      },
       "-",
       { label: `${APP_NAME} 정보`, icon: "info", action: showAbout },
     ]),

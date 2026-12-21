@@ -5,7 +5,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 
-const VERSION = "0.91.0";
+const VERSION = "0.91.1";
 const SESSION_DAYS = 400;
 const KEY_PATTERN = /^(devices|marks|files)\/[A-Za-z0-9_-]{1,100}\.bin$/;
 const KEY_HASH_PATTERN = /^[0-9a-f]{64}$/;

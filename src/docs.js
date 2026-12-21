@@ -12,6 +12,7 @@ import { isFavorite, toggleFavorite } from "./favorites.js";
 import { createState, detectIndent, getView, showDoc, typeName } from "./editor.js";
 import { el, icon, toast, dialog, menu } from "./ui.js";
 import { APP_NAME } from "./app.js";
+import { isViewOnly } from "./kinds.js";
 
 const KIND_BY_EXT = {
   md: "markdown",
@@ -28,6 +29,7 @@ const KIND_BY_EXT = {
   avif: "image",
   bmp: "image",
   ico: "image",
+  pdf: "pdf",
   txt: "text",
   log: "text",
 };
@@ -39,7 +41,6 @@ const SYSTEM_OPEN_EXT = new Set([
   "zip",
   "7z",
   "rar",
-  "pdf",
   "mp4",
   "mkv",
   "mp3",
@@ -80,7 +81,7 @@ export function kindOf(name) {
 }
 
 function defaultMode(kind) {
-  if (kind === "image") return "preview";
+  if (isViewOnly({ kind })) return "preview";
   return kind === "markdown" || kind === "html" || kind === "svg" ? "split" : "source";
 }
 
@@ -153,6 +154,11 @@ export function renderTabs() {
 }
 
 // 탭 줄 빈 곳을 두 번 누르면 새 문서
+// 켜는 동안이나 창 크기가 바뀔 때 탭 줄이 좁아져도 보던 탭이 잘리지 않게
+new ResizeObserver(() =>
+  tabsHost.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+).observe(tabsHost);
+
 tabsHost.addEventListener("dblclick", (event) => event.target === tabsHost && newDoc());
 
 function tabMenu(doc, x, y) {
@@ -201,7 +207,8 @@ export async function activate(doc) {
   const shown = showDoc(doc, () => active === doc);
   emit("active", doc);
   await shown;
-  if (doc.kind !== "image") getView().focus();
+  // 휴대폰·태블릿에서 글 칸에 커서를 넣으면 키보드가 올라와 화면 절반을 가린다. 새 문서를 쓸 때만 넣는다
+  if (!isViewOnly(doc) && !(IS_ANDROID && doc.path)) getView().focus();
   saveSession();
 }
 
@@ -238,10 +245,19 @@ export function newDoc(kindExt = "md") {
 
 async function readDoc(path, encoding = null) {
   const file =
-    kindOf(path) === "image"
+    isViewOnly({ kind: kindOf(path) })
       ? { text: "", encoding: "UTF-8", mtime: 0 }
       : await api.readText(path, encoding);
   return makeDoc({ path, name: basename(path), ...file });
+}
+
+/** 코단스가 다루지 않는 형식(워드·압축 파일 등)을 다른 프로그램·앱으로 연다 */
+export async function openOutside(path) {
+  try {
+    await api.openDefault(path);
+  } catch (error) {
+    toast(`열지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+  }
 }
 
 export async function openPath(path, { encoding = null } = {}) {
@@ -250,7 +266,7 @@ export async function openPath(path, { encoding = null } = {}) {
 
   const ext = extname(path);
   if (SYSTEM_OPEN_EXT.has(ext)) {
-    api.openDefault(path);
+    await openOutside(path);
     return;
   }
 
@@ -320,7 +336,7 @@ async function pickSaveUri(name) {
 }
 
 export async function saveDoc(doc = active, { as = false } = {}) {
-  if (!doc || doc.kind === "image") return false;
+  if (!doc || isViewOnly(doc)) return false;
   if (doc === active) doc.state = getView().state;
 
   // 깃허브 파일은 읽기 전용이라 저장하면 내 컴퓨터·휴대폰에 새로 남긴다
@@ -478,7 +494,7 @@ export async function reloadFromDisk(doc) {
 }
 
 async function checkExternalChanges() {
-  const watched = docs.filter((doc) => doc.path && doc.kind !== "image");
+  const watched = docs.filter((doc) => doc.path && !isViewOnly(doc));
   if (!watched.length || document.visibilityState !== "visible") return;
 
   const mtimes = await api.fileMtimes(watched.map((doc) => doc.path));
@@ -525,10 +541,17 @@ function snapshot() {
       const text = docText(doc);
       const tab = { path: doc.path, name: doc.name, mode: doc.mode, mtime: doc.mtime };
       Object.assign(tab, { encoding: doc.encoding, eol: doc.eol });
+      if (doc.page) tab.page = doc.page;
       if (!doc.path || doc.dirty) Object.assign(tab, { text, savedText: doc.savedText });
       return tab;
     }),
   };
+}
+
+/** PDF에서 보던 쪽. 앱을 다시 켜도 그 쪽부터 보인다 */
+export function setPage(doc, page) {
+  doc.page = page;
+  saveSession();
 }
 
 function saveSession() {
@@ -584,7 +607,8 @@ export async function restoreSession() {
   for (const [index, tab] of tabs.entries()) {
     const doc = await restoreTab(tab).catch(() => null);
     if (!doc) continue;
-    if (tab.mode && doc.kind !== "image") doc.mode = tab.mode;
+    if (tab.mode && !isViewOnly(doc)) doc.mode = tab.mode;
+    if (tab.page) doc.page = tab.page;
     docs.push(doc);
     const wanted = saved ? index === saved.active : tab.path === settings.session?.active;
     if (wanted) target = doc;

@@ -77,18 +77,19 @@ function treeOf(uri) {
   return uri.includes("/tree/") && at > 0 ? uri.slice(0, at) : uri;
 }
 
-/* ── 파일 선택 창 ── */
+/* ── 파일 선택 창. 「모든 파일 접근」을 허용했으면 휴대폰 안 파일은 주소 대신 경로(/storage/…)로 온다 ── */
 
 export async function pickFile() {
   const picked = await ed("pickFile");
-  if (!picked.uri) return null;
+  if (!picked.uri || picked.path) return picked.path || null;
   note(picked.uri, { name: picked.name, dir: false, parent: "" });
   return picked.uri;
 }
 
-export async function pickFolder() {
-  const picked = await ed("pickFolder");
-  if (!picked.uri) return null;
+/** near(문서 주소)를 주면 그 문서가 든 폴더에서 창이 열린다 */
+export async function pickFolder(near = "") {
+  const picked = await ed("pickFolder", { near });
+  if (!picked.uri || picked.path) return picked.path || null;
   note(picked.uri, { name: picked.name, dir: true, parent: "" });
   return picked.uri;
 }
@@ -106,7 +107,9 @@ export async function grantedSet() {
   return new Set((await ed("persistedUris")).uris);
 }
 
-export const hasAccess = (path, granted) => granted.has(path) || granted.has(treeOf(path));
+/** 휴대폰 안 경로(/storage/…)는 골라서 받은 권한이 아니라 「모든 파일 접근」을 쓴다 */
+export const hasAccess = (path, granted) =>
+  !isUri(path) || granted.has(path) || granted.has(treeOf(path));
 
 /** 권한이 KEEP_GRANTS개를 넘으면 keep(최근·즐겨찾기·열린 탭 등)이 쓰지 않는 권한을 놓는다 */
 export async function prune(keep) {
@@ -116,6 +119,33 @@ export async function prune(keep) {
   for (const uri of granted) {
     if (!used.has(uri)) await ed("releaseUri", { uri }).catch(() => {});
   }
+}
+
+/* ── 문서에 딸린 파일: 폴더째 고른 문서만 옆 파일(이미지·CSS·링크한 문서)을 볼 수 있다 ── */
+
+/** 문서가 든 폴더부터 고른 폴더의 맨 위까지. 파일 하나만 골랐으면 빈 목록 */
+function foldersAbove(path) {
+  const folders = [];
+  for (let at = docParent(path); at && folders.length < 12; at = docParent(at)) folders.push(at);
+  return folders;
+}
+
+export const hasNeighbors = (path) => Boolean(docParent(path));
+
+export const previewUrl = (path) =>
+  invoke("preview_doc_url", { folders: foldersAbove(path), name: docName(path) });
+
+/** 미리보기 서버가 저장 전 내용을 찾는 자리(폴더 주소/파일 이름) */
+export const overlayPlace = (path) => `${docParent(path)}/${docName(path)}`;
+
+/** 문서 속 상대 링크(../표/a.md)가 가리키는 항목의 주소. 못 찾으면 null */
+export async function resolveLink(path, link) {
+  let at = docParent(path);
+  for (const name of link.split("/").filter((part) => part && part !== ".")) {
+    if (!at) return null;
+    at = name === ".." ? docParent(at) : (await listDir(at)).find((entry) => entry.name === name)?.path;
+  }
+  return at || null;
 }
 
 /* ── 파일 다루기: api.js가 content:// 주소일 때 부른다 ── */
@@ -154,7 +184,8 @@ export async function listDir(path) {
 }
 
 export async function search(root, query, limit) {
-  const { entries } = await ed("searchDocs", { uri: root, query, limit });
+  const { entries, above } = await ed("searchDocs", { uri: root, query, limit });
+  for (const folder of above) remember(folder, folder.parent);
   return entries.map((entry) => remember(entry, entry.parent));
 }
 

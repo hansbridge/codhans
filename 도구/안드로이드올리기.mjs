@@ -19,7 +19,8 @@ const tag = `v${version}`;
 const file = `codhans-android-${version}.apk`;
 const out = path.join(ROOT, "배포", "android", version);
 mkdirSync(out, { recursive: true });
-copyFileSync(path.resolve(apk), path.join(out, file));
+// 안드로이드빌드.mjs가 만든 파일은 이미 그 자리에 있다
+if (path.resolve(apk) !== path.join(out, file)) copyFileSync(path.resolve(apk), path.join(out, file));
 
 const info = {
   version,

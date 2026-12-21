@@ -47,6 +47,7 @@
   !insertmacro ${MACRO} ini INI
   !insertmacro ${MACRO} csv CSV
   !insertmacro ${MACRO} svg SVG
+  !insertmacro ${MACRO} pdf PDF
   !insertmacro ${MACRO} ps1 PS1
   !insertmacro ${MACRO} bat BAT
   !insertmacro ${MACRO} py PY

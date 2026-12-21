@@ -2,6 +2,21 @@
 // 중계는 잠긴 덩어리만 건넨다. 잠그고 푸는 일은 이 화면이 기기 열쇠로 한다.
 import * as rc from "/rccrypto.js";
 
+/* ── 테마: 코단스 앱 안에 끼워지면 기기 설정 대신 앱 테마를 따른다 ── */
+
+const darkRules = [...document.styleSheets]
+  .flatMap((sheet) => [...sheet.cssRules])
+  .filter((rule) => rule.media?.mediaText.includes("prefers-color-scheme: dark"));
+
+function applyTheme(theme) {
+  if (theme !== "dark" && theme !== "light") return;
+  for (const rule of darkRules) rule.media.mediaText = theme === "dark" ? "all" : "not all";
+  document.documentElement.style.colorScheme = theme;
+}
+
+applyTheme(new URLSearchParams(location.search).get("theme"));
+window.addEventListener("message", (event) => applyTheme(event.data?.theme));
+
 /* ── 상수 ── */
 
 const STORE_KEY = "hans-rc";

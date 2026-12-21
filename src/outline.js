@@ -1,6 +1,7 @@
 // 코단스 — 목차: 문서의 장 제목 모음, 장 이동 칸(Ctrl+Shift+O), 제목만 보기·모두 펴기 (2026-12-05)
 import { foldEffect, unfoldAll } from "@codemirror/language";
 import { extname } from "./api.js";
+import { isViewOnly } from "./kinds.js";
 import { getView, goToLine } from "./editor.js";
 import { active, docText } from "./docs.js";
 import { scrollFrameToHeading, scrollPreviewToLine, setHeadingsOnly } from "./preview.js";
@@ -107,7 +108,7 @@ function textHeadings(lines) {
 }
 
 export function headingsOf(doc) {
-  if (!doc || doc.kind === "image") return [];
+  if (!doc || isViewOnly(doc)) return [];
   const text = docText(doc);
   if (text.length > 3_000_000) return [];
   const lines = text.split("\n");

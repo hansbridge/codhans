@@ -103,6 +103,25 @@ const baseTheme = EditorView.theme({
   ".cm-trailingSpace": { backgroundColor: "var(--danger-soft)" },
   ".cm-panels": { backgroundColor: "var(--bg)", color: "var(--text)" },
   ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--line)" },
+  // 찾기·바꾸기 줄의 기본 색은 밝은 테마로 고정되어 있어 어두운 테마에서 버튼 글자가 안 보인다
+  ".cm-button": {
+    backgroundImage: "none",
+    backgroundColor: "var(--hover)",
+    border: "1px solid var(--line)",
+    borderRadius: "4px",
+    color: "var(--text)",
+  },
+  ".cm-button:hover, .cm-button:active": {
+    backgroundImage: "none",
+    backgroundColor: "var(--selected-row)",
+  },
+  ".cm-textfield": {
+    backgroundColor: "var(--bg)",
+    border: "1px solid var(--line)",
+    borderRadius: "4px",
+    color: "var(--text)",
+  },
+  ".cm-textfield:focus": { outline: "none", borderColor: "var(--accent)" },
   ".cm-tooltip": { backgroundColor: "var(--float)", border: "1px solid var(--line)" },
 });
 

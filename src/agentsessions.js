@@ -21,10 +21,12 @@ import {
   withinDays,
   sortDocs,
   summaryBlock,
+  showDemo,
 } from "./agentdata.js";
 import { actionName, agentName, timeAgo } from "./agentnames.js";
 import * as chat from "./agentchat.js";
 import { remotePageUrl } from "./agentremote.js";
+import { savePhoneServer } from "./myserver.js";
 import { isImage, thumb, showImages } from "./agentimages.js";
 import { openRemoteDialog } from "./agentremoteui.js";
 import { IS_ANDROID } from "./platform.js";
@@ -64,6 +66,9 @@ let showHidden = false;
 /** 다른 PC의 대화를 보는 중(휴대폰은 이 기기에 에이전트가 없어 늘 원격) */
 let remoteView = IS_ANDROID || Boolean(settings.agentRemoteView);
 let remoteFrame = null;
+/** 휴대폰: 서버 주소를 다시 묻는 중인가, 붙여 넣은 페어링 링크의 코드(#pair=…) */
+let askServer = false;
+let phonePair = "";
 const unfolded = new Set();
 const stepsOpen = new Set();
 const drafts = new Map();
@@ -993,15 +998,77 @@ function showRemote(on) {
   rerender();
 }
 
+const needsServer = () => IS_ANDROID && (askServer || !remotePageUrl());
+
+/** 휴대폰 첫 화면: PC에서 켠 「원격 제어」의 서버 주소를 받아 그 페이지를 연다 */
+function phoneServerForm() {
+  const input = el("input.field", {
+    type: "url",
+    placeholder: "https://codhans-server.내계정.workers.dev",
+    value: settings.server?.url || "",
+    spellcheck: false,
+  });
+  const note = el("small", { role: "alert" });
+  const open = (event) => {
+    event.preventDefault();
+    const text = input.value;
+    if (!savePhoneServer(text)) {
+      note.textContent = "서버 주소를 확인해 주세요";
+      return;
+    }
+    phonePair = text.match(/#pair=\w+/)?.[0] || "";
+    askServer = false;
+    remoteFrame = null;
+    rerender();
+  };
+  return el("form.rm-address", { onsubmit: open }, [
+    el("h3", {}, "PC 에이전트 세션 원격 제어"),
+    el("p", {}, "PC 코단스 「원격 제어」의 페어링 창에 보이는 서버 주소를 입력해요. PC가 켜져 있어야 해요."),
+    el("label.cl-field", {}, [el("span", {}, "서버 주소"), input, note]),
+    el("button.btn.primary", { type: "submit" }, "연결"),
+    el("p.rm-or", {}, "아직 연결할 PC가 없다면"),
+    el("button.btn.rm-try", { type: "button", onclick: () => showDemo(true) }, "예시로 둘러보기"),
+  ]);
+}
+
+document.addEventListener("theme-changed", () => {
+  const frame = document.querySelector(".rm-frame");
+  frame?.contentWindow.postMessage({ theme: settings.theme }, "*");
+});
+
+const demoPane = () =>
+  el("div.rm-pane.rm-demo", {}, [
+    el("iframe.rm-frame", { title: "예시로 둘러보기", src: `/rcdemo.html?theme=${settings.theme}` }),
+  ]);
+
+const phoneBar = () =>
+  el("header.rm-pane-head", {}, [
+    el("span", {}, new URL(remotePageUrl()).host),
+    el(
+      "button.btn",
+      {
+        type: "button",
+        onclick: () => {
+          askServer = true;
+          remoteFrame = null;
+          rerender();
+        },
+      },
+      "서버 주소 변경",
+    ),
+  ]);
+
 function remotePane() {
+  if (state.demo) return demoPane();
+  if (needsServer()) return phoneServerForm();
   remoteFrame ||= el("iframe.rm-frame", {
     title: "다른 PC 원격 제어",
-    src: remotePageUrl(),
+    src: `${remotePageUrl()}?theme=${settings.theme}${phonePair}`,
     allow: "clipboard-write",
   });
   return el("div.rm-pane", {}, [
     IS_ANDROID
-      ? null
+      ? phoneBar()
       : el("header.rm-pane-head", {}, [
           el("button.btn", { type: "button", onclick: () => showRemote(false) }, [icon("chevronLeft"), "이 PC의 세션"]),
           el("span", {}, "다른 PC에서 「원격 제어」를 켜고 이 기기를 페어링해요"),
@@ -1032,7 +1099,10 @@ export function renderSessions(host, query, actions) {
   }
   host.classList.toggle("remote", remoteView);
   if (remoteView) {
-    if (!host.contains(remoteFrame)) setChildren(host, remotePane());
+    let shown = remoteFrame && host.contains(remoteFrame);
+    if (state.demo) shown = host.querySelector(".rm-demo");
+    else if (needsServer()) shown = host.querySelector(".rm-address");
+    if (!shown) setChildren(host, remotePane());
     return;
   }
   const oldLog = host.querySelector(".cv-log");

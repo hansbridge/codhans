@@ -1,4 +1,4 @@
-// 코단스 — 깃허브 읽기 전용 연결: 저장소·브랜치·폴더를 github:// 주소로 둘러보고 파일을 내려받지 않고 바로 연다. 로그인은 코드 입력 방식(기기 인증), 쓰기는 막는다 (2026-12-07)
+// 코단스 — 깃허브 읽기 전용 연결: 저장소·브랜치·폴더를 github:// 주소로 둘러보고 파일을 내려받지 않고 바로 연다. 공개 저장소는 주소만으로, 내 저장소는 코드 입력 방식(기기 인증)으로 로그인해 연다. 쓰기는 막는다 (2026-12-07, 공개 저장소 12-14)
 import { invoke } from "@tauri-apps/api/core";
 import { toBase64, fromBase64 } from "./cloudcrypto.js";
 
@@ -9,6 +9,7 @@ const PREFIX = "github://";
 const TOKEN_KEY = "hb-github-token";
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
 const API = "https://api.github.com";
+const RAW = "https://raw.githubusercontent.com";
 
 export const GITHUB_ROOT = `${PREFIX}~`;
 
@@ -36,10 +37,18 @@ function parse(path) {
 const repoPath = (owner, repo) => `${PREFIX}${owner}/${repo}`;
 const branchPath = (owner, repo, branch) =>
   `${repoPath(owner, repo)}@${encodeURIComponent(branch)}`;
+const encodePath = (path) => path.split("/").map(encodeURIComponent).join("/");
+
 function contentsUrl({ owner, repo, branch, file }) {
-  const tail = file ? `/${file.split("/").map(encodeURIComponent).join("/")}` : "";
+  const tail = file ? `/${encodePath(file)}` : "";
   return `${API}/repos/${owner}/${repo}/contents${tail}?ref=${encodeURIComponent(branch)}`;
 }
+
+/** 파일 내용을 받는 주소. 로그인하지 않았으면 API 횟수(한 시간 60번)에 들지 않는 원본 주소로 받는다 */
+const fileUrl = (at) =>
+  isConnected()
+    ? contentsUrl(at)
+    : `${RAW}/${at.owner}/${at.repo}/${encodePath(at.branch)}/${encodePath(at.file)}`;
 
 export function githubName(path) {
   const at = parse(path);
@@ -55,6 +64,17 @@ export function githubParent(path) {
   if (!at.file) return repoPath(at.owner, at.repo);
   const slash = path.lastIndexOf("/");
   return path.slice(0, slash);
+}
+
+/** 문서 속 상대 링크가 가리키는 저장소 파일 */
+export function resolveLink(path, link) {
+  const { owner, repo, branch, file } = parse(path);
+  const parts = link.startsWith("/") ? [] : file.split("/").slice(0, -1);
+  for (const part of link.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part && part !== ".") parts.push(part);
+  }
+  return `${branchPath(owner, repo, branch)}/${parts.join("/")}`;
 }
 
 /** 탐색기 머리에 보일 위치: 저장소 › 브랜치 › 폴더 */
@@ -96,10 +116,19 @@ async function request(url, options) {
     await forgetToken();
     throw new Error("깃허브 연결이 만료됐어요 — 다시 연결해 주세요");
   }
-  if (reply.status === 404)
-    throw Object.assign(new Error("깃허브에 없는 경로예요"), { missing: true });
+  if (reply.status === 404) {
+    const why = isConnected()
+      ? "깃허브에 없는 경로예요"
+      : "공개 저장소에 없는 경로예요. 비공개 저장소는 내 깃허브를 연결하면 열려요";
+    throw Object.assign(new Error(why), { missing: true });
+  }
   if (reply.status >= 400) {
     const message = safeJson(reply.body)?.message || `HTTP ${reply.status}`;
+    if (!isConnected() && /rate limit/i.test(message)) {
+      throw new Error(
+        "로그인 없이 한 시간에 볼 수 있는 횟수를 다 썼어요. 내 깃허브를 연결하면 이어서 볼 수 있어요",
+      );
+    }
     throw new Error(`깃허브가 요청을 거부했어요 — ${message}`);
   }
   return reply.body;
@@ -234,6 +263,42 @@ export async function login(show) {
   throw new Error("코드 입력 시간이 초과됐어요. 다시 해 주세요");
 }
 
+/* ── 주소로 열기: 공개 저장소는 로그인 없이 ── */
+
+/** 주소에 든 「브랜치/폴더/파일」에서 브랜치를 가려낸다. 브랜치 이름에 /가 들어갈 수 있다 */
+async function splitBranch(owner, repo, tail) {
+  const whole = tail.join("/");
+  const refs = await getJson(
+    `${API}/repos/${owner}/${repo}/git/matching-refs/heads/${encodeURIComponent(tail[0])}`,
+  );
+  const branch =
+    refs
+      .map((ref) => ref.ref.replace("refs/heads/", ""))
+      .filter((name) => whole === name || whole.startsWith(`${name}/`))
+      .sort((a, b) => b.length - a.length)[0] || tail[0];
+  return { branch, file: whole.slice(branch.length + 1) };
+}
+
+/** 깃허브 웹 주소나 「소유자/저장소」를 앱이 여는 주소로 바꾼다. 저장소 주소면 기본 브랜치를 연다 */
+export async function openAddress(text) {
+  const rest = text
+    .trim()
+    .replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "")
+    .replace(/[?#].*$/, "");
+  const [owner, name = "", kind, ...tail] = rest.split("/").filter(Boolean).map(decodeURIComponent);
+  const repo = name.replace(/\.git$/, "");
+  if (![owner, repo].every((part) => /^[\w.-]+$/.test(part || ""))) {
+    throw new Error("깃허브 저장소 주소를 확인해 주세요");
+  }
+  if (tail.length && (kind === "tree" || kind === "blob")) {
+    const { branch, file } = await splitBranch(owner, repo, tail);
+    const base = branchPath(owner, repo, branch);
+    return { path: file ? `${base}/${file}` : base, dir: kind === "tree" };
+  }
+  const { default_branch: branch } = await getJson(`${API}/repos/${owner}/${repo}`);
+  return { path: branchPath(owner, repo, branch), dir: true };
+}
+
 /* ── 둘러보기 ── */
 
 /** 한 번 본 항목이 폴더인지 기억해 둔다(즐겨찾기·최근 목록에서 다시 열 때) */
@@ -248,6 +313,7 @@ const byFolderThenName = (a, b) =>
   b.dir - a.dir || a.name.localeCompare(b.name, "ko", { numeric: true, sensitivity: "base" });
 
 async function listRepos() {
+  if (!isConnected()) return [];
   const repos = await getJson(`${API}/user/repos?per_page=100&sort=pushed`);
   // 저장소 주인이 한 명뿐이면 「주인/」을 떼어 이름이 잘리지 않게
   const owners = new Set(repos.map((repo) => repo.owner.login));
@@ -258,15 +324,17 @@ async function listRepos() {
   });
 }
 
-/** 브랜치는 최근에 올라온 것부터 — 클라우드 세션이 방금 올린 보고서를 바로 찾게 */
+/** 브랜치는 최근에 올라온 것부터 — 클라우드 세션이 방금 올린 보고서를 바로 찾게. 날짜 순 목록은 로그인해야 받는다 */
 async function listBranches(owner, repo) {
   const query = `query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){
     refs(refPrefix:"refs/heads/",first:100,orderBy:{field:TAG_COMMIT_DATE,direction:DESC}){
       nodes{name target{...on Commit{committedDate}}}}}}`;
-  const reply = await getJson(`${API}/graphql`, {
-    method: "POST",
-    body: { query, variables: { owner, repo } },
-  }).catch(() => null);
+  const reply = isConnected()
+    ? await getJson(`${API}/graphql`, {
+        method: "POST",
+        body: { query, variables: { owner, repo } },
+      }).catch(() => null)
+    : null;
   const nodes = reply?.data?.repository?.refs?.nodes;
   if (!nodes) {
     // 날짜 순 목록을 못 받으면 이름 순으로라도 보여 준다
@@ -280,10 +348,47 @@ async function listBranches(owner, repo) {
   );
 }
 
+/** 브랜치 안의 모든 폴더·파일을 한 번에 받는다 */
+const getTree = ({ owner, repo, branch }) =>
+  getJson(`${API}/repos/${owner}/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+
+/**
+ * 로그인하지 않으면 한 시간에 60번만 물을 수 있다. 폴더마다 묻지 않고
+ * 브랜치 전체 목록을 한 번 받아 두고 쓴다. 새로고침하면 다시 받는다
+ */
+const TREE_KEEP_MS = 30 * 60_000;
+const trees = new Map();
+
+export const forgetTrees = () => trees.clear();
+
+async function publicTree(at) {
+  const key = branchPath(at.owner, at.repo, at.branch);
+  const kept = trees.get(key);
+  if (kept && Date.now() - kept.at < TREE_KEEP_MS) return kept.tree;
+  const tree = await getTree(at);
+  trees.set(key, { tree, at: Date.now() });
+  return tree;
+}
+
+/** 로그인하지 않았을 때의 폴더 목록. 목록이 너무 커서 잘려 온 저장소면 null */
+async function publicDir(at) {
+  const { tree, truncated } = await publicTree(at);
+  if (truncated) return null;
+  const base = at.file ? `${at.file}/` : "";
+  const branchRoot = branchPath(at.owner, at.repo, at.branch);
+  return tree
+    .filter(({ path }) => path.startsWith(base) && !path.slice(base.length).includes("/"))
+    .map((item) =>
+      entry(`${branchRoot}/${item.path}`, item.path.slice(base.length), item.type === "tree", item),
+    );
+}
+
 export async function listDir(path) {
   const at = parse(path);
   if (at.level === "root") return listRepos();
   if (at.level === "repo") return listBranches(at.owner, at.repo);
+  const all = isConnected() ? null : await publicDir(at);
+  if (all) return all.sort(byFolderThenName);
   const items = await getJson(contentsUrl(at));
   if (!Array.isArray(items)) throw new Error("폴더가 아니에요");
   return items
@@ -312,9 +417,7 @@ export async function search(root, query, limit) {
     const list = at.level === "root" ? await listRepos() : await listBranches(at.owner, at.repo);
     return list.filter((item) => item.name.toLowerCase().includes(needle)).slice(0, limit);
   }
-  const tree = await getJson(
-    `${API}/repos/${at.owner}/${at.repo}/git/trees/${encodeURIComponent(at.branch)}?recursive=1`,
-  );
+  const tree = await (isConnected() ? getTree(at) : publicTree(at));
   const base = at.file ? `${at.file}/` : "";
   const branchRoot = branchPath(at.owner, at.repo, at.branch);
   return tree.tree
@@ -330,7 +433,7 @@ export async function search(root, query, limit) {
 
 export async function readText(path) {
   const at = parse(path);
-  const text = await request(contentsUrl(at), { accept: "application/vnd.github.raw" });
+  const text = await request(fileUrl(at), { accept: "application/vnd.github.raw" });
   known.set(path, false);
   return { text, encoding: "UTF-8", size: text.length, mtime: 1, name: githubName(path) };
 }
@@ -348,7 +451,7 @@ const MIME = {
 };
 
 export async function readDataUrl(path) {
-  const base64 = await request(contentsUrl(parse(path)), {
+  const base64 = await request(fileUrl(parse(path)), {
     accept: "application/vnd.github.raw",
     binary: true,
   });

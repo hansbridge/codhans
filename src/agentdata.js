@@ -25,7 +25,14 @@ export const state = {
   remote: { marks: [], devices: [] },
   /** 화면을 연 때 기준의 「새로」 시작 시각 */
   seenBase: 0,
+  /** 예시로 둘러보기: PC·서버 없이 정해 둔 기록과 대화를 보인다 */
+  demo: false,
 };
+
+export function showDemo(on) {
+  state.demo = on;
+  document.dispatchEvent(new CustomEvent("agent-demo"));
+}
 
 /* ── 표시(답함·본 때) ── */
 
@@ -44,6 +51,11 @@ export function answeredAt(question) {
 }
 
 export function markAnswered(question, answered = true) {
+  if (state.demo) {
+    question.answered = answered ? new Date().toISOString() : "";
+    document.dispatchEvent(new CustomEvent("agent-marks-changed"));
+    return;
+  }
   const marks = localMarks();
   const next = { ...marks.answered };
   if (answered) next[questionId(question)] = new Date().toISOString();

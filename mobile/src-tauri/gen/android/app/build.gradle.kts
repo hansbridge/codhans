@@ -38,10 +38,9 @@ android {
         }
     }
     compileSdk = 37
-    namespace = "kr.hansbridge.editor"
+    namespace = "kr.hansbridge.codhans"
     defaultConfig {
-        manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "kr.hansbridge.editor"
+        applicationId = "kr.hansbridge.codhans"
         minSdk = 26
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
@@ -49,7 +48,6 @@ android {
     }
     buildTypes {
         getByName("debug") {
-            manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false

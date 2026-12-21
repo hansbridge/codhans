@@ -1,0 +1,7 @@
+/* 코단스 — 예시로 둘러보기: 실제 연결이 있어야 뜻이 있는 설정(알림·페어링 해제)은 감춘다 (2026-12-14) */
+.sheet .facts dt:nth-of-type(4),
+.sheet .facts dd:nth-of-type(4),
+.sheet .danger,
+.sheet .sheet-note {
+  display: none;
+}

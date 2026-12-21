@@ -2,6 +2,7 @@
 import { homeDir } from "@tauri-apps/api/path";
 import { api, basename, dirname, joinPath, extname } from "./api.js";
 import { settings } from "./store.js";
+import { favoritePaths } from "./favorites.js";
 import { docs, active, openPath, openPaths } from "./docs.js";
 import { getView, goToLine } from "./editor.js";
 import { el, icon } from "./ui.js";
@@ -76,7 +77,7 @@ function matches(name, terms) {
 
 // 폴더인지는 열 때 확인한다. 확장자 없는 이름은 폴더로 본다.
 const favoriteRows = () =>
-  settings.favorites.map((path) => ({ path, dir: !extname(path), note: "즐겨찾기" }));
+  favoritePaths().map((path) => ({ path, dir: !extname(path), note: "즐겨찾기" }));
 
 /** 검색창을 눌렀을 때 아무것도 치지 않았으면 즐겨찾기와 최근 파일을 먼저 보여 준다 */
 function startRows() {

@@ -14,6 +14,7 @@ const ED: &[&str] = &[
   "readUri",
   "writeUri",
   "readUriData",
+  "readNear",
   "listDocs",
   "searchDocs",
   "docMeta",
@@ -24,6 +25,10 @@ const ED: &[&str] = &[
   "secretDelete",
   "opened",
   "insets",
+  "barStyle",
+  "turn",
+  "leave",
+  "openWith",
   "githubRequest",
   "openLink",
 ];

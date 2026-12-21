@@ -1,5 +1,5 @@
 // 코단스 안드로이드판 — 비밀값(깃허브 토큰) 잠금: 안드로이드 키 저장소의 꺼낼 수 없는 AES-GCM 열쇠로 잠가 앱 설정(SharedPreferences)에 암호문만 둔다 (2026-12-10)
-package kr.hansbridge.editor
+package kr.hansbridge.codhans
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec

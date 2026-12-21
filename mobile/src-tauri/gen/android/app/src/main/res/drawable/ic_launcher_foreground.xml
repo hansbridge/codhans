@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 아이콘 기호: 원본은 src-tauri/icons/app-icon.svg (2026-12-14) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="700"
+    android:viewportHeight="700">
+    <group
+        android:translateX="96"
+        android:translateY="94">
+        <path
+            android:pathData="M150,168 L238,256 L150,344"
+            android:strokeWidth="44"
+            android:strokeColor="#E8610A"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M290,340 L358,340"
+            android:strokeWidth="44"
+            android:strokeColor="#F4F1EC"
+            android:strokeLineCap="round" />
+    </group>
+</vector>

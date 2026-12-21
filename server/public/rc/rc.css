@@ -1121,3 +1121,52 @@ p {
     opacity: 0;
   }
 }
+
+/* ── 낮은 화면(눕힌 휴대폰의 앱 안): 입력 줄을 한 줄로 모아 대화가 보일 자리를 남긴다 ── */
+
+@media (max-height: 340px) {
+  .chat-head {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .back {
+    height: 36px;
+  }
+
+  .chat-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .composer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .composer > * {
+    flex: 1 0 100%;
+    margin: 0;
+  }
+
+  .composer > .composer-row {
+    flex: 1 1 0;
+    min-width: 200px;
+    max-width: none;
+  }
+
+  .composer > :is(.composer-tools, .working-line) {
+    flex: none;
+    order: 1;
+    padding: 0;
+  }
+
+  .working-line > span {
+    display: none;
+  }
+}

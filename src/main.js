@@ -4,6 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
 import { api, listen, dirname } from "./api.js";
 import { IS_ANDROID } from "./platform.js";
+import { isViewOnly } from "./kinds.js";
 import { initAndroid } from "./android.js";
 import { settings, setSetting, inheritSettings } from "./store.js";
 import { mountEditor, getView, findLanguage, typeName } from "./editor.js";
@@ -91,13 +92,14 @@ const statusHost = document.getElementById("statusbar");
 const noticeHost = document.getElementById("notice");
 const current = () => docsModule.active;
 
-preview.connect({ current, text: docsModule.docText, open: docsModule.openPath });
+preview.connect({ current, text: docsModule.docText, open: docsModule.openPath, onPage: docsModule.setPage });
 
 const KIND_LABELS = {
   markdown: "마크다운",
   html: "HTML",
   svg: "SVG",
   image: "이미지",
+  pdf: "PDF",
   text: "글자",
 };
 
@@ -112,7 +114,7 @@ function scheduleGuide() {
     const doc = current();
     const text = getView().state.doc;
     guideIssues =
-      doc && doc.kind !== "image" && text.length < 2_000_000
+      doc && !isViewOnly(doc) && text.length < 2_000_000
         ? inspect(text.toString(), doc.indent)
         : [];
     renderStatus();
@@ -205,6 +207,10 @@ function statusButton(label, title, onclick) {
 function renderStatus() {
   const doc = current();
   if (!doc) return;
+  // 이미지·PDF는 줄·인코딩이 없어 종류만 보인다
+  if (isViewOnly(doc)) {
+    return setChildren(statusHost, el("div.spacer"), el("span.status-item", {}, typeLabel(doc)));
+  }
   const state = getView().state;
   const head = state.selection.main.head;
   const line = state.doc.lineAt(head);
@@ -267,7 +273,7 @@ function renderStatus() {
       ? el("span.status-item.multi", {}, `다중 커서 ${state.selection.ranges.length}개`)
       : null,
     selected ? el("span.status-item", {}, `${selected}자 선택`) : null,
-    doc.kind === "image" ? null : guide,
+    guide,
     el("div.spacer"),
     el("span.status-item", {}, `${state.doc.lines.toLocaleString()}줄`),
     statusButton(
@@ -281,11 +287,9 @@ function renderStatus() {
       markChanged(doc);
       renderStatus();
     }),
-    doc.kind === "image"
-      ? el("span.status-item", {}, language)
-      : statusButton(language, "문서 종류 — 눌러서 바꾸기", (event) =>
-          menuAt(event.currentTarget, typeMenu(doc)),
-        ),
+    statusButton(language, "문서 종류 — 눌러서 바꾸기", (event) =>
+      menuAt(event.currentTarget, typeMenu(doc)),
+    ),
     el("span.status-zoom", {}, [
       statusButton("−", "글자 작게 (Ctrl+-)", () => setFontSize(settings.fontSize - 1)),
       el("span", {}, `${settings.fontSize}`),

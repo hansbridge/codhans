@@ -1,22 +1,23 @@
-// 코단스 — 보기 화면: 마크다운 렌더링, HTML 실제 화면(미리보기 서버), 이미지, 원문과 스크롤 맞춤 (2026-12-04)
+// 코단스 — 보기 화면: 마크다운 렌더링, HTML 실제 화면(미리보기 서버), 이미지, PDF, 원문과 스크롤 맞춤 (2026-12-04, PDF 12-14)
 import MarkdownIt from "markdown-it";
 import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/common";
 import powershell from "highlight.js/lib/languages/powershell";
 import dos from "highlight.js/lib/languages/dos";
 import { unfoldAll } from "@codemirror/language";
-import { api, dirname, joinPath, errorText } from "./api.js";
-import { IS_ANDROID, isRemote, openLink } from "./platform.js";
+import { api, errorText, isServed } from "./api.js";
+import { IS_ANDROID, isRemote, isUri, openLink } from "./platform.js";
 import { isGithub } from "./github.js";
 import { settings, setSetting } from "./store.js";
 import { getView, goToLine } from "./editor.js";
+import { isViewOnly } from "./kinds.js";
 import { el, icon, iconButton, menuAt, toast, setChildren } from "./ui.js";
 
 hljs.registerLanguage("powershell", powershell);
 hljs.registerLanguage("dos", dos);
 hljs.registerAliases(["bat", "cmd"], { languageName: "dos" });
 
-const PREVIEW_KINDS = new Set(["markdown", "html", "svg", "image"]);
+const PREVIEW_KINDS = new Set(["markdown", "html", "svg", "image", "pdf"]);
 const WIDTHS = [
   { id: "full", label: "전체 폭", icon: "monitor", width: null },
   { id: "tablet", label: "태블릿 768", icon: "tablet", width: 768 },
@@ -30,8 +31,16 @@ const modesHost = document.getElementById("viewmodes");
 /**
  * 보기 칸이 그리는 문서를 알려 주는 쪽. 편집기는 열린 문서(docs.js)를, 작업실은 실시간 보기를 이어 준다.
  * readOnly면 보기 칸에서 원문을 고치지 않는다(체크 상자 등). modeNames로 보기 방식 이름을 바꿀 수 있다.
+ * onPage는 PDF에서 보던 쪽이 바뀔 때 부른다.
  */
-let host = { current: () => null, text: () => "", open: () => {}, readOnly: false, modeNames: {} };
+let host = {
+  current: () => null,
+  text: () => "",
+  open: () => {},
+  onPage: () => {},
+  readOnly: false,
+  modeNames: {},
+};
 
 export function connect(next) {
   host = { ...host, ...next };
@@ -134,6 +143,19 @@ const ALERT_TITLES = {
   CAUTION: "경고",
 };
 
+const isRelative = (src) => !/^(https?:|data:|blob:)/i.test(src);
+
+/** 휴대폰에서 파일 하나만 고르면 안드로이드가 옆 파일을 못 읽게 한다. 폴더를 고르면 그 안의 같은 문서로 바꿔 연다 */
+const folderButton = (doc) =>
+  el(
+    "button.btn.small",
+    {
+      type: "button",
+      onclick: () => document.dispatchEvent(new CustomEvent("open-doc-folder", { detail: doc })),
+    },
+    "폴더 열기",
+  );
+
 /** 렌더링 뒤 손질: 체크 목록, 깃허브 알림 상자, 상대 경로 이미지. */
 function decorate(body, baseUrl) {
   for (const item of body.querySelectorAll("li")) {
@@ -165,7 +187,19 @@ function decorate(body, baseUrl) {
   if (baseUrl) {
     for (const image of body.querySelectorAll("img[src]")) {
       const src = image.getAttribute("src");
-      if (!/^(https?:|data:|blob:)/i.test(src)) image.src = new URL(src, baseUrl).href;
+      if (isRelative(src)) image.src = new URL(src, baseUrl).href;
+    }
+  } else if (isUri(current().path)) {
+    const missing = [...body.querySelectorAll("img[src]")].some((image) =>
+      isRelative(image.getAttribute("src")),
+    );
+    if (missing) {
+      body.prepend(
+        el("div.folder-hint", {}, [
+          el("span", {}, "문서에 딸린 이미지는 폴더째 열어야 보여요"),
+          folderButton(current()),
+        ]),
+      );
     }
   }
 }
@@ -202,8 +236,7 @@ async function renderMarkdown(doc) {
     body.addEventListener("dblclick", onMarkdownDoubleClick);
   }
 
-  const baseUrl =
-    doc.path && !isRemote(doc.path) ? new URL("./", await api.previewUrl(doc.path)).href : null;
+  const baseUrl = isServed(doc.path) ? new URL("./", await api.previewUrl(doc.path)).href : null;
   if (doc !== current()) return;
   body.innerHTML = renderMarkdownHtml(host.text(doc));
   decorate(body, baseUrl);
@@ -282,14 +315,16 @@ async function onMarkdownClick(event) {
   } else if (/^(https?:|mailto:)/i.test(href)) {
     openLink(href);
   } else if (current()?.path) {
-    const target = joinPath(
-      dirname(current().path),
-      decodeURIComponent(href.split("#")[0]).replace(/\//g, "\\"),
-    );
-    const kind = await api.pathKind(target);
-    if (kind === "file") host.open(target);
-    else toast("링크한 파일을 찾을 수 없어요");
+    openFileLink(href.split("#")[0]);
   }
+}
+
+/** 문서 속 파일 링크(문서 기준 상대 경로)를 편집기에서 연다 */
+async function openFileLink(href) {
+  const target = await api.resolveLink(current().path, decodeURIComponent(href)).catch(() => null);
+  const kind = target && (await api.pathKind(target).catch(() => null));
+  if (kind === "file") host.open(target);
+  else toast("링크한 파일을 찾을 수 없어요");
 }
 
 function onMarkdownDoubleClick(event) {
@@ -366,21 +401,28 @@ function frameElements() {
 function frameNote(doc) {
   if (!doc.path) return "저장 전 문서 — 이미지·CSS 상대 경로는 저장 뒤에 보여요";
   if (isGithub(doc.path)) return "깃허브 · 읽기 전용 — 외부 이미지·CSS는 표시되지 않아요";
-  return "웹 파일 — 외부 이미지·CSS는 표시되지 않아요";
+  return "이미지·CSS는 폴더째 열어야 보여요";
+}
+
+/** 휴대폰 미리보기 주소의 앞부분은 켤 때마다 바뀌는 열쇠라 파일 이름만 보인다 */
+function shownAddress(url) {
+  return IS_ANDROID ? decodeURIComponent(new URL(url).pathname.slice(1)) : url.replace(/^http:\/\//, "");
 }
 
 function renderFrameBar(doc) {
   const bar = pane.querySelector(".preview-bar");
   const errors = frameState.errors;
   const current = WIDTHS.find((item) => item.id === frameState.width);
+  bar.classList.toggle("note", !frameState.url);
 
   setChildren(
     bar,
     el(
       "span.preview-address",
       { title: frameState.url || "" },
-      frameState.url ? frameState.url.replace(/^http:\/\//, "") : frameNote(doc),
+      frameState.url ? shownAddress(frameState.url) : frameNote(doc),
     ),
+    !frameState.url && isUri(doc.path) ? folderButton(doc) : null,
     errors.length
       ? el(
           "button.badge-danger",
@@ -433,8 +475,9 @@ async function renderFrame(doc) {
   frameState.docId = doc.id;
 
   // address: 작업실이 켜 둔 개발 서버처럼 파일 대신 띄울 주소
-  if (doc.address || (doc.path && !isRemote(doc.path))) {
-    if (doc.dirty) await api.previewSetOverlay(doc.path, host.text(doc));
+  if (doc.address || isServed(doc.path)) {
+    // 휴대폰에서 고른 폴더의 문서는 읽어 둔 내용을 그대로 준다(다시 읽는 시간, EUC-KR 글자 깨짐을 던다)
+    if (doc.dirty || isUri(doc.path)) await api.previewSetOverlay(doc.path, host.text(doc));
     const url = doc.address || (await api.previewUrl(doc.path));
     if (!sameDoc || frameState.url !== url) {
       frameState = { ...frameState, url, errors: [] };
@@ -456,7 +499,7 @@ function reloadFrame(doc) {
   if (!frame) return;
   frameState.errors = [];
   if (doc.address) frame.src = doc.address;
-  else if (doc.path && !isRemote(doc.path)) frame.contentWindow?.postMessage("hb-reload", "*");
+  else if (isServed(doc.path)) frame.contentWindow?.postMessage("hb-reload", "*");
   else frame.srcdoc = host.text(doc);
   renderFrameBar(doc);
 }
@@ -497,7 +540,9 @@ function showHeading(page, heading) {
 
 window.addEventListener("message", (event) => {
   const frame = pane.querySelector("iframe");
-  if (!frame || event.source !== frame.contentWindow || event.data?.hb !== "error") return;
+  if (!frame || event.source !== frame.contentWindow) return;
+  if (event.data?.hb === "open" && current()?.path) openFileLink(String(event.data.link));
+  if (event.data?.hb !== "error") return;
   frameState.errors.push(event.data.message);
   if (current()) renderFrameBar(current());
 });
@@ -523,6 +568,80 @@ async function renderImage(doc) {
   );
 }
 
+/* ── PDF: 문서마다 칸을 따로 두어, 다른 탭에 다녀와도 보던 자리가 그대로다 ── */
+
+const pdfStages = new Map();
+
+function showPdfStage(doc) {
+  for (const [id, { stage }] of pdfStages) stage.hidden = id !== doc.id;
+}
+
+function closePdf(doc) {
+  const entry = pdfStages.get(doc.id);
+  if (!entry) return;
+  pdfStages.delete(doc.id);
+  entry.stage.remove();
+  entry.close();
+}
+
+async function renderPdf(doc) {
+  if (pdfStages.has(doc.id)) return;
+  const entry = { stage: el("div.pdf-stage"), close: () => {} };
+  pdfStages.set(doc.id, entry);
+  docArea.append(entry.stage);
+  try {
+    entry.close = await (IS_ANDROID ? drawPdf : framePdf)(doc, entry.stage);
+  } catch (error) {
+    closePdf(doc);
+    throw error;
+  }
+  // 여는 사이에 탭을 닫았으면 바로 정리한다
+  if (!pdfStages.has(doc.id)) entry.close();
+}
+
+/** 파일 자리에서 바로 받는 주소. 파일 하나만 고른 문서와 깃허브 문서는 읽어서 만든 임시 주소를 준다 */
+async function pdfAddress(doc) {
+  if (isServed(doc.path)) return api.previewUrl(doc.path);
+  const answer = await fetch(await api.readDataUrl(doc.path));
+  return URL.createObjectURL(new Blob([await answer.blob()], { type: "application/pdf" }));
+}
+
+const releaseAddress = (url) => url.startsWith("blob:") && URL.revokeObjectURL(url);
+
+async function drawPdf(doc, stage) {
+  const { openPdf } = await import("./pdfview.js");
+  const url = await pdfAddress(doc);
+  const close = await openPdf(stage, {
+    url,
+    name: doc.name,
+    place: doc.page,
+    onPlace: (page) => host.onPage(doc, page),
+    openOutside: () =>
+      api.openDefault(doc.path).catch((error) => toast(errorText(error), { tone: "danger" })),
+  });
+  return () => {
+    close();
+    releaseAddress(url);
+  };
+}
+
+/** PC는 웹뷰에 든 PDF 보기를 쓴다(찾기·확대·쪽 이동·인쇄가 들어 있다) */
+async function framePdf(doc, stage) {
+  const url = await pdfAddress(doc);
+  const frame = el("iframe", { title: doc.name, src: url });
+  stage.replaceChildren(
+    el("div.preview-bar", {}, [
+      el("span.preview-address", {}, doc.name),
+      iconButton("refresh", "새로고침", () => (frame.src = url)),
+      isRemote(doc.path)
+        ? null
+        : iconButton("external", "기본 프로그램으로 열기", () => api.openDefault(doc.path)),
+    ]),
+    el("div.frame-stage", {}, [frame]),
+  );
+  return () => releaseAddress(url);
+}
+
 /** 족보 창의 결과 예시용. 줄 번호 표시는 빼고 같은 규칙으로 그린다. */
 export function renderSnippet(text) {
   return renderMarkdownHtml(text).replace(/ data-line="\d+"/g, "");
@@ -535,7 +654,7 @@ export function isPreviewable(doc) {
 }
 
 function renderModes(doc) {
-  if (!isPreviewable(doc) || doc.kind === "image") {
+  if (!isPreviewable(doc) || isViewOnly(doc)) {
     modesHost.replaceChildren();
     return;
   }
@@ -558,7 +677,7 @@ function renderModes(doc) {
 
 export function setMode(mode) {
   const doc = current();
-  if (!doc || !isPreviewable(doc) || doc.kind === "image") return;
+  if (!doc || !isPreviewable(doc) || isViewOnly(doc)) return;
   doc.mode = mode;
   applyMode(doc);
   if (mode !== "source") render(doc);
@@ -577,10 +696,11 @@ export async function render(doc) {
   try {
     if (doc.kind === "markdown") await renderMarkdown(doc);
     else if (doc.kind === "image") await renderImage(doc);
+    else if (doc.kind === "pdf") await renderPdf(doc);
     else await renderFrame(doc);
   } catch (error) {
     pane.replaceChildren(
-      el("p.preview-empty", {}, `미리보기를 만들지 못했어요 — ${errorText(error)}`),
+      el("p.preview-empty", {}, `${doc.kind === "pdf" ? "PDF를 열지" : "미리보기를 만들지"} 못했어요 — ${errorText(error)}`),
     );
   }
 }
@@ -595,6 +715,7 @@ export function onActivated(doc) {
     pane.dataset.doc = doc.id;
     frameState.docId = null;
   }
+  showPdfStage(doc);
   applyMode(doc);
   render(doc);
 }
@@ -609,13 +730,16 @@ export function onEdited(doc) {
 }
 
 export function onSaved(doc) {
-  if (doc.kind === "html" || doc.kind === "svg") api.previewClearOverlay(doc.path);
+  if ((doc.kind === "html" || doc.kind === "svg") && !isUri(doc.path)) {
+    api.previewClearOverlay(doc.path);
+  }
   if (doc === current()) applyMode(doc);
 }
 
 export function onClosed(doc) {
   if (doc.path) api.previewClearOverlay(doc.path);
   if (frameState.docId === doc.id) frameState.docId = null;
+  closePdf(doc);
 }
 
 export function setSplitRatio(ratio) {

@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import * as docfiles from "./docfiles.js";
 import * as github from "./github.js";
-import { isUri } from "./platform.js";
+import { IS_ANDROID, isUri } from "./platform.js";
 
 export { listen } from "@tauri-apps/api/event";
 
@@ -29,6 +29,9 @@ const REMOTES = [
     trash: docfiles.trash,
     name: docfiles.docName,
     parent: docfiles.docParent,
+    previewUrl: docfiles.previewUrl,
+    overlayPlace: docfiles.overlayPlace,
+    resolveLink: docfiles.resolveLink,
   },
   {
     owns: github.isGithub,
@@ -45,6 +48,7 @@ const REMOTES = [
     trash: github.readOnly,
     name: github.githubName,
     parent: github.githubParent,
+    resolveLink: github.resolveLink,
   },
 ];
 
@@ -69,6 +73,18 @@ async function fileMtimes(paths) {
   );
   return paths.map((path) => answers.get(path));
 }
+
+const overlayPlace = (path) => remoteOf(path)?.overlayPlace?.(path) || path;
+
+/** 링크는 늘 / 로 적힌다. 윈도우 경로 옆에 붙일 때만 \ 로 바꾼다 */
+const nativeSlashes = (path, link) => (path.startsWith("/") ? link : link.replace(/\//g, "\\"));
+
+/**
+ * 미리보기 서버로 보여 줄 수 있는가(옆 이미지·CSS까지 나온다). PC·휴대폰 안 경로와, 폴더째 고른 문서가 그렇다.
+ * 파일 하나만 고른 문서와 깃허브 문서는 본문만 보인다
+ */
+export const isServed = (path) =>
+  Boolean(path) && (!remoteOf(path) || (isUri(path) && docfiles.hasNeighbors(path)));
 
 export const api = {
   startupPaths: () => invoke("startup_paths"),
@@ -111,16 +127,22 @@ export const api = {
   trashPath: (path) =>
     remoteOf(path) ? remoteOf(path).trash(path) : invoke("trash_path", { path }),
   revealPath: (path) => invoke("reveal_path", { path }),
-  openDefault: (path) => invoke("open_default", { path }),
+  openDefault: (path) =>
+    IS_ANDROID ? ed("openWith", { place: path }) : invoke("open_default", { path }),
   listShells: () => invoke("list_shells"),
   openAdminShell: (cwd) => invoke("open_admin_shell", { cwd }),
   ptySpawn: (shell, cwd, cols, rows) => invoke("pty_spawn", { shell, cwd, cols, rows }),
   ptyWrite: (id, data) => invoke("pty_write", { id, data }),
   ptyResize: (id, cols, rows) => invoke("pty_resize", { id, cols, rows }),
   ptyKill: (id) => invoke("pty_kill", { id }),
-  previewUrl: (path) => invoke("preview_url", { path }),
-  previewSetOverlay: (path, text) => invoke("preview_set_overlay", { path, text }),
-  previewClearOverlay: (path) => invoke("preview_clear_overlay", { path }),
+  previewUrl: (path) =>
+    remoteOf(path) ? remoteOf(path).previewUrl(path) : invoke("preview_url", { path }),
+  previewSetOverlay: (path, text) =>
+    invoke("preview_set_overlay", { path: overlayPlace(path), text }),
+  previewClearOverlay: (path) => invoke("preview_clear_overlay", { path: overlayPlace(path) }),
+  /** 문서 속 상대 링크가 가리키는 파일. 못 찾으면 null */
+  resolveLink: async (path, link) =>
+    remoteOf(path) ? remoteOf(path).resolveLink(path, link) : joinPath(dirname(path), nativeSlashes(path, link)),
   android: {
     storageAccess: () => ed("storageAccess"),
     requestStorage: () => ed("requestStorage"),
@@ -129,6 +151,9 @@ export const api = {
     createFile: (name) => ed("createFile", { name }),
     opened: () => ed("opened"),
     insets: () => ed("insets"),
+    barStyle: (dark) => ed("barStyle", { dark }),
+    turn: () => ed("turn"),
+    leave: () => ed("leave"),
   },
 };
 

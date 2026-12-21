@@ -111,6 +111,17 @@ async function save(url, key) {
   document.dispatchEvent(new CustomEvent("server-changed"));
 }
 
+/**
+ * 휴대폰은 서버 주소만 기억한다(키는 PC만 쓰고, 휴대폰은 페어링 코드로 연결한다).
+ * PC 화면의 페어링 링크(…/rc/#pair=코드)를 통째로 넣어도 된다. 주소가 아니면 false
+ */
+export function savePhoneServer(text) {
+  const url = normalize(text);
+  if (!url.includes(".")) return false;
+  setSetting("server", { url, key: "" });
+  return true;
+}
+
 /** 서버 주소를 넣어 연결한다. 처음 연결하는 서버면 키를 만들어 등록하고, 이미 등록된 서버면 키를 받는다 */
 export async function connectServerDialog() {
   const address = el("input.field", {

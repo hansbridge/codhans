@@ -28,7 +28,7 @@ import { setViewButtons } from "./titlebar.js";
 import { isDocsViewOpen, toggleDocsView } from "./agentdocs.js";
 import { sessionsCount } from "./agentsessions.js";
 import { waitingCount } from "./agentdata.js";
-import { basename, extname } from "./api.js";
+import { api, basename, extname } from "./api.js";
 import { IS_ANDROID, RUNNABLE_EXT } from "./platform.js";
 import { appMenuButton } from "./appmenu.js";
 import { el, icon, iconButton, menu, menuAt, popover, closeLayer, toast } from "./ui.js";
@@ -234,8 +234,9 @@ function tidyGroup() {
 
 function viewButtons() {
   return [
+    IS_ANDROID ? iconButton("turn", "가로·세로 전환", () => api.android.turn(), "tb-turn") : null,
     el(
-      `button.tool${settings.explorerOpen ? ".on" : ""}`,
+      `button.tool.tb-explorer${settings.explorerOpen ? ".on" : ""}`,
       { type: "button", title: "탐색기 (Ctrl+Shift+E)", onclick: () => handlers.toggleExplorer() },
       [icon("sidebar")],
     ),

@@ -13,6 +13,7 @@ const DEFAULTS = {
   explorerWidth: 270,
   explorerRoot: "",
   favorites: [],
+  favoriteTree: null,
   terminalHeight: 300,
   defaultShell: "powershell",
   quickButtons: null,

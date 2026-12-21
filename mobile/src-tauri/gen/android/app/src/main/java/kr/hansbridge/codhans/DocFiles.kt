@@ -1,15 +1,21 @@
 // 코단스 안드로이드판 — 파일 선택 창으로 고른 폴더(content:// 문서 나무) 다루기: 목록·찾기·상태·만들기·이름 바꾸기. 구글 드라이브·원드라이브도 같은 길로 (2026-12-10)
-package kr.hansbridge.editor
+package kr.hansbridge.codhans
 
 import android.content.ContentResolver
+import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import android.os.Environment
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
+import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.ConcurrentHashMap
 
 object DocFiles {
   private val COLUMNS = arrayOf(
@@ -46,23 +52,83 @@ object DocFiles {
     return out
   }
 
-  /** 이름에 query가 든 항목을 하위 폴더까지. 찾은 항목에는 윗폴더 주소(parent)를 붙인다 */
-  fun search(resolver: ContentResolver, root: Uri, query: String, limit: Int): JSArray {
+  /** 이름에 query가 든 항목을 하위 폴더까지. 찾은 항목에는 윗폴더 주소(parent)를, above에는 거기까지 거친 폴더들을 준다 */
+  fun search(resolver: ContentResolver, root: Uri, query: String, limit: Int): JSObject {
     val out = JSArray()
+    val seen = HashMap<String, JSObject>()
+    val above = LinkedHashMap<String, JSObject>()
     val folders = ArrayDeque(listOf(root))
     var visited = 0
     while (folders.isNotEmpty() && visited < SEARCH_FOLDERS && out.length() < limit) {
       val folder = folders.removeFirst()
       visited++
       children(resolver, folder) { cursor, uri ->
-        val item = entry(cursor, uri)
-        if (item.getBoolean("dir")) folders.addLast(uri)
+        val item = entry(cursor, uri).put("parent", folder.toString())
+        if (item.getBoolean("dir")) {
+          folders.addLast(uri)
+          seen[uri.toString()] = item
+        }
         if (out.length() < limit && item.getString("name").contains(query, ignoreCase = true)) {
-          out.put(item.put("parent", folder.toString()))
+          out.put(item)
+          var at = seen[folder.toString()]
+          while (at != null && above.put(at.getString("uri"), at) == null) at = seen[at.getString("parent")]
         }
       }
     }
-    return out
+    return JSObject().put("entries", out).put("above", JSArray(above.values))
+  }
+
+  /** 미리보기 한 번에 같은 폴더를 여러 번 묻지 않게 목록을 잠깐 쥔다 */
+  private const val LISTING_MS = 5_000L
+
+  private class Listing(val at: Long, val items: Map<String, Pair<Uri, Boolean>>)
+
+  private val listings = ConcurrentHashMap<String, Listing>()
+
+  private fun listing(resolver: ContentResolver, folder: Uri): Map<String, Pair<Uri, Boolean>> {
+    val now = SystemClock.elapsedRealtime()
+    listings[folder.toString()]?.let { if (now - it.at < LISTING_MS) return it.items }
+    val items = HashMap<String, Pair<Uri, Boolean>>()
+    children(resolver, folder) { cursor, uri ->
+      items[cursor.getString(1) ?: ""] = uri to (cursor.getString(2) == Document.MIME_TYPE_DIR)
+    }
+    listings.values.removeIf { now - it.at >= LISTING_MS }
+    listings[folder.toString()] = Listing(now, items)
+    return items
+  }
+
+  /** folders 차례로 상대 경로를 따라가 처음 나오는 파일. 폴더에 닿으면 그 안의 index.html */
+  fun findNear(resolver: ContentResolver, folders: List<Uri>, path: String): Uri? {
+    val names = path.split('/').filter { it.isNotEmpty() }
+    return folders.firstNotNullOfOrNull { folder ->
+      names.fold<String, Pair<Uri, Boolean>?>(folder to true) { at, name ->
+        if (at?.second == true) listing(resolver, at.first)[name] else null
+      }?.let { (uri, dir) -> if (dir) listing(resolver, uri)["index.html"]?.first else uri }
+    }
+  }
+
+  /** 파일 선택 창의 휴대폰 안 파일·폴더 주소를 실제 경로로. 읽을 수 없거나 인터넷 저장소면 null */
+  fun realPath(context: Context, uri: Uri): String? = runCatching {
+    val path = when (uri.authority) {
+      "com.android.externalstorage.documents" -> {
+        val (volume, inside) = DocumentsContract.getDocumentId(uri).split(':', limit = 2)
+        val base = if (volume == "primary") Environment.getExternalStorageDirectory().path else "/storage/$volume"
+        "$base/$inside".trimEnd('/')
+      }
+      "com.android.providers.downloads.documents" ->
+        DocumentsContract.getDocumentId(uri).takeIf { it.startsWith("raw:") }?.removePrefix("raw:")
+          ?: dataColumn(context, uri)
+      "com.android.providers.media.documents", "media" -> dataColumn(context, uri)
+      else -> if (uri.scheme == "file") uri.path else null
+    }
+    path?.takeIf { File(it).canRead() }
+  }.getOrNull()
+
+  /** 미디어 저장소가 아는 실제 경로. 파일 선택 창 주소는 미디어 주소로 바꿔 묻는다 */
+  private fun dataColumn(context: Context, uri: Uri): String? {
+    val media = if (uri.authority == "media") uri else MediaStore.getMediaUri(context, uri) ?: return null
+    return context.contentResolver.query(media, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)
+      ?.use { if (it.moveToFirst()) it.getString(0) else null }
   }
 
   /**

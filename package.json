@@ -1,7 +1,7 @@
 {
   "name": "hanseditor-c",
   "private": true,
-  "version": "0.91.0",
+  "version": "0.91.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -37,6 +37,7 @@
     "lucide": "^1.87.0",
     "markdown-it": "^15.0.3",
     "mermaid": "^12.4.1",
+    "pdfjs-dist": "^6.5.438",
     "prettier": "^3.10.2",
     "qrcode-generator": "^2.0.4"
   }

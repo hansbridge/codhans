@@ -1,0 +1,121 @@
+/* 코단스 — PDF 보기(pdfview.js) 모양. pdf.js가 주는 스타일은 앱의 대화상자(.dialog)까지 바꿔서, 보기에 필요한 것만 옮겨 쓴다 (2026-12-14) */
+.pdf-stage .pdfViewer {
+  --scale-factor: 1;
+}
+
+.pdf-stage .page {
+  --user-unit: 1;
+  --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: relative;
+  margin: 0 auto 8px;
+  background: #fff;
+  direction: ltr;
+}
+
+.pdf-stage .canvasWrapper {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.pdf-stage .canvasWrapper canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  contain: content;
+}
+
+/* 그림 위에 겹친 투명한 글자: 길게 눌러 고르고 복사한다 */
+.pdf-stage .textLayer {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  transform-origin: 0 0;
+}
+
+.pdf-stage .textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  user-select: text;
+}
+
+.pdf-stage .textLayer > :not(.markedContent),
+.pdf-stage .textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  z-index: 1;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.pdf-stage .textLayer .markedContent {
+  display: contents;
+}
+
+.pdf-stage .textLayer ::selection {
+  background: rgb(0 90 255 / 28%);
+  color: transparent;
+}
+
+.pdf-stage .textLayer .endOfContent {
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  display: block;
+  user-select: none;
+}
+
+.pdf-stage .textLayer.selecting .endOfContent {
+  top: 0;
+}
+
+.pdf-stage .textLayer .highlight {
+  margin: -1px;
+  padding: 1px;
+  border-radius: 3px;
+  background: rgb(255 196 0 / 40%);
+}
+
+.pdf-stage .textLayer .highlight.appended {
+  position: initial;
+}
+
+.pdf-stage .textLayer .highlight.selected {
+  background: rgb(232 97 10 / 50%);
+}
+
+/* 링크 */
+.pdf-stage .annotationLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.pdf-stage .annotationLayer section {
+  position: absolute;
+  box-sizing: border-box;
+  transform-origin: 0 0;
+  pointer-events: auto;
+}
+
+.pdf-stage .annotationLayer a {
+  position: absolute;
+  inset: 0;
+}

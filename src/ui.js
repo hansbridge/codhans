@@ -70,6 +70,7 @@ import {
   Replace,
   RotateCcw,
   RotateCw,
+  RotateCwSquare,
   Save,
   Search,
   Settings,
@@ -151,6 +152,7 @@ const ICONS = {
   moon: Moon,
   up: ArrowUp,
   refresh: RotateCw,
+  turn: RotateCwSquare,
   drive: HardDrive,
   crosshair: Crosshair,
   star: Star,
@@ -288,12 +290,20 @@ export function closeLayer() {
 }
 
 /** 아래로 넘치면 위로 편다. flipY: 위로 펼 때 아랫변이 닿을 자리(단추 윗변) */
+/** 화면 가장자리 여백(휴대폰 상태 표시줄·탐색 버튼). PC는 0 */
+function inset(side) {
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--inset-${side}`)) || 0;
+}
+
+/** 펼침 창을 화면 안에 둔다. 휴대폰 탐색 버튼이 있는 가장자리는 비운다 */
 function placeLayer(layer, x, y, flipY = y) {
   document.body.append(layer);
   const rect = layer.getBoundingClientRect();
-  const left = Math.min(x, window.innerWidth - rect.width - 8);
-  const top = y + rect.height > window.innerHeight - 8 ? Math.max(8, flipY - rect.height) : y;
-  layer.style.left = `${Math.max(8, left)}px`;
+  const right = window.innerWidth - inset("right") - 8;
+  const bottom = window.innerHeight - inset("bottom") - 8;
+  const left = Math.min(x, right - rect.width);
+  const top = y + rect.height > bottom ? Math.max(inset("top") + 8, flipY - rect.height) : y;
+  layer.style.left = `${Math.max(inset("left") + 8, left)}px`;
   layer.style.top = `${top}px`;
 }
 
