@@ -1,6 +1,6 @@
 [package]
 name = "hanseditor-c"
-version = "0.91.1"
+version = "0.92.0"
 edition = "2021"
 
 [build-dependencies]
@@ -45,6 +45,7 @@ notify = { version = "8", default-features = false }
 # 작업실이 켠 개발 서버를 자식 프로세스까지 묶어 끄기(job)
 windows = { version = "0.62", features = [
   "Win32_Foundation",
+  "Win32_Graphics_Gdi",
   "Win32_Security",
   "Win32_Storage_EnhancedStorage",
   "Win32_System_Com",

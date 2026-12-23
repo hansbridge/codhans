@@ -24,9 +24,9 @@ const MARK_CLEAR = 5000;
 const RELOAD_DELAY = 250;
 
 const liveRoot = document.getElementById("wr-live");
-const docArea = document.getElementById("docarea");
+const docArea = document.querySelector(".docarea");
 const head = document.getElementById("wr-file");
-const modesHost = document.getElementById("viewmodes");
+const modesHost = document.querySelector(".viewmodes");
 
 /** 탭마다: 따라가기, 보고 있는 파일, 보기 방식, 파일별 마지막 바뀜, 미리보기로 띄울 HTML */
 const states = new Map();
@@ -178,7 +178,7 @@ function updatePreview(st) {
   const key = target?.id ?? null;
   if (key === previewKey) return;
   previewKey = key;
-  if (target) preview.onActivated(target);
+  if (target) livePreview.onActivated(target);
   else modesHost.replaceChildren();
 }
 
@@ -187,7 +187,7 @@ function scheduleReload(st) {
   clearTimeout(reloadTimer);
   reloadTimer = setTimeout(() => {
     if (shown !== st || !previewDoc || previewDoc.address || st.mode === "source") return;
-    preview.render(previewDoc);
+    livePreview.render(previewDoc);
   }, RELOAD_DELAY);
 }
 
@@ -237,7 +237,9 @@ async function openFile(st, path, change) {
   st.path = path;
   if (doc.kind === "html") st.page = path;
 
-  const loading = showDoc(doc, () => st.source === doc && shown === st);
+  const loading = showDoc(doc, getView(), () =>
+    st.source === doc && shown === st ? [getView()] : [],
+  );
   if (change) mark(change, true);
   updatePreview(st);
   renderHead(st);
@@ -449,5 +451,10 @@ export function prune(tabs) {
   }
 }
 
-mountEditor(document.getElementById("editor-pane"), () => {});
+const livePreview = preview.createPreview({
+  docArea,
+  pane: docArea.querySelector(".preview-pane"),
+  modesHost,
+  view: mountEditor(docArea.querySelector(".editor-pane")),
+});
 docArea.addEventListener("pointerdown", startSplitResize);

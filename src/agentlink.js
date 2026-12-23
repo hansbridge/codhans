@@ -175,7 +175,7 @@ export async function showAgentLinks() {
     title: "MCP 연결",
     body,
     wide: true,
-    buttons: [{ label: "닫기", value: null, primary: true }],
+    buttons: [{ label: "닫기", value: null }],
   });
   alive = false;
   clearInterval(timer);

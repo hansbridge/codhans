@@ -1,14 +1,15 @@
-// 한스에디터 — 안드로이드판 화면: 폰은 문서 중심 + 아래 단추 넷(파일·목차·보기·고치기), 덱스·펼친 폴더블처럼 넓은 창은 PC와 같은 배치. 다른 앱에서 「열기」로 받은 파일 열기,
+// 코단스 — 안드로이드판 화면: 폰은 문서 중심 + 아래 버튼 다섯(파일·목차·보기·편집·전체보기), 덱스·펼친 폴더블처럼 넓은 창은 PC와 같은 배치. 다른 앱에서 「열기」로 받은 파일 열기,
 // 켤 때 옛 평문 깃허브 토큰 잠그기·쓰지 않는 파일 권한 정리·깃허브 릴리스 새 판 확인 (2026-12-06, 12-10)
 import { EditorView } from "@codemirror/view";
 import { closeSearchPanel } from "@codemirror/search";
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import { addPluginListener } from "@tauri-apps/api/core";
 import { api, rememberName } from "./api.js";
-import { docEvents, docs, active, docText } from "./docs.js";
+import { docEvents, docs, active, docText, modeOf } from "./docs.js";
 import { prune } from "./docfiles.js";
 import { sealLegacyToken } from "./github.js";
 import { checkOnStart } from "./androidupdate.js";
+import { PHONE } from "./platform.js";
 import { settings } from "./store.js";
 import { favoritePaths } from "./favorites.js";
 import { showSideTab } from "./sidebar.js";
@@ -16,10 +17,9 @@ import { isViewOnly } from "./kinds.js";
 import * as preview from "./preview.js";
 import { hide as hideDocsView, isDocsViewOpen } from "./agentdocs.js";
 import { closeCheatsheet } from "./toolbar.js";
+import { backFromFull, isFull, layoutFull, toggleFull } from "./fullscreen.js";
 import { el, icon } from "./ui.js";
 
-/** 세로로 든 휴대폰과, 눕혀서 높이가 낮은 휴대폰. styles.css의 같은 조건과 짝이다 */
-const PHONE = window.matchMedia("(max-width: 839px), (max-height: 500px)");
 const nav = el("nav.phone-nav");
 
 /** 폰 화면은 한 번에 하나만: 파일·목차 칸을 열거나 보기로 바꾸면 족보는 닫는다 */
@@ -42,7 +42,7 @@ function setMode(mode) {
 function renderNav() {
   const panel = document.body.classList.contains("phone-panel");
   const tab = panel ? settings.sideTab || "files" : null;
-  const mode = active?.mode;
+  const mode = modeOf(active);
   const viewOnly = isViewOnly(active);
   const button = (iconName, label, on, onclick, disabled = false) =>
     el(`button${on ? ".on" : ""}`, { type: "button", onclick, disabled }, [icon(iconName), label]);
@@ -58,6 +58,7 @@ function renderNav() {
     ),
     button("book", "보기", !panel && mode === "preview", () => setMode("preview")),
     button("pencil", "편집", !panel && mode !== "preview", () => setMode("source"), viewOnly),
+    button("fullscreen", "전체보기", false, () => toggleFull(true)),
   );
 }
 
@@ -66,7 +67,9 @@ function renderNav() {
  * 덱스 창을 다시 넓히면 나란히 보기로 되돌린다
  */
 function onActive(doc) {
-  if (PHONE.matches && doc?.mode === "split") {
+  // 전체보기에서는 휴대폰도 나란히(위아래)를 쓴다
+  if (isFull()) return setPanel(null);
+  if (PHONE.matches && modeOf(doc) === "split") {
     const mode = docText(doc).trim() ? "preview" : "source";
     if (mode === "preview") closeCheatsheet();
     doc.wasSplit = true;
@@ -100,10 +103,12 @@ async function applyInsets() {
   if (insets.typing) showCaret();
   // 펼친 폴더블·태블릿·덱스에서는 안드로이드가 앱의 화면 돌리기를 받아 주지 않아 단추를 감춘다
   document.body.classList.toggle("turnable", Boolean(insets.turnable));
+  layoutFull();
 }
 
 /** Esc로 닫히는 것들. 위에 뜬 것부터 */
-const ESCAPABLE = ".backdrop, .iv, .layer, .vault, .pdf-find:not([hidden]) input";
+const ESCAPABLE =
+  ".backdrop, .iv, .layer, .vault, .goto.open .goto-input, .jump-box input, .pdf-find:not([hidden]) input";
 
 /** 안드로이드 「뒤로 가기」: 맨 위에 열린 것 하나를 닫고, 닫을 것이 없으면 앱을 뒤로 보낸다 */
 function goBack({ canGoBack }) {
@@ -116,6 +121,7 @@ function goBack({ canGoBack }) {
   if (view && closeSearchPanel(view)) return;
   if (!document.getElementById("cheatsheet").hidden) return closeCheatsheet();
   if (document.body.classList.contains("phone-panel")) return setPanel(null);
+  if (backFromFull()) return;
   // 원격 화면(예시 포함)에서 대화를 열어 두었으면 세션 목록으로 먼저 돌아간다
   if (isDocsViewOpen() && canGoBack && document.querySelector(".rm-frame")) return history.back();
   if (isDocsViewOpen()) return hideDocsView();
@@ -140,6 +146,11 @@ export async function initAndroid({ openPaths }) {
 
   docEvents.addEventListener("active", (event) => onActive(event.detail));
   document.addEventListener("cheatsheet-open", () => setPanel(null));
+  document.addEventListener("mode-changed", renderNav);
+  document.addEventListener("full-toggled", ({ detail: on }) => {
+    if (on) setPanel(null);
+    else onActive(active);
+  });
   document.addEventListener("docs-view-toggled", () => {
     if (PHONE.matches && document.getElementById("main").classList.contains("docs-view")) {
       closeCheatsheet();

@@ -2,7 +2,9 @@
 import { IS_ANDROID } from "./platform.js";
 import {
   createElement,
+  ArrowLeft,
   ArrowUp,
+  ArrowDown10,
   Bold,
   Bookmark,
   BookOpen,
@@ -13,6 +15,7 @@ import {
   ChevronLeft,
   ChevronsDownUp,
   Cloud,
+  Columns2,
   Code,
   Copy,
   CornerDownLeft,
@@ -26,6 +29,7 @@ import {
   FileDown,
   FileImage,
   FilePlus,
+  FileSearch,
   FileText,
   Folder,
   FolderInput,
@@ -49,14 +53,17 @@ import {
   ListIndentDecrease,
   ListIndentIncrease,
   ListOrdered,
+  Maximize,
   Maximize2,
   MessageSquare,
+  Minimize,
   Minimize2,
   Minus,
   Monitor,
   Moon,
   Palette,
   PanelLeft,
+  PencilRuler,
   Pencil,
   Pilcrow,
   Pin,
@@ -90,6 +97,7 @@ import {
   TriangleAlert,
   Underline,
   Undo2,
+  Users,
   UnfoldVertical,
   WandSparkles,
   Workflow,
@@ -206,6 +214,14 @@ const ICONS = {
   branch: GitBranch,
   hide: EyeOff,
   chevronUp: ChevronUp,
+  back: ArrowLeft,
+  users: Users,
+  fullscreen: Maximize,
+  exitFullscreen: Minimize,
+  split: Columns2,
+  tools: PencilRuler,
+  findInFile: FileSearch,
+  jumpPage: ArrowDown10,
 };
 
 export function icon(name) {
@@ -242,6 +258,12 @@ export function setChildren(node, ...children) {
     ...children.filter((child) => child !== null && child !== undefined && child !== false),
   );
 }
+
+/**
+ * 좁으면 앞쪽을 줄이고 끝을 보이는 경로 글자. 칸은 오른쪽부터 채우고(direction: rtl) 글자는 왼쪽부터 읽게 해,
+ * 끝의 「\\」가 앞으로 튀어 나가 「D:\\」가 「\\:D」로 보이는 일을 막는다
+ */
+export const pathText = (text) => el("bdi", { dir: "ltr" }, text);
 
 /** 아이콘 버튼. 설명은 마우스를 올리면 뜬다. */
 export function iconButton(iconName, title, onclick, extraClass = "") {
@@ -349,7 +371,7 @@ export function menu(items, x, y, flipY = y) {
             : el("span.icon-gap")
           : el("span.check", {}, item.checked ? "✓" : ""),
         el("span.menu-label", {}, item.label),
-        item.hint ? el("span.menu-hint", {}, item.hint) : null,
+        item.hint ? el("span.menu-hint", {}, pathText(item.hint)) : null,
       ],
     );
     layer.append(row);
@@ -375,88 +397,124 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && openLayer) closeLayer();
 });
 
-/* ── 대화상자 ── */
+/* ── 확인 창 ── */
+
+/** 아무것도 하지 않고 닫는 버튼. 어느 창에서나 맨 끝에 둔다 */
+const isDismiss = ({ value, keep }) => !keep && (value === null || value === false || value === "cancel");
+
+/** 어느 기기, 어느 창에서나 실행 → 다른 선택 → 취소 */
+const buttonRank = (button) => (isDismiss(button) ? 2 : button.primary ? 0 : 1);
 
 /**
- * buttons: [{ label, value, primary, danger }] — 누른 버튼의 value를 돌려준다. Esc는 null.
- * subject: 무엇에 대한 질문인지(파일 이름 등). 제목 위에 따로 보여 「을(를)」 같은 조사 맞추기를 없앤다.
+ * 물어보는 창. 누른 버튼의 value를 돌려준다(함수면 부른 값). Esc는 null.
+ * - title은 상황, subject·place는 그 아래 줄(파일 이름 · 위치)
+ * - buttons: [{ label, value, primary, danger, key, keep }]. 적은 차례와 관계없이 실행 → 다른 선택 → 취소로 놓는다.
+ *   key: "S"면 S 자판으로도 누른다(한글 입력 상태에서도). keep을 켜면 눌러도 닫히지 않는다
+ * - safe: 되돌릴 수 없는 일. Enter가 취소를 누르게 한다
+ * - bind(close)를 주면 바깥에서 닫을 수 있다(깃허브 로그인처럼 기다리다 저절로 닫히는 창)
  */
-/**
- * 질문 상자. 버튼의 keep을 켜면 눌러도 닫히지 않는다.
- * bind(close)를 주면 바깥에서 닫을 수 있다(깃허브 로그인처럼 기다리다 저절로 닫히는 상자)
- */
-export function dialog({ title, subject, body, buttons, wide = false, bind = null }) {
+export function dialog({ title, subject, place, body, buttons, wide = false, safe = false, bind = null }) {
   return new Promise((resolve) => {
+    const cameFrom = document.activeElement;
     const finish = (value) => {
       backdrop.remove();
       document.removeEventListener("keydown", onKey, true);
+      // 휴대폰에서 글 칸으로 돌려보내면 키보드가 다시 올라온다
+      if (!IS_ANDROID) cameFrom?.focus?.();
       resolve(value);
     };
-    const onKey = (event) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        finish(null);
-      }
+
+    const shown = [...buttons].sort((a, b) => buttonRank(a) - buttonRank(b));
+    const form = hasField(body);
+    const enterAt = safe ? shown.findIndex(isDismiss) : 0;
+    const keyHint = (button, index) => {
+      if (button.key) return button.key;
+      if (isDismiss(button)) return "Esc";
+      return index === enterAt && !form ? "Enter" : "";
     };
-
-    const actions = el(
-      "div.dialog-actions",
-      {},
-      buttons.map((button) =>
-        el(
-          `button.btn${button.primary ? ".primary" : ""}${button.danger ? ".danger" : ""}`,
-          {
-            type: "button",
-            onclick: () => {
-              const value = typeof button.value === "function" ? button.value() : button.value;
-              if (!button.keep) finish(value);
-            },
+    const nodes = shown.map((button, index) => {
+      const hint = keyHint(button, index);
+      return el(
+        `button.btn${button.primary ? ".main" : ""}${button.primary && !isDismiss(button) ? ".primary" : ""}${button.danger ? ".danger" : ""}`,
+        {
+          type: "button",
+          onclick: () => {
+            const value = typeof button.value === "function" ? button.value() : button.value;
+            if (!button.keep) finish(value);
           },
-          button.label,
-        ),
-      ),
-    );
+        },
+        [button.label, hint ? el("kbd", {}, hint) : null],
+      );
+    });
 
-    const box = el(`div.dialog${wide ? ".wide" : ""}`, { role: "dialog" }, [
-      subject ? el("div.dialog-subject", {}, subject) : null,
+    const box = el(`div.dialog${wide ? ".wide" : ""}`, { role: "dialog", "aria-label": title }, [
       el("h2", {}, title),
+      subject
+        ? el("div.dialog-subject", {}, [
+            el("b", {}, subject),
+            place ? el("span", {}, " · ") : null,
+            place ? el("span.dialog-place", {}, pathText(place)) : null,
+          ])
+        : null,
       typeof body === "string" ? el("p", {}, body) : body,
-      actions,
+      el("div.dialog-actions", {}, nodes),
     ]);
     const backdrop = el("div.backdrop", {}, [box]);
+    const enterNode = nodes[enterAt];
+
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        return finish(null);
+      }
+      if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (event.target.closest?.("input, textarea")) return;
+      const chosen = shown.findIndex((button) => button.key && event.code === `Key${button.key}`);
+      const outside = event.key === "Enter" && !box.contains(document.activeElement);
+      if (chosen < 0 && !outside) return;
+      event.preventDefault();
+      event.stopPropagation();
+      (nodes[chosen] || enterNode).click();
+    };
 
     document.body.append(backdrop);
     document.addEventListener("keydown", onKey, true);
     bind?.(finish);
-    (box.querySelector("input, textarea") || actions.querySelector(".primary"))?.focus();
+    (box.querySelector("input, textarea") || enterNode)?.focus();
   });
 }
 
-export function confirmDialog(title, body, okLabel = "확인", danger = false, subject = null) {
+const hasField = (body) => body instanceof Element && Boolean(body.querySelector("input, textarea"));
+
+/** options: { danger, safe, subject, place } */
+export function confirmDialog(title, body, okLabel = "확인", { danger = false, ...rest } = {}) {
   return dialog({
     title,
-    subject,
     body,
+    ...rest,
     buttons: [
-      { label: "취소", value: false },
       { label: okLabel, value: true, primary: true, danger },
+      { label: "취소", value: false },
     ],
   });
 }
 
-export function promptDialog(title, initial = "", placeholder = "", okLabel = "확인") {
+/** stemOnly: 파일 이름이면 확장자를 뺀 부분만 골라 둔다 */
+export function promptDialog(title, initial = "", placeholder = "", okLabel = "확인", { stemOnly = false } = {}) {
   const input = el("input.field", { value: initial, placeholder, spellcheck: false });
   input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") input.closest(".dialog").querySelector(".primary").click();
+    if (event.key === "Enter" && !event.isComposing) input.closest(".dialog").querySelector(".main").click();
   });
-  setTimeout(() => input.select(), 0);
+  const dot = stemOnly ? String(initial).lastIndexOf(".") : -1;
+  setTimeout(() => (dot > 0 ? input.setSelectionRange(0, dot) : input.select()), 0);
 
   return dialog({
     title,
     body: input,
     buttons: [
-      { label: "취소", value: null },
       { label: okLabel, value: () => input.value, primary: true },
+      { label: "취소", value: null },
     ],
   });
 }

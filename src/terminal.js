@@ -5,7 +5,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import "@xterm/xterm/css/xterm.css";
 import { api, listen, basename, dirname, extname, errorText } from "./api.js";
 import { settings, setSetting } from "./store.js";
-import { el, icon, iconButton, menuAt, toast } from "./ui.js";
+import { el, icon, iconButton, menuAt, pathText, toast } from "./ui.js";
 import { openQuickCommands } from "./snippets.js";
 import { RUNNABLE_EXT, needsPowerShellBom } from "./platform.js";
 
@@ -73,6 +73,11 @@ export function isTerminalOpen() {
 
 export function terminalCwd() {
   return current?.cwd || null;
+}
+
+/** 창을 닫을 때 이 창이 띄운 셸을 모두 끈다 */
+export function closeTerminals() {
+  for (const { id, exited } of sessions) if (id && !exited) api.ptyKill(id);
 }
 
 /* ── 모양 ── */
@@ -489,7 +494,7 @@ function renderHead() {
         title: "탐색기에서 이 폴더 보기",
         onclick: () => current?.cwd && bridge.goToFolder(current.cwd),
       },
-      current?.cwd || "",
+      pathText(current?.cwd || ""),
     ),
     el(
       "button.tool.labeled.qc-anchor",

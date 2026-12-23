@@ -1,10 +1,12 @@
-// 코단스 — 파일 읽기·쓰기(인코딩 판별), 폴더 목록, 이름 검색, 파일 조작 (2026-12-04)
+// 코단스 — 파일 읽기·쓰기(인코딩 판별), 폴더 목록, 이름 검색(폴더 하나·통합검색), 파일 조작 (2026-12-04)
 use encoding_rs::{EUC_KR, UTF_16BE, UTF_16LE};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, UNIX_EPOCH};
+use tauri::ipc::Channel;
 
 const SKIP_DIRS: &[&str] = &[
   "node_modules",
@@ -293,14 +295,7 @@ fn search_blocking(root: &str, query: &str, limit: usize) -> Vec<Entry> {
 
       let lower = name.to_lowercase();
       if terms.iter().all(|term| lower.contains(term.as_str())) {
-        found.push(Entry {
-          hidden: name.starts_with('.'),
-          path: item.path().to_string_lossy().into_owned(),
-          dir: meta.is_dir(),
-          size: meta.len(),
-          mtime: mtime_of(&meta),
-          name,
-        });
+        found.push(entry_of(&item.path(), name, &meta));
       }
 
       let exhausted = visited > 300_000 || started.elapsed() > Duration::from_secs(5);
@@ -310,6 +305,95 @@ fn search_blocking(root: &str, query: &str, limit: usize) -> Vec<Entry> {
     }
   }
   found
+}
+
+/* ── 통합검색: 드라이브 하나를 통째로 훑으며 찾는 대로 화면에 보낸다 ── */
+
+/// 드라이브 맨 위에서만 건너뛰는 윈도우 폴더. 수십만 개라 다른 결과가 늦어진다
+const SYSTEM_DIRS: &[&str] = &["Windows", "$WinREAgent", "$SysReset", "Recovery"];
+const SEARCH_BATCH: Duration = Duration::from_millis(150);
+const SEARCH_TIME: Duration = Duration::from_secs(40);
+
+/// 마지막으로 시작한 검색의 번호. 글자를 더 치면 앞서 돌던 검색은 멈춘다
+static SEARCH_TURN: AtomicU64 = AtomicU64::new(0);
+
+/// 다 훑었으면 true. 개수·시간 한도에 걸렸거나 새 검색이 시작돼 멈췄으면 false
+#[tauri::command]
+pub async fn search_place(
+  root: String,
+  query: String,
+  limit: usize,
+  turn: u64,
+  found: Channel<Vec<Entry>>,
+) -> Result<bool, String> {
+  SEARCH_TURN.fetch_max(turn, Ordering::Relaxed);
+  tauri::async_runtime::spawn_blocking(move || search_streaming(&root, &query, limit, turn, &found))
+    .await
+    .map_err(to_err)
+}
+
+fn search_streaming(
+  root: &str,
+  query: &str,
+  limit: usize,
+  turn: u64,
+  found: &Channel<Vec<Entry>>,
+) -> bool {
+  let query = query.to_lowercase();
+  let terms: Vec<&str> = query.split_whitespace().collect();
+  let started = Instant::now();
+  let mut queue = VecDeque::from([PathBuf::from(root)]);
+  let mut batch = Vec::new();
+  let mut sent_at = started;
+  let mut count = 0usize;
+
+  let done = loop {
+    let Some(dir) = queue.pop_front() else { break true };
+    if SEARCH_TURN.load(Ordering::Relaxed) != turn || started.elapsed() > SEARCH_TIME {
+      break false;
+    }
+    let at_drive_root = dir.parent().is_none();
+    let Ok(items) = fs::read_dir(&dir) else { continue };
+
+    for item in items.flatten() {
+      let name = item.file_name().to_string_lossy().into_owned();
+      let is_dir = item.file_type().is_ok_and(|kind| kind.is_dir());
+      let skipped = SKIP_DIRS.contains(&name.as_str())
+        || (at_drive_root && SYSTEM_DIRS.contains(&name.as_str()));
+      if is_dir && !skipped {
+        queue.push_back(item.path());
+      }
+
+      let lower = name.to_lowercase();
+      if terms.iter().all(|term| lower.contains(term)) {
+        let Ok(meta) = item.metadata() else { continue };
+        batch.push(entry_of(&item.path(), name, &meta));
+        count += 1;
+      }
+    }
+    if count >= limit {
+      break false;
+    }
+    if !batch.is_empty() && sent_at.elapsed() > SEARCH_BATCH {
+      let _ = found.send(std::mem::take(&mut batch));
+      sent_at = Instant::now();
+    }
+  };
+  if !batch.is_empty() {
+    let _ = found.send(batch);
+  }
+  done
+}
+
+fn entry_of(path: &Path, name: String, meta: &fs::Metadata) -> Entry {
+  Entry {
+    hidden: name.starts_with('.'),
+    path: path.to_string_lossy().into_owned(),
+    dir: meta.is_dir(),
+    size: meta.len(),
+    mtime: mtime_of(meta),
+    name,
+  }
 }
 
 /// 열린 파일들의 마지막 수정 시각. 없는 파일은 0.

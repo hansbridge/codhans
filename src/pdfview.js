@@ -28,7 +28,7 @@ const middle = ([a, b]) => [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY)
 
 /**
  * stage 안에 PDF를 그린다. place는 앞서 보던 쪽, onPlace는 쪽이 바뀔 때마다 부른다.
- * 닫을 때 부를 정리 함수를 돌려준다
+ * 닫을 때 부를 정리 함수(close)와 바깥에서 쓰는 조작(controls: 찾기·쪽 이동)을 돌려준다
  */
 export async function openPdf(stage, { url, name, place, onPlace, openOutside }) {
   const { EventBus, PDFViewer, PDFLinkService, PDFFindController } = await viewerParts;
@@ -50,14 +50,12 @@ export async function openPdf(stage, { url, name, place, onPlace, openOutside })
 
   /* ── 윗줄: 이름, 쪽, 찾기, 다른 앱으로 열기 ── */
 
-  const pageButton = el("button.pdf-page", {
-    type: "button",
-    title: "쪽 이동",
-    onclick: async () => {
-      const wanted = Number(await promptDialog("쪽 이동", viewer.currentPageNumber, "", "이동"));
-      if (wanted) viewer.currentPageNumber = Math.max(1, Math.min(viewer.pagesCount, wanted));
-    },
-  });
+  async function jump() {
+    const wanted = Number(await promptDialog("쪽 이동", viewer.currentPageNumber, "", "이동"));
+    if (wanted) viewer.currentPageNumber = Math.max(1, Math.min(viewer.pagesCount, wanted));
+  }
+
+  const pageButton = el("button.pdf-page", { type: "button", title: "쪽 이동", onclick: jump });
   const findBar = el("div.preview-bar.pdf-find", { hidden: true });
   const bar = el("div.preview-bar", {}, [
     el("span.preview-address", {}, name),
@@ -212,5 +210,5 @@ export async function openPdf(stage, { url, name, place, onPlace, openOutside })
   viewer.setDocument(pdf);
   linkService.setDocument(pdf);
   resized.observe(container);
-  return close;
+  return { close, controls: { find: toggleFind, jump } };
 }

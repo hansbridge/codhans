@@ -111,6 +111,7 @@ pub fn in_background() -> bool {
 pub fn reveal_main(app: &AppHandle) {
   set_background(false);
   crate::tray::set_hidden_start(false);
+  crate::editorwins::reveal_extras(app);
   if let Some(window) = app.get_webview_window("main") {
     let _ = window.unminimize();
     crate::memory::apply(&window, false);

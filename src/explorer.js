@@ -1,10 +1,23 @@
-// 한스에디터 — 왼쪽 탐색기: 폴더 나무, 이름 검색, 즐겨찾기, 터미널 경로 보내기, 파일 조작. 안드로이드는 파일 선택 창으로 고른 폴더·파일(구글 드라이브 등 포함)과 최근 목록,
-// 「모든 파일 접근」을 허용하면 휴대폰 전체. 깃허브는 PC·휴대폰 모두 읽기 전용으로 (2026-12-04, 깃허브 12-07, 파일 선택 창 12-10)
+// 코단스 — 왼쪽 탐색기: 폴더 나무, 이름 검색, 즐겨찾기, 터미널 경로 보내기, 파일 조작. 안드로이드는 구글 드라이브 로그인과 파일 선택 창으로 고른 폴더·파일(구글 드라이브 등 포함)과 최근 목록,
+// 「모든 파일 접근」을 허용하면 휴대폰 저장공간. 깃허브는 PC·휴대폰 모두 읽기 전용으로 (2026-12-04, 깃허브 12-07, 파일 선택 창 12-10, 드라이브 로그인 12-23)
 import { homeDir } from "@tauri-apps/api/path";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { api, basename, dirname, joinPath, extname, errorText, remoteOf } from "./api.js";
+import {
+  api,
+  basename,
+  dirname,
+  errorText,
+  extname,
+  folderAbove,
+  isPhoneRoot,
+  joinPath,
+  remoteOf,
+  trailOf,
+} from "./api.js";
 import { IS_ANDROID, RUNNABLE_EXT, isUri, openLink } from "./platform.js";
 import * as docfiles from "./docfiles.js";
+import * as drive from "./drive.js";
+import { PLACES, isPlaces } from "./places.js";
 import * as github from "./github.js";
 import { settings, setSetting, pushRecentFolder } from "./store.js";
 import { docs, openPath, closeDoc, renderTabs, openWithDialog } from "./docs.js";
@@ -34,6 +47,7 @@ import {
   toast,
   promptDialog,
   confirmDialog,
+  pathText,
   setChildren,
 } from "./ui.js";
 import { connectionLost, connectPlace, lostToast } from "./reconnect.js";
@@ -76,6 +90,7 @@ const terminal = {
 let root = "";
 let selected = null;
 let selectedIsDir = false;
+let revealing = null;
 const expanded = new Set();
 const children = new Map();
 /** 읽지 못한 폴더와 그 이유 — 알림이 사라진 뒤에도 빈 폴더로 보이지 않게 그 자리에 둔다 */
@@ -124,7 +139,7 @@ function forget(dir) {
   if (parent && parent !== dir) setRoot(parent);
 }
 
-/* ── 안드로이드 저장 위치(고른 폴더·파일, 휴대폰 전체)·깃허브(읽기 전용) ── */
+/* ── 안드로이드 저장 위치(고른 폴더·파일, 휴대폰 저장공간)·깃허브(읽기 전용) ── */
 
 /** 처음이거나 연결이 풀렸으면 깃허브 코드 입력을 거쳐 그 자리를 연다 */
 async function openPlace(path) {
@@ -169,9 +184,6 @@ function githubPlaces(fallback) {
   ].filter(Boolean);
 }
 
-/** 「모든 파일 접근」으로 보는 휴대폰 전체의 맨 위. 폴더 이름이 사용자 번호(0)라 화면에는 「휴대폰 전체」로 보인다 */
-const isPhoneRoot = (path) => IS_ANDROID && /^\/storage\/emulated\/\d+$/.test(path);
-
 /** 안드로이드는 휴대폰 맨 위·Download·드라이브 맨 위를 고르지 못하게 막는다. 그 화면에서 그냥 돌아온 사람에게 한 번 알린다 */
 let pickerHintShown = false;
 
@@ -186,7 +198,7 @@ async function openFolderPicker(near) {
   }
   if (!isPhoneRoot(picked)) pushRecentFolder(picked);
   // 구글 드라이브 폴더는 「구글 드라이브」 묶음에 모아 드라이브 맨 위처럼 쓰게 한다
-  if (isDrivePath(picked)) addToGroup(picked, DRIVE_GROUP, "구글 드라이브");
+  if (drive.isDriveFolder(picked)) addToGroup(picked, DRIVE_GROUP, "구글 드라이브");
   await setRoot(picked);
   return picked;
 }
@@ -241,19 +253,46 @@ async function recentPlaces() {
   ];
 }
 
-/** 깃허브 연결을 끊었을 때 돌아갈 곳: 휴대폰 전체를 허용했으면 그 맨 위, 아니면 최근 폴더 */
+/** 깃허브 연결을 끊었을 때 돌아갈 곳: 휴대폰 저장공간을 허용했으면 그 맨 위, 아니면 최근 폴더 */
 async function androidFallback() {
   const access = await api.android.storageAccess();
   return access.granted ? access.root : settings.recentFolders[0] || access.root;
 }
 
+/** 구글 드라이브 로그인: 한 번 로그인하면 내 드라이브·공유 문서함·컴퓨터를 폴더 고르기 없이 쓴다 */
+async function openDrive() {
+  if (drive.isConnected()) return setRoot(drive.DRIVE_ROOT);
+  await openPlace(drive.DRIVE_ROOT);
+}
+
+async function leaveDrive() {
+  await drive.disconnect();
+  if (drive.isDrive(root)) await setRoot(PLACES);
+  else refresh();
+  toast("구글 드라이브 연결을 해제했어요");
+}
+
+function drivePlaces() {
+  if (!drive.LOGIN_READY) return [];
+  if (!drive.isConnected()) {
+    return ["-", { label: "구글 드라이브 로그인", icon: "cloud", action: openDrive }];
+  }
+  const hint = drive.accountName();
+  return [
+    "-",
+    { label: "구글 드라이브", icon: "cloud", hint, action: openDrive },
+    { label: "구글 드라이브 연결 해제", icon: "close", action: leaveDrive },
+  ];
+}
+
 async function androidPlaces() {
   const recents = await recentPlaces();
   return [
+    { label: "모든 저장 위치", icon: "drive", action: () => setRoot(PLACES) },
     { label: "파일 열기", icon: "fileText", action: openWithDialog },
     { label: "폴더 열기", icon: "open", action: () => openFolderPicker() },
     {
-      label: "휴대폰 전체",
+      label: "휴대폰 저장공간",
       icon: "phone",
       hint: "모든 파일 접근",
       action: async () => {
@@ -262,6 +301,7 @@ async function androidPlaces() {
         else api.android.requestStorage();
       },
     },
+    ...drivePlaces(),
     ...(recents.length ? ["-", ...recents] : []),
     ...githubPlaces(androidFallback),
   ];
@@ -301,6 +341,7 @@ export const insideExplorer = (path) => Boolean(root) && chainTo(path) !== null;
 
 /** 파일이 있는 폴더까지 펼쳐 그 파일을 보이게 한다. 나무 밖이면 그 폴더를 맨 위로 삼는다. */
 export async function reveal(path) {
+  revealing = path;
   let chain = chainTo(path);
   if (!chain) {
     if (!dirname(path)) return;
@@ -311,6 +352,8 @@ export async function reveal(path) {
     expanded.add(folder);
     if (!children.has(folder)) await load(folder);
   }
+  // 폴더를 읽는 사이 다른 문서로 넘어갔으면 나중 것만 표시한다
+  if (revealing !== path) return;
   selected = path;
   render();
   host.querySelector(".ex-row.selected")?.scrollIntoView({ block: "nearest" });
@@ -342,6 +385,13 @@ function fileIcon(entry) {
   return CODE_EXT.has(ext) ? "fileCode" : "file";
 }
 
+/** 저장 위치 모음의 줄: 로그인·권한이 먼저 필요한 곳은 그 화면부터 연다 */
+async function openEntryPlace(entry) {
+  if (entry.denied) return api.android.requestStorage();
+  if (drive.isDrive(entry.path)) return openDrive();
+  return openGithub();
+}
+
 async function toggleDir(path) {
   if (expanded.has(path)) {
     expanded.delete(path);
@@ -353,6 +403,7 @@ async function toggleDir(path) {
 }
 
 function onRowClick(entry) {
+  if (entry.login || entry.denied) return openEntryPlace(entry);
   selected = entry.path;
   selectedIsDir = entry.dir;
   if (entry.dir) toggleDir(entry.path);
@@ -384,7 +435,9 @@ async function createIn(dir, isDir) {
 }
 
 async function renameEntry(entry) {
-  const name = await promptDialog("새 이름", entry.name, "", "바꾸기");
+  const name = await promptDialog("이름 변경", entry.name, "", "변경", {
+    stemOnly: !entry.dir,
+  });
   if (!name || name === entry.name) return;
   try {
     const target = await api.renamePath(entry.path, joinPath(dirname(entry.path), name));
@@ -405,13 +458,11 @@ async function renameEntry(entry) {
 }
 
 async function trashEntry(entry) {
-  const ok = await confirmDialog(
-    "휴지통으로 옮길까요?",
-    "휴지통에서 복원할 수 있어요.",
-    "휴지통으로",
-    true,
-    entry.name,
-  );
+  const ok = await confirmDialog(entry.dir ? "폴더 삭제" : "파일 삭제", "", "삭제", {
+    danger: true,
+    subject: entry.name,
+    place: "휴지통으로 이동",
+  });
   if (!ok) return;
   try {
     await api.trashPath(entry.path);
@@ -443,6 +494,13 @@ function copyItem(entry) {
       label: "이름 복사",
       icon: "copy",
       action: () => navigator.clipboard.writeText(entry.name),
+    };
+  }
+  if (drive.isDrive(entry.path)) {
+    return {
+      label: "드라이브 링크 복사",
+      icon: "copy",
+      action: () => navigator.clipboard.writeText(drive.driveWebLink(entry.path)),
     };
   }
   if (github.isGithub(entry.path)) {
@@ -533,10 +591,10 @@ function rowMenu(entry, x, y) {
             { label: "새 폴더", icon: "folderPlus", action: () => createIn(folder, true) },
             { label: "이름 바꾸기", icon: "pencil", action: () => renameEntry(entry) },
             {
-              label: "휴지통으로",
+              label: "삭제",
               icon: "trash",
               danger: true,
-              desktop: true,
+              desktop: !drive.isDrive(entry.path),
               action: () => trashEntry(entry),
             },
           ]
@@ -559,6 +617,7 @@ function row(entry, depth, detail = null) {
       onclick: () => onRowClick(entry),
       oncontextmenu: (event) => {
         event.preventDefault();
+        if (entry.login || entry.denied) return;
         selected = entry.path;
         selectedIsDir = entry.dir;
         render();
@@ -567,9 +626,9 @@ function row(entry, depth, detail = null) {
     },
     [
       el("span.twisty", {}, entry.dir ? icon(isOpen ? "chevronDown" : "chevronRight") : null),
-      icon(fileIcon(entry)),
+      icon(entry.icon || fileIcon(entry)),
       el("span.ex-name", {}, entry.name),
-      detail ? el("span.ex-detail", {}, detail) : null,
+      detail ? el("span.ex-detail", {}, pathText(detail)) : null,
       el(
         `button.row-action${isFavorite(entry.path) ? ".fav-on" : ""}`,
         {
@@ -606,8 +665,13 @@ function treeRows(dir, depth, out) {
     const why = `폴더를 읽지 못했어요 — ${failed.get(dir)}`;
     out.push(el("p.ex-note.danger", { style: `--depth:${depth}` }, why));
   }
+  let section = null;
   for (const entry of children.get(dir) || []) {
-    out.push(row(entry, depth));
+    if (entry.section && entry.section !== section) {
+      section = entry.section;
+      out.push(el("h3.ex-section", {}, [section, entry.note ? el("span", {}, entry.note) : null]));
+    }
+    out.push(row(entry, depth, entry.denied ? "허용 필요" : null));
     if (entry.dir && expanded.has(entry.path)) treeRows(entry.path, depth + 1, out);
   }
   return out;
@@ -615,23 +679,25 @@ function treeRows(dir, depth, out) {
 
 /** 탐색기 머리 둘째 줄: 지나온 위치, 맨 위 폴더면 어디 저장소인지 */
 function rootPlace() {
+  if (isPlaces(root)) return { trail: "구글 드라이브 · 휴대폰 · 깃허브", home: "" };
   if (isUri(root)) return { trail: docfiles.docTrail(root), home: "고른 폴더" };
+  if (drive.isDrive(root)) return { trail: drive.driveTrail(root), home: drive.accountName() };
   if (github.isGithub(root)) return { trail: github.githubTrail(root), home: "읽기 전용" };
   if (isPhoneRoot(root)) return { trail: "내장 저장공간", home: "" };
   return { trail: root, home: root };
 }
 
 function header() {
-  const name = isPhoneRoot(root) ? "휴대폰 전체" : basename(root) || root;
+  const name = isPhoneRoot(root) ? "휴대폰 저장공간" : basename(root) || root;
   const { trail, home } = rootPlace();
   const place = trail === name ? home : trail;
   return el("div.ex-head", {}, [
-    el("div.ex-root", { title: root }, [el("strong", {}, name), el("span", {}, place)]),
+    el("div.ex-root", { title: root }, [el("strong", {}, name), el("span", {}, pathText(place))]),
     el("div.ex-tools", {}, [
       iconButton(
         "up",
         "상위 폴더",
-        () => !isPhoneRoot(root) && dirname(root) && setRoot(dirname(root)),
+        () => folderAbove(root) && setRoot(folderAbove(root)),
       ),
       IS_ANDROID
         ? iconButton("fileText", "파일 열기 — 휴대폰·구글 드라이브·원드라이브 등", openWithDialog)
@@ -642,7 +708,7 @@ function header() {
         if (picked) setRoot(picked);
       }),
       IS_ANDROID
-        ? iconButton("drive", "저장 위치 — 최근 연 폴더·파일, 휴대폰 전체", async (event) => {
+        ? iconButton("drive", "저장 위치 — 구글 드라이브·휴대폰·깃허브, 최근 연 폴더·파일", async (event) => {
             const anchor = event.currentTarget;
             menuAt(anchor, await androidPlaces());
           })
@@ -692,8 +758,6 @@ function refreshFavGranted() {
     })
     .catch(() => {});
 }
-
-const isDrivePath = (path) => path.startsWith("content://com.google.android.apps.docs.storage");
 
 async function openFavorite(path) {
   if (IS_ANDROID && isUri(path) && favGranted && !docfiles.hasAccess(path, favGranted)) {
@@ -1037,7 +1101,7 @@ function render() {
   const focused =
     document.activeElement?.classList.contains("search") && host.contains(document.activeElement);
   const list = el("div.ex-tree", {}, githubEmpty() || treeRows(root, 0, []));
-  setChildren(host, header(), favoritesBlock(), searchBox(), list);
+  setChildren(host, header(), favoritesBlock(), isPlaces(root) ? null : searchBox(), list);
   if (focused) host.querySelector(".search").focus();
   if (query) renderResults(false);
 }
@@ -1050,8 +1114,7 @@ function renderResults(loading) {
   }
   const base = joinPath(root, "");
   const where = (entry) => {
-    if (isUri(entry.path)) return docfiles.docTrail(dirname(entry.path));
-    if (github.isGithub(entry.path)) return github.githubTrail(dirname(entry.path));
+    if (remoteOf(entry.path)) return trailOf(dirname(entry.path));
     return dirname(entry.path).slice(base.length) || ".";
   };
   list.replaceChildren(
@@ -1067,10 +1130,10 @@ const recentRow = (item) =>
     el("span.twisty"),
     icon(item.icon),
     el("span.ex-name", {}, item.label),
-    item.hint ? el("span.ex-detail", {}, item.hint) : null,
+    item.hint ? el("span.ex-detail", {}, pathText(item.hint)) : null,
   ]);
 
-/** 안드로이드 첫 화면: 파일 선택 창으로 폴더·파일을 고르거나 최근 것을 연다. 「모든 파일 접근」을 허용했으면 휴대폰 전체 */
+/** 안드로이드 첫 화면: 파일 선택 창으로 폴더·파일을 고르거나 최근 것을 연다. 「모든 파일 접근」을 허용했으면 휴대폰 저장공간 */
 async function androidHome() {
   const access = await api.android.storageAccess();
   if (access.granted) return access.root;
@@ -1085,8 +1148,11 @@ async function androidHome() {
         el(
           "button.btn",
           { type: "button", onclick: api.android.requestStorage },
-          "휴대폰 전체 둘러보기",
+          "휴대폰 저장공간 둘러보기",
         ),
+        drive.LOGIN_READY
+          ? el("button.btn", { type: "button", onclick: openDrive }, "구글 드라이브 로그인")
+          : null,
         el("button.btn", { type: "button", onclick: openGithub }, "깃허브 열기"),
       ]),
     ]),
@@ -1104,7 +1170,7 @@ export async function initExplorer() {
   if (IS_ANDROID && !remoteOf(saved)) {
     const home = await androidHome();
     if (!home) {
-      // 설정 화면에서 「모든 파일 접근」을 허용하고 돌아오면 휴대폰 전체로 연다. 그사이 폴더를 골랐으면 그만 본다
+      // 설정 화면에서 「모든 파일 접근」을 허용하고 돌아오면 휴대폰 저장공간을 연다. 그사이 폴더를 골랐으면 그만 본다
       const retry = async () => {
         if (root) return document.removeEventListener("visibilitychange", retry);
         if (document.visibilityState !== "visible") return;

@@ -1,7 +1,5 @@
 // 코단스 — 상단 도구 모음(파일·편집·서식 퀵버튼·공백 정리), 제목 표시줄 보기 단추, 족보 창 (2026-12-04)
 import {
-  undo,
-  redo,
   indentMore,
   indentLess,
   addCursorAbove,
@@ -10,8 +8,8 @@ import {
 import { openSearchPanel, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
 import { EditorSelection } from "@codemirror/state";
 import { settings, setSetting } from "./store.js";
-import { getView, setIndent, applyGlobalSlots } from "./editor.js";
-import { active, newDoc, openWithDialog, openPath, saveDoc } from "./docs.js";
+import { applyGlobalSlots, getView, redo, undo } from "./editor.js";
+import { active, newDoc, openWithDialog, openPath, saveDoc, setDocIndent } from "./docs.js";
 import {
   ACTIONS,
   DEFAULT_QUICK,
@@ -22,7 +20,8 @@ import {
   insertInlineText,
 } from "./markup.js";
 import { TIDY_ITEMS, autoFormat, formatParser } from "./tidy.js";
-import { renderSnippet } from "./preview.js";
+import { renderSnippet } from "./markdown.js";
+import { IS_FIRST } from "./windows.js";
 import { openAccentPicker } from "./accent.js";
 import { setViewButtons } from "./titlebar.js";
 import { isDocsViewOpen, toggleDocsView } from "./agentdocs.js";
@@ -208,8 +207,7 @@ function tidyGroup() {
               label: unit === "tab" ? "탭" : `공백 ${unit}칸`,
               checked: active?.indent === unit,
               action: () => {
-                active.indent = unit;
-                setIndent(unit);
+                setDocIndent(active, unit);
                 renderToolbar();
               },
             })),
@@ -247,15 +245,17 @@ function viewButtons() {
           { type: "button", title: "터미널 (Ctrl+`)", onclick: () => handlers.toggleTerminal() },
           [icon("terminal")],
         ),
-    el(
-      `button.tool${isDocsViewOpen() ? ".on" : ""}`,
-      {
-        type: "button",
-        title: "에이전트 — 세션과 대화·기다리는 질문·최근 활동·내가 한 말·문서 (Ctrl+Shift+D)",
-        onclick: toggleDocsView,
-      },
-      [icon("library"), agentBadge()],
-    ),
+    IS_FIRST
+      ? el(
+          `button.tool${isDocsViewOpen() ? ".on" : ""}`,
+          {
+            type: "button",
+            title: "에이전트 — 세션과 대화·기다리는 질문·최근 활동·내가 한 말·문서 (Ctrl+Shift+D)",
+            onclick: toggleDocsView,
+          },
+          [icon("library"), agentBadge()],
+        )
+      : null,
     iconButton("palette", "포인트 색", (event) => openAccentPicker(event.currentTarget)),
     iconButton(settings.theme === "dark" ? "sun" : "moon", "테마 전환 (라이트/다크)", () => {
       setSetting("theme", settings.theme === "dark" ? "light" : "dark");

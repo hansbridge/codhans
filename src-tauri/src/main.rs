@@ -7,8 +7,10 @@ mod agentguide;
 mod agentlive;
 mod agentlink;
 mod control;
+mod editorwins;
 mod files;
 mod focusguard;
+mod framekeys;
 mod github;
 mod googleauth;
 mod inherit;
@@ -31,7 +33,6 @@ mod workroom;
 
 use std::path::{Path, PathBuf};
 use tauri::{Emitter, Manager};
-use tauri_plugin_window_state::StateFlags;
 
 /// 실행 인자 중 파일·폴더 경로만 골라 절대 경로로 바꾼다.
 fn paths_from_args(args: impl IntoIterator<Item = String>, cwd: &Path) -> Vec<String> {
@@ -115,7 +116,7 @@ fn main() {
       }))
       .plugin(
         tauri_plugin_window_state::Builder::new()
-          .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
+          .with_state_flags(editorwins::state_flags())
           .build(),
       )
       // 시험 창은 설치된 앱을 바꾸면 안 되므로 업데이트를 붙이지 않는다
@@ -131,11 +132,17 @@ fn main() {
           let _ = window.set_skip_taskbar(true);
         }
       }
+      if let Some(window) = app.get_webview_window("main") {
+        framekeys::watch(&window);
+      }
       workroom::start(app.handle());
       tray::create(app.handle())?;
       Ok(())
     })
-    .on_window_event(memory::on_window_event)
+    .on_window_event(|window, event| {
+      memory::on_window_event(window, event);
+      editorwins::on_window_event(window, event);
+    })
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_opener::init())
     .manage(pty::PtyState::default())
@@ -144,6 +151,11 @@ fn main() {
       startup_paths,
       manual_path,
       show_main,
+      editorwins::editor_window_open,
+      editorwins::editor_window_at,
+      editorwins::editor_docs_set,
+      editorwins::editor_docs_show,
+      editorwins::editor_windows_remember,
       legacy::legacy_settings,
       vault::protect_secret,
       vault::unprotect_secret,
@@ -170,6 +182,7 @@ fn main() {
       files::list_dir,
       files::list_drives,
       files::search_files,
+      files::search_place,
       files::file_mtimes,
       files::path_kind,
       files::create_file,

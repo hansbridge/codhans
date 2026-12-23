@@ -185,6 +185,7 @@ async function keepToken(value) {
 
 async function forgetToken() {
   cachedToken = null;
+  forgetTrees();
   localStorage.removeItem(TOKEN_KEY);
   if (IS_ANDROID) await invoke("plugin:ed|secretDelete", { name: ANDROID_SECRET }).catch(() => {});
 }
@@ -359,7 +360,10 @@ const getTree = ({ owner, repo, branch }) =>
 const TREE_KEEP_MS = 30 * 60_000;
 const trees = new Map();
 
-export const forgetTrees = () => trees.clear();
+export function forgetTrees() {
+  trees.clear();
+  repoList = null;
+}
 
 async function publicTree(at) {
   const key = branchPath(at.owner, at.repo, at.branch);
@@ -368,6 +372,16 @@ async function publicTree(at) {
   const tree = await getTree(at);
   trees.set(key, { tree, at: Date.now() });
   return tree;
+}
+
+/** 검색은 글자를 칠 때마다 부르므로 내 레포 목록도 잠깐 쥐고 쓴다 */
+let repoList = null;
+
+async function keptRepos() {
+  if (!repoList || Date.now() - repoList.at > TREE_KEEP_MS) {
+    repoList = { at: Date.now(), repos: await listRepos() };
+  }
+  return repoList.repos;
 }
 
 /** 로그인하지 않았을 때의 폴더 목록. 목록이 너무 커서 잘려 온 저장소면 null */
@@ -412,17 +426,18 @@ export async function pathKind(path) {
 /** 지금 보는 곳 안에서 이름 찾기: 브랜치 안이면 파일 전체 목록, 그 위면 저장소·브랜치 이름 */
 export async function search(root, query, limit) {
   const at = parse(root);
-  const needle = query.toLowerCase();
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (name) => terms.every((term) => name.toLowerCase().includes(term));
   if (at.level !== "tree") {
-    const list = at.level === "root" ? await listRepos() : await listBranches(at.owner, at.repo);
-    return list.filter((item) => item.name.toLowerCase().includes(needle)).slice(0, limit);
+    const list = at.level === "root" ? await keptRepos() : await listBranches(at.owner, at.repo);
+    return list.filter((item) => matches(item.name)).slice(0, limit);
   }
-  const tree = await (isConnected() ? getTree(at) : publicTree(at));
+  const tree = await publicTree(at);
   const base = at.file ? `${at.file}/` : "";
   const branchRoot = branchPath(at.owner, at.repo, at.branch);
   return tree.tree
     .filter((item) => item.path.startsWith(base))
-    .filter((item) => item.path.split("/").pop().toLowerCase().includes(needle))
+    .filter((item) => matches(item.path.split("/").pop()))
     .slice(0, limit)
     .map((item) =>
       entry(`${branchRoot}/${item.path}`, item.path.split("/").pop(), item.type === "tree", item),

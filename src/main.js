@@ -1,4 +1,4 @@
-// 코단스 — 시작과 연결: 상태 표시줄, 단축키, 칸 크기 조절, 파일 끌어놓기, 창 닫기 확인 (2026-12-04)
+// 코단스 — 시작과 연결: 상태 표시줄, 단축키, 칸 크기 조절, 파일 끌어놓기, 창 닫기 (2026-12-04)
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
@@ -6,8 +6,15 @@ import { api, listen, dirname } from "./api.js";
 import { IS_ANDROID } from "./platform.js";
 import { isViewOnly } from "./kinds.js";
 import { initAndroid } from "./android.js";
-import { settings, setSetting, inheritSettings } from "./store.js";
-import { mountEditor, getView, findLanguage, typeName } from "./editor.js";
+import { settings, setSetting, inheritSettings, onOtherWindow } from "./store.js";
+import {
+  applyGlobalSlots,
+  findLanguage,
+  getView,
+  setEditorHandlers,
+  typeName,
+} from "./editor.js";
+import { applyPaneRatio, focused, paneAt, panes, setPaneRatio } from "./panes.js";
 import { guessType } from "./sniff.js";
 import * as docsModule from "./docs.js";
 import {
@@ -19,6 +26,7 @@ import {
   openWithDialog,
   saveDoc,
   closeDoc,
+  reopenClosed,
   cycleTab,
   markChanged,
   flushSession,
@@ -27,7 +35,24 @@ import {
   ignoreExternal,
   reopenWithEncoding,
   setDocType,
+  focusPane,
+  historyOwner,
+  isMirrored,
+  mirrorEdits,
+  modeOf,
+  openBeside,
+  openPane,
+  setModeOf,
 } from "./docs.js";
+import {
+  IS_FIRST,
+  closeExtraWindow,
+  flushAllWindows,
+  hideBehindOthers,
+  initFirstWindow,
+  initWindows,
+} from "./windows.js";
+import { dropFromOther, hoverFromOther, initTabDrag } from "./tabdrag.js";
 import * as preview from "./preview.js";
 import {
   renderToolbar,
@@ -40,6 +65,7 @@ import {
 } from "./toolbar.js";
 import { initTitlebar, setTitleText } from "./titlebar.js";
 import { focusGoto } from "./goto.js";
+import { initFullscreen, toggleFull } from "./fullscreen.js";
 import { applyAccent } from "./accent.js";
 import {
   toggleDocsView,
@@ -50,7 +76,7 @@ import {
 } from "./agentdocs.js";
 import { startAlerts } from "./agentalerts.js";
 import { startSideChat } from "./agentside.js";
-import { startRemoteHost } from "./agentremote.js";
+import { remoteState, startRemoteHost } from "./agentremote.js";
 import { closeToTray, initTray } from "./trayhost.js";
 import { checkOpenedFromShell, defaultAppNotice } from "./defaultapphint.js";
 import { markupFlavor, runAction } from "./markup.js";
@@ -84,15 +110,21 @@ import { startUpdater, installOnClose } from "./updater.js";
 import { initVault } from "./keyvault.js";
 import { openManualOnFirstRun } from "./manual.js";
 import { initSidebar, syncHandle, showSideTab } from "./sidebar.js";
-import { openJump, renderOutline, scheduleOutline, watchEditor } from "./outline.js";
+import { onEditorScroll, openJump, renderOutline, scheduleOutline } from "./outline.js";
 
 const workspace = document.getElementById("workspace");
 const sidebarHost = document.getElementById("sidebar");
 const statusHost = document.getElementById("statusbar");
-const noticeHost = document.getElementById("notice");
 const current = () => docsModule.active;
 
-preview.connect({ current, text: docsModule.docText, open: docsModule.openPath, onPage: docsModule.setPage });
+preview.connect({
+  current: (pane) => pane.active,
+  text: docsModule.docText,
+  open: docsModule.openPath,
+  onPage: docsModule.setPage,
+  modeOf,
+  setModeOf,
+});
 
 const KIND_LABELS = {
   markdown: "마크다운",
@@ -312,12 +344,15 @@ function applyFontSize() {
 
 /* ── 바깥 변경·기본 앱 알림 줄 ── */
 
-function renderNotice() {
-  const doc = current();
+const renderNotices = () => panes.forEach(renderNotice);
+
+function renderNotice(pane) {
+  const { active: doc, noticeHost } = pane;
   const change = doc?.externalChange;
   const external = change !== null && change !== undefined;
-  const defaultApp = external ? null : defaultAppNotice(renderNotice);
+  const defaultApp = external || pane !== panes[0] ? null : defaultAppNotice(renderNotices);
   noticeHost.hidden = !external && !defaultApp;
+  noticeHost.classList.toggle("casual", !external);
   if (noticeHost.hidden) return;
   if (defaultApp) {
     noticeHost.replaceChildren(icon("alert"), ...defaultApp);
@@ -349,7 +384,7 @@ function renderNotice() {
 /** 탐색기에서 연 파일: 그 형식의 기본 앱이 코단스가 아니면 알림 줄에 한 번 알린다 */
 async function checkDefaultApp(path) {
   if ((await api.pathKind(path).catch(() => "")) !== "file") return;
-  if (await checkOpenedFromShell(path)) renderNotice();
+  if (await checkOpenedFromShell(path)) renderNotices();
 }
 
 /* ── 칸 크기 조절 ── */
@@ -373,9 +408,17 @@ function startResize(event) {
     if (kind === "explorer") {
       setSetting("explorerWidth", Math.max(180, Math.min(640, moveEvent.clientX)));
       applyLayout();
+    } else if (kind === "panes") {
+      setPaneRatio(moveEvent.clientX);
     } else if (kind === "split") {
-      const rect = document.getElementById("docarea").getBoundingClientRect();
-      preview.setSplitRatio((moveEvent.clientX - rect.left) / rect.width);
+      const rect = target.parentElement.getBoundingClientRect();
+      // 세로로 든 휴대폰의 전체보기에서는 위아래로 나눈다
+      const stacked = target.offsetWidth > target.offsetHeight;
+      preview.setSplitRatio(
+        stacked
+          ? (moveEvent.clientY - rect.top) / rect.height
+          : (moveEvent.clientX - rect.left) / rect.width,
+      );
     } else {
       const rect = document.getElementById("main").getBoundingClientRect();
       setTerminalHeight(rect.bottom - moveEvent.clientY);
@@ -410,17 +453,20 @@ const SHORTCUTS = {
   "ctrl+s": () => saveDoc(),
   "ctrl+shift+s": () => saveDoc(current(), { as: true }),
   "ctrl+w": () => closeDoc(),
+  "ctrl+shift+t": () => reopenClosed(),
+  "ctrl+\\": () => openBeside(),
   "ctrl+tab": () => cycleTab(1),
   "ctrl+shift+tab": () => cycleTab(-1),
   "ctrl+shift+e": () => toggleExplorer(),
   "ctrl+`": () => toggleTerminal(),
   "ctrl+q": () => openQuick(),
   "ctrl+p": () => focusGoto(),
-  "ctrl+shift+d": () => toggleDocsView(),
+  "ctrl+shift+d": () => IS_FIRST && toggleDocsView(),
   "ctrl+shift+o": () => current() && openJump(),
   "shift+alt+i": () => cursorsAtLineEnds(getView()),
   f1: () => toggleCheatsheet(),
   f5: () => runActiveFile(),
+  f11: () => toggleFull(),
   "shift+alt+f": () => current() && autoFormat(current()),
   "ctrl+1": () => preview.setMode("source"),
   "ctrl+2": () => preview.setMode("split"),
@@ -486,8 +532,10 @@ window.addEventListener(
 /* ── 문서 이벤트 연결 ── */
 
 function onEditorUpdate(update) {
-  const doc = current();
-  if (!doc) return;
+  const pane = panes.find((item) => item.view === update.view);
+  const doc = pane?.active;
+  if (!doc || isMirrored(update)) return;
+  if (update.docChanged) mirrorEdits(pane, update);
   if (update.docChanged) {
     sniffPaste(doc, update);
     markChanged(doc);
@@ -498,27 +546,31 @@ function onEditorUpdate(update) {
   if (update.docChanged || update.selectionSet) renderStatus();
 }
 
+docEvents.addEventListener("shown", ({ detail: { doc, pane } }) => {
+  pane.preview.onActivated(doc);
+  renderNotice(pane);
+});
 docEvents.addEventListener("active", ({ detail: doc }) => {
   if (isDocsViewOpen()) hideDocsView();
-  preview.onActivated(doc);
+  // 이미지·PDF만 보고 있으면 편집 도구가 필요 없어 도구 모음을 접는다
+  document.body.classList.toggle("view-only", panes.every((pane) => isViewOnly(pane.active)));
   renderOutline();
   followDocSheet();
   renderToolbar();
-  renderNotice();
   scheduleGuide();
   renderStatus();
   if (doc.path && settings.explorerOpen && insideExplorer(doc.path)) reveal(doc.path);
 });
 docEvents.addEventListener("saved", ({ detail: doc }) => {
   preview.onSaved(doc);
-  renderNotice();
+  renderNotices();
   renderStatus();
 });
 docEvents.addEventListener("closed", ({ detail: doc }) => preview.onClosed(doc));
-docEvents.addEventListener("external", renderNotice);
+docEvents.addEventListener("external", renderNotices);
 docEvents.addEventListener("reloaded", ({ detail: doc }) => {
-  renderNotice();
-  if (doc === current()) preview.onEdited(doc);
+  renderNotices();
+  preview.onEdited(doc);
 });
 docEvents.addEventListener("open-folder", ({ detail: path }) => showFolder(path));
 document.addEventListener("doc-meta-changed", () => {
@@ -530,12 +582,38 @@ document.addEventListener("docs-view-toggled", () => renderToolbar());
 document.addEventListener("theme-changed", () => {
   applyAccent();
   refreshTerminalLook();
-  if (current()?.kind === "markdown") preview.render(current());
+  preview.renderAll();
 });
 document.addEventListener("accent-changed", () => refreshTerminalLook());
 document.addEventListener("title-changed", ({ detail }) => setTitleText(detail));
 
 /* ── 창 바깥과 연결 ── */
+
+/** 보기 칸의 페이지(iframe)를 누르면 누른 신호 대신 창이 초점을 잃는다. 그 칸을 누른 것으로 친다 */
+function watchFrames() {
+  const follow = () => {
+    const frame = document.activeElement;
+    if (panes.length > 1 && frame?.tagName === "IFRAME") focusPane(paneAt(frame) || focused);
+  };
+  window.addEventListener("blur", () => setTimeout(follow));
+  // 페이지에서 옆 칸 페이지로 바로 건너가면 아무 신호도 오지 않는다
+  setInterval(follow, 500);
+}
+
+/** 다른 창에서 바꾼 테마·글자 크기·보기 설정·즐겨찾기를 이 창에도 입힌다 */
+function followOtherWindow(keys) {
+  if (keys.includes("theme") || keys.includes("accent")) {
+    document.documentElement.dataset.theme = settings.theme;
+    document.dispatchEvent(new CustomEvent("theme-changed"));
+  }
+  if (keys.includes("fontSize")) applyFontSize();
+  if (keys.includes("favorites") || keys.includes("favoriteTree")) {
+    document.dispatchEvent(new CustomEvent("favorites-changed"));
+  }
+  applyGlobalSlots();
+  renderToolbar();
+  renderStatus();
+}
 
 async function onDrop(paths, position) {
   const ratio = window.devicePixelRatio || 1;
@@ -551,11 +629,14 @@ async function start() {
   document.documentElement.dataset.theme = settings.theme;
   applyAccent();
   initTitlebar();
-  const view = mountEditor(document.getElementById("editor-pane"), onEditorUpdate);
-  view.scrollDOM.addEventListener("scroll", preview.syncFromEditor);
-  watchEditor(view);
+  setEditorHandlers({ onUpdate: onEditorUpdate, ownerOf: historyOwner });
+  hooks.onEditorScroll = onEditorScroll;
+  openPane();
+  watchFrames();
   initSidebar(() => toggleExplorer());
+  initFullscreen();
   applyLayout();
+  applyPaneRatio();
   applyFontSize();
   document.addEventListener("pointerdown", startResize);
 
@@ -583,14 +664,22 @@ async function start() {
     goToFolder: showFolder,
   });
 
-  const startup = await api.startupPaths();
+  if (!IS_ANDROID) {
+    initTabDrag();
+    initWindows({ dropTab: dropFromOther, hover: hoverFromOther });
+    onOtherWindow(followOtherWindow);
+  }
+
+  // 파일을 눌러 켠 것은 첫 창이 연다
+  const startup = IS_FIRST ? await api.startupPaths() : [];
   await Promise.all([IS_ANDROID ? null : initTerminal(), initExplorer()]);
   await restoreSession();
   if (startup.length) await openPaths(startup);
   if (!docs.length) newDoc();
   if (!IS_ANDROID && startup[0]) checkDefaultApp(startup[0]);
   // 우클릭·더블클릭으로 연 파일이면 탐색기도 그 폴더를 보여 준다
-  if (startup[0] && (await api.pathKind(startup[0])) === "file") reveal(startup[0]);
+  const opened = current()?.path;
+  if (startup.includes(opened)) reveal(opened);
 
   renderToolbar();
   renderCheatsheet();
@@ -600,14 +689,25 @@ async function start() {
   }
   const appWindow = getCurrentWindow();
   const shown = await api.showMain();
-  initVault();
-  // 에이전트가 깨워 숨어 뜬 때는 열지 않는다 — 사람이 처음 켠 때 열린다
-  if (shown) await openManualOnFirstRun();
-
+  getCurrentWebview().onDragDropEvent(({ payload }) => {
+    if (payload.type === "drop" && payload.paths.length) onDrop(payload.paths, payload.position);
+  });
   listen("open-paths", async ({ payload }) => {
     await openPaths(payload);
     if (payload[0]) checkDefaultApp(payload[0]);
   });
+  if (!IS_FIRST) {
+    appWindow.onCloseRequested((event) => {
+      event.preventDefault();
+      closeExtraWindow();
+    });
+    return;
+  }
+
+  initVault();
+  // 에이전트가 깨워 숨어 뜬 때는 열지 않는다 — 사람이 처음 켠 때 열린다
+  if (shown) await openManualOnFirstRun();
+
   listen("show-agent-links", () => import("./agentlink.js").then((links) => links.showAgentLinks()));
   startBackgroundRefresh();
   startAlerts(refreshChats);
@@ -615,19 +715,22 @@ async function start() {
   startRemoteHost();
   // 0.91에서 실행 파일 이름·설치 폴더가 바뀌었다. 예전에 연결해 둔 에이전트 도구를 새 자리로 옮긴다
   invoke("agent_link_refresh").catch(() => {});
-  initTray({ flushSession, installOnClose });
-  startUpdater(flushSession);
-  getCurrentWebview().onDragDropEvent(({ payload }) => {
-    if (payload.type === "drop" && payload.paths.length) onDrop(payload.paths, payload.position);
-  });
+  initTray({ flushSession: flushAllWindows, installOnClose });
+  startUpdater(flushAllWindows);
+  const finish = async () => {
+    await flushSession();
+    await installOnClose();
+    await appWindow.destroy();
+  };
+  initFirstWindow({ whenAlone: () => !remoteState().on && finish() });
   // 메모장처럼 묻지 않고 닫는다. 저장 안 한 글은 보관했다가 다음에 그대로 연다.
   // 원격 제어가 켜져 있으면 휴대폰과 이어지도록 알림 영역에 남는다.
   appWindow.onCloseRequested(async (event) => {
     event.preventDefault();
     await flushSession();
     if (await closeToTray()) return;
-    await installOnClose();
-    await appWindow.destroy();
+    if (await hideBehindOthers()) return;
+    await finish();
   });
 }
 

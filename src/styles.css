@@ -30,6 +30,7 @@
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px #2c3138;
   --danger: #ff6b6b;
   --danger-soft: rgba(255, 107, 107, 0.22);
+  --btn: #2a2f37;
   --stage: #0b0d0f;
 
   --syn-keyword: #c79bf2;
@@ -69,6 +70,7 @@
   --shadow: 0 12px 32px rgba(20, 24, 30, 0.16), 0 0 0 1px #e1dfdb;
   --danger: #c62828;
   --danger-soft: rgba(198, 40, 40, 0.16);
+  --btn: #efedea;
   --stage: #ecebe8;
 
   --syn-keyword: #8a3ea8;
@@ -397,7 +399,8 @@ textarea.field {
 }
 
 .resizing-col iframe,
-.resizing-row iframe {
+.resizing-row iframe,
+.dragging-tab iframe {
   pointer-events: none;
 }
 
@@ -409,17 +412,31 @@ textarea.field {
   min-height: 0;
 }
 
-/* 알림 줄·터미널이 숨어도 문서 칸이 남은 높이를 다 쓰도록 줄도 못 박는다 */
-#tabbar {
-  grid-row: 1;
+/* 터미널이 숨어도 문서 칸이 남은 높이를 다 쓰도록 줄도 못 박는다 */
+#panes {
+  --panes: 50%;
+  grid-row: 1 / 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
 }
 
-#notice {
-  grid-row: 2;
+#panes.split {
+  grid-template-columns: var(--panes) 1px minmax(0, 1fr);
 }
 
-#docarea {
-  grid-row: 3;
+/* 문서 칸 하나: 탭 줄 · 알림 줄 · 문서 */
+.pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pane > .docarea {
+  flex: 1;
 }
 
 #main > .resizer.row {
@@ -443,9 +460,7 @@ textarea.field {
   grid-column: 5;
 }
 
-#main.terminal-max #docarea,
-#main.terminal-max #tabbar,
-#main.terminal-max #notice,
+#main.terminal-max #panes,
 #main.terminal-max .resizer.row {
   display: none;
 }
@@ -457,14 +472,16 @@ textarea.field {
 
 /* ── 탭 줄 ── */
 
-#tabbar {
+.tabbar {
   display: flex;
   align-items: stretch;
+  flex: none;
   height: 36px;
   border-bottom: 1px solid var(--line);
+  user-select: none;
 }
 
-#tabs {
+.tabs {
   display: flex;
   flex: 1;
   min-width: 0;
@@ -490,6 +507,53 @@ textarea.field {
 .tab.active {
   color: var(--strong);
   box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* 화면을 나눴을 때 누르지 않은 칸 */
+.split .pane:not(.focused) .tab.active {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--faint);
+}
+
+.tab.dragging {
+  opacity: 0.45;
+}
+
+.dragging-tab,
+.dragging-tab * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.tab-ghost {
+  position: fixed;
+  z-index: 210;
+  max-width: 280px;
+  padding: 6px 12px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--float);
+  box-shadow: var(--shadow);
+  color: var(--strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.drop-zone,
+.drop-mark {
+  position: fixed;
+  z-index: 200;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.drop-zone {
+  opacity: 0.28;
+}
+
+.drop-mark {
+  width: 2px;
 }
 
 .tab-name {
@@ -525,7 +589,7 @@ textarea.field {
   font-size: 11px;
 }
 
-#viewmodes {
+.viewmodes {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -552,7 +616,7 @@ textarea.field {
   background: var(--hover);
 }
 
-#notice {
+.notice {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -561,7 +625,7 @@ textarea.field {
   color: var(--strong);
 }
 
-#notice .icon {
+.notice .icon {
   color: var(--accent);
 }
 
@@ -571,54 +635,54 @@ textarea.field {
   margin-left: auto;
 }
 
-#notice > .link {
+.notice > .link {
   margin-left: auto;
 }
 
 /* ── 문서 영역: 원문·나란히·보기 ── */
 
-#docarea {
+.docarea {
   --split: 50%;
   display: grid;
   min-height: 0;
 }
 
-#docarea.mode-source {
+.docarea.mode-source {
   grid-template-columns: 1fr 0 0;
 }
 
-#docarea.mode-split {
+.docarea.mode-split {
   grid-template-columns: var(--split) 1px 1fr;
 }
 
-#docarea.mode-preview {
+.docarea.mode-preview {
   grid-template-columns: 0 0 1fr;
 }
 
-#docarea.mode-source #preview-pane,
-#docarea.mode-source .resizer,
-#docarea.mode-preview #editor-pane,
-#docarea.mode-preview .resizer {
+.docarea.mode-source .preview-pane,
+.docarea.mode-source .resizer,
+.docarea.mode-preview .editor-pane,
+.docarea.mode-preview .resizer {
   visibility: hidden;
   overflow: hidden;
 }
 
-#editor-pane,
-#preview-pane {
+.editor-pane,
+.preview-pane {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
 
-#editor-pane .cm-editor {
+.editor-pane .cm-editor {
   height: 100%;
 }
 
-#editor-pane .cm-editor.cm-focused {
+.editor-pane .cm-editor.cm-focused {
   outline: none;
 }
 
-#preview-pane {
+.preview-pane {
   display: flex;
   flex-direction: column;
 }
@@ -1002,6 +1066,27 @@ textarea.field {
 .ex-tools {
   display: flex;
   margin-left: -6px;
+}
+
+/* 저장 위치 모음의 묶음 이름과 로그인한 계정 */
+.ex-section {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 14px 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.ex-section span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ex-favorites {
@@ -1741,41 +1826,60 @@ button.status-item:hover {
 }
 
 .dialog {
-  width: min(460px, calc(100vw - 40px));
+  width: min(404px, calc(100vw - 40px));
   max-height: calc(100vh - 60px);
   overflow: auto;
-  padding: 26px 28px 20px;
-  border-radius: 12px;
+  padding: 20px;
+  border-radius: 10px;
   background: var(--float);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(128, 136, 148, 0.22);
+}
+
+/* 입력 칸이 여럿이거나 읽을 것이 많은 창 */
+.dialog:has(.cl-body, .vault-form, pre) {
+  width: min(500px, calc(100vw - 40px));
 }
 
 .dialog.wide {
   width: min(1100px, calc(100vw - 60px));
 }
 
-.dialog-subject {
-  margin-bottom: 6px;
-  overflow: hidden;
-  color: var(--accent);
-  font-family: var(--font-code);
-  font-size: 12.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.dialog h2 {
+  margin: 0;
+  color: var(--strong);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  word-break: keep-all;
 }
 
-.dialog h2 {
-  margin: 0 0 8px;
-  color: var(--strong);
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 1.35;
-  word-break: keep-all;
+.dialog-subject {
+  display: flex;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: pre;
+}
+
+.dialog-subject b {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.dialog-place {
+  flex: 1 1 90px;
+  min-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
 }
 
 /* 우선순위를 낮춰 .cl-error 같은 개별 문구 색이 이기게 한다 */
 :where(.dialog) p {
-  margin: 0 0 6px;
+  margin: 6px 0 0;
   color: var(--muted);
   line-height: 1.6;
   white-space: pre-wrap;
@@ -1784,9 +1888,13 @@ button.status-item:hover {
 }
 
 .dialog .field {
-  height: 38px;
+  height: 36px;
   margin-top: 6px;
-  font-size: 15px;
+  font-size: 14px;
+}
+
+.dialog > .field {
+  margin-top: 12px;
 }
 
 .dialog-code {
@@ -1823,43 +1931,112 @@ button.status-item:hover {
   line-height: 1.7;
 }
 
+/* 버튼: 실행 → 다른 선택 → 취소. 넓은 화면은 글자에 맞춘 폭으로 오른쪽에 모은다 */
 .dialog-actions {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 4px;
-  margin-top: 24px;
+  gap: 8px;
+  margin-top: 20px;
 }
 
 .dialog-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   height: 36px;
-  border-color: transparent;
-  color: var(--text);
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--btn);
+  color: var(--strong);
+  font-size: 13.5px;
+  font-weight: 600;
 }
 
-.dialog-actions .btn.danger:not(.primary) {
-  order: -1;
-  margin-right: auto;
-  padding-left: 0;
+.dialog-actions .btn:hover {
+  filter: brightness(1.12);
+}
+
+[data-theme="light"] .dialog-actions .btn:hover {
+  filter: brightness(0.95);
+}
+
+.dialog-actions .btn:focus-visible {
+  outline: 2px solid var(--strong);
+  outline-offset: 2px;
+}
+
+.dialog-actions .btn.danger {
   color: var(--danger);
 }
 
-.dialog-actions .btn.danger:not(.primary):hover {
-  background: none;
-  text-decoration: underline;
-}
-
 .dialog-actions .btn.primary {
-  margin-left: 6px;
-  padding: 0 20px;
-  border-color: var(--accent);
+  background: var(--accent);
   color: var(--accent-ink, #fff);
 }
 
 .dialog-actions .btn.primary.danger {
-  border-color: var(--danger);
-  background: var(--danger);
+  background: #c93c3c;
   color: #fff;
+}
+
+.dialog-actions kbd {
+  font: 11px var(--font-code);
+  opacity: 0.8;
+}
+
+body.android .dialog-actions kbd {
+  display: none;
+}
+
+/* 좁은 화면(720 이하)은 같은 크기로 한 줄 */
+@media (max-width: 720px) {
+  .dialog-actions {
+    justify-content: stretch;
+  }
+
+  .dialog-actions .btn {
+    flex: 1 1 88px;
+    height: 48px;
+    padding: 0 10px;
+    font-size: 15.5px;
+    white-space: nowrap;
+  }
+
+  .dialog-actions kbd {
+    display: none;
+  }
+
+  /* 휴대폰에서는 엄지가 닿는 아래쪽 판으로 올라온다 */
+  body.android .backdrop {
+    place-items: end stretch;
+  }
+
+  body.android .dialog,
+  body.android .dialog.wide,
+  body.android .dialog:has(.cl-body, .vault-form, pre) {
+    width: 100%;
+    max-height: 88vh;
+    padding: 22px 18px calc(18px + var(--inset-bottom, 0px));
+    border-radius: 16px 16px 0 0;
+  }
+
+  body.android .dialog h2 {
+    font-size: 17px;
+  }
+
+  body.android .dialog-subject,
+  body.android .dialog p {
+    font-size: 14px;
+  }
+
+  body.android .dialog .field {
+    height: 44px;
+    font-size: 16px;
+  }
 }
 
 .toast-host {
@@ -1972,6 +2149,23 @@ button.status-item:hover {
   fill: #e8610a;
 }
 
+/* 안드로이드: 문서 이름을 누르면 빠른 열기 */
+.tb-find {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+}
+
+.tb-find .icon {
+  display: none;
+}
+
 .tb-title {
   min-width: 0;
   max-width: 24vw;
@@ -2057,18 +2251,87 @@ button.status-item:hover {
   display: none;
 }
 
+.goto-kinds,
+.goto .goto-back,
+.goto .goto-clear {
+  display: none;
+}
+
 .goto-list {
   position: absolute;
   top: 32px;
   left: -1px;
   right: -1px;
   z-index: 150;
-  max-height: 60vh;
+  max-height: 70vh;
   overflow: auto;
   padding: 5px;
   border-radius: 8px;
   background: var(--float);
   box-shadow: var(--shadow);
+}
+
+.goto-group + .goto-group {
+  margin-top: 6px;
+}
+
+.goto-group header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 10px 3px;
+  font-size: 11.5px;
+}
+
+.goto-group header strong {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.goto-group header span {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goto-group.failed header span {
+  color: var(--danger);
+}
+
+.goto-group header .link {
+  flex-shrink: 0;
+}
+
+.goto-group header strong + .link {
+  margin-left: auto;
+}
+
+/* 찾는 중: 묶음 머리 아래로 지나가는 가는 선 */
+.goto-busy {
+  height: 2px;
+  margin: 2px 10px 4px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat 0 / 30% 100%;
+  animation: goto-busy 1.1s ease-in-out infinite;
+}
+
+@keyframes goto-busy {
+  from {
+    background-position: -40% 0;
+  }
+
+  to {
+    background-position: 140% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goto-busy {
+    background-size: 100% 100%;
+    animation: none;
+  }
 }
 
 .goto-row {
@@ -2094,7 +2357,15 @@ button.status-item:hover {
 }
 
 .goto-name {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.goto-name mark {
+  background: none;
+  color: var(--accent);
 }
 
 .goto-path {
@@ -2112,16 +2383,10 @@ button.status-item:hover {
   font-size: 11.5px;
 }
 
-.goto-row.status {
-  display: block;
+.goto-none {
+  margin: 0;
+  padding: 6px 10px;
   color: var(--muted);
-  line-height: 30px;
-  cursor: default;
-}
-
-.goto-row.status span {
-  color: var(--text);
-  word-break: break-all;
 }
 
 /* ── 포인트 색 고르기 ── */
@@ -2685,9 +2950,7 @@ body.android .sheet-star:not(.on) {
 
 /* ── 에이전트 문서 모아보기 ── */
 
-#main.docs-view #tabbar,
-#main.docs-view #notice,
-#main.docs-view #docarea {
+#main.docs-view #panes {
   display: none;
 }
 
@@ -3724,6 +3987,262 @@ body.android .sheet-star:not(.on) {
   height: 14px;
 }
 
+/* ── 전체보기: 문서만 남기고, 가장자리 손잡이로 탐색기와 메뉴를 꺼낸다 ── */
+
+.full-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+  flex-shrink: 0;
+  height: 26px;
+  margin-right: 10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.full-button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.full-button .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.docs-view .full-button,
+.full-grip,
+.full-rail,
+.full-edge {
+  display: none;
+}
+
+/* 이미지·PDF는 도구 모음 없이 */
+body.view-only #toolbar {
+  display: none;
+}
+
+#titlebar {
+  grid-row: 1;
+}
+
+#toolbar {
+  grid-row: 2;
+}
+
+#workspace {
+  grid-row: 3;
+}
+
+#statusbar {
+  grid-row: 4;
+}
+
+body.full {
+  --drawer: 0px;
+  --rail: 0px;
+}
+
+body.full #statusbar,
+body.full #workspace > .resizer,
+body.full #chatside,
+body.full .side-handle,
+body.full .full-button,
+body.full .preview-bar:not(.pdf-find),
+body.full .notice.casual,
+body.full:not(.full-left) #sidebar,
+body.full:not(.full-top) .tabbar,
+body.full:not(.full-top):not(.full-tools) #toolbar {
+  display: none;
+}
+
+/* 빠른 열기는 이 줄 안에 있어 지우지 않고 감춘다 */
+body.full #titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 75;
+  visibility: hidden;
+}
+
+body.full.full-top #titlebar,
+body.full.full-top #toolbar,
+body.full.full-top .tabbar {
+  position: fixed;
+  top: var(--from-top, 0px);
+  left: 0;
+  right: 0;
+  z-index: 70;
+  visibility: visible;
+  background: var(--bg);
+}
+
+body.full.full-top #titlebar {
+  z-index: 75;
+}
+
+body.full.full-top .tabbar {
+  position: absolute;
+  box-shadow: 0 14px 28px rgb(0 0 0 / 28%);
+}
+
+/* 「도구」로 켜 둔 도구 모음은 문서 위에 한 줄로 */
+body.full.full-tools:not(.full-top) #toolbar {
+  position: static;
+  background: var(--bg);
+}
+
+body.full .pdf-scroll {
+  top: 0;
+}
+
+body.full .pdf-find:not([hidden]) ~ .pdf-scroll {
+  top: 44px;
+}
+
+body.full .full-edge {
+  position: fixed;
+  top: 0;
+  left: 60px;
+  right: 60px;
+  z-index: 60;
+  display: block;
+  height: 4px;
+}
+
+body.full.full-left #sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 65;
+  display: flex;
+  width: var(--explorer-width);
+  background: var(--bg);
+  box-shadow: 14px 0 32px rgb(0 0 0 / 32%);
+}
+
+/* 누르는 자리는 넓게(28×80), 보이는 막대는 가늘게(7×56) */
+body.full .full-grip {
+  position: fixed;
+  z-index: 66;
+  display: block;
+  width: 28px;
+  height: 80px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+}
+
+.full-grip::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  width: 7px;
+  height: 56px;
+  border: 1.5px solid #fff;
+  background: var(--accent);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 35%);
+  transition: width 0.12s;
+}
+
+.full-grip:hover::before,
+.full-grip:active::before {
+  width: 11px;
+}
+
+.full-grip.left {
+  left: var(--drawer);
+}
+
+.full-grip.left::before {
+  left: 0;
+  border-left: 0;
+  border-radius: 0 6px 6px 0;
+}
+
+.full-grip.right {
+  right: var(--rail);
+}
+
+.full-grip.right::before {
+  right: 0;
+  border-right: 0;
+  border-radius: 6px 0 0 6px;
+}
+
+body.full.full-right .full-rail {
+  position: fixed;
+  right: 6px;
+  z-index: 67;
+  display: grid;
+  width: 66px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--float);
+  box-shadow: var(--shadow);
+}
+
+.full-rail button {
+  display: grid;
+  place-content: center;
+  place-items: center;
+  gap: 3px;
+  height: 50px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  font: 11.5px/1.2 var(--font-ui);
+  cursor: pointer;
+}
+
+.full-rail button:hover {
+  background: var(--hover);
+}
+
+.full-rail button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.full-rail .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* 높이가 낮은 화면(눕힌 휴대폰)에서는 메뉴를 두 줄로 */
+@media (max-height: 500px) {
+  body.full.full-right .full-rail {
+    grid-template-columns: 1fr 1fr;
+    width: 128px;
+  }
+}
+
+.full-hint {
+  position: fixed;
+  top: calc(18px + var(--inset-top, 0px));
+  left: 50%;
+  z-index: 90;
+  padding: 9px 16px;
+  border-radius: 8px;
+  background: var(--float);
+  color: var(--strong);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* ── 목차 ── */
 
 .ol-head {
@@ -3789,7 +4308,7 @@ body.android .sheet-star:not(.on) {
 
 /* ── 장 이동 칸(Ctrl+Shift+O) ── */
 
-#docarea {
+.docarea {
   position: relative;
 }
 
@@ -3934,13 +4453,13 @@ body.android .backdrop {
 
 /* 손가락으로 미는 화면이라 도구줄·탭 줄의 스크롤 막대는 숨긴다 */
 body.android #toolbar,
-body.android #tabs,
+body.android .tabs,
 body.android .ag-tablist {
   scrollbar-width: none;
 }
 
 body.android #toolbar::-webkit-scrollbar,
-body.android #tabs::-webkit-scrollbar,
+body.android .tabs::-webkit-scrollbar,
 body.android .ag-tablist::-webkit-scrollbar {
   display: none;
 }
@@ -3970,6 +4489,16 @@ body.turnable .tb-turn {
 
 .pdf-stage .frame-stage iframe {
   background: var(--stage);
+}
+
+/* PC의 PDF 보기에 붙은 도구 줄(41px)을 화면 위로 밀어 감춘다. 다시 읽지 않아 보던 쪽·확대가 그대로다 */
+body.full:not(.full-pdf-bar) .pdf-stage .frame-stage {
+  overflow: hidden;
+}
+
+body.full:not(.full-pdf-bar) .pdf-stage .frame-stage iframe {
+  height: calc(100% + 41px);
+  margin-top: -41px;
 }
 
 /* pdf.js는 스크롤 칸이 absolute여야 쪽 위치를 바르게 잰다 */
@@ -4099,18 +4628,194 @@ body.turnable .tb-turn {
   body.android #side-tabs,
   body.android #workspace > .resizer,
   body.android .side-handle,
-  body.android #viewmodes,
-  body.android .goto,
+  body.android .viewmodes,
+  body.android .full-button,
+  body.android .goto:not(.open),
   body.android #toolbar .tb-row + .tb-row {
     display: none !important;
   }
 
   body.android #titlebar {
     grid-template-columns: minmax(0, 1fr) auto;
+    height: 44px;
+  }
+
+  body.android .tb-left {
+    gap: 4px;
+  }
+
+  body.android .tb-find {
+    flex: 1;
+    gap: 8px;
+    height: 34px;
+    margin-right: 8px;
+    padding: 0 12px;
+    border-radius: 17px;
+    background: var(--hover);
+  }
+
+  body.android .tb-find .icon {
+    display: block;
+    flex-shrink: 0;
+    width: 15px;
+    height: 15px;
   }
 
   body.android .tb-title {
     max-width: none;
+    margin: 0;
+    color: var(--text);
+    font-size: 13.5px;
+  }
+
+  /* 통합검색은 화면 전체를 쓴다. 아래 여백이 키보드 높이를 따라가 결과가 가려지지 않는다 */
+  body.android .goto.open {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    grid-template: "back input clear" 46px "kinds kinds kinds" auto "list list list" minmax(0, 1fr) / 46px minmax(0, 1fr) 44px;
+    align-items: stretch;
+    gap: 0;
+    height: auto;
+    padding: var(--inset-top, 0px) var(--inset-right, 0px) var(--inset-bottom, 0px) var(--inset-left, 0px);
+    border: 0;
+    border-radius: 0;
+    background: var(--bg);
+  }
+
+  body.android .goto.open > .icon,
+  body.android .goto.open .goto-key {
+    display: none;
+  }
+
+  body.android .goto.open .goto-back {
+    display: grid;
+    grid-area: back;
+    width: 46px;
+    height: 46px;
+  }
+
+  body.android .goto.open.filled .goto-clear {
+    display: grid;
+    grid-area: clear;
+    width: 44px;
+    height: 46px;
+  }
+
+  body.android .goto.open .goto-input {
+    grid-area: input;
+    height: 46px;
+    border-bottom: 2px solid var(--accent);
+    font-size: 17px;
+  }
+
+  body.android .goto.open .goto-kinds {
+    display: flex;
+    grid-area: kinds;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 10px 14px 8px;
+    scrollbar-width: none;
+  }
+
+  body.android .goto-kinds button {
+    flex-shrink: 0;
+    height: 34px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 17px;
+    background: var(--hover);
+    color: var(--muted);
+    font: inherit;
+    font-size: 13.5px;
+  }
+
+  body.android .goto-kinds button.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  body.android .goto.open .goto-list {
+    position: static;
+    grid-area: list;
+    max-height: none;
+    padding: 0 0 20px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  body.android .goto-group + .goto-group {
+    margin-top: 12px;
+  }
+
+  body.android .goto-group header {
+    align-items: center;
+    min-height: 36px;
+    padding: 4px 16px;
+    font-size: 13px;
+  }
+
+  body.android .goto-group header strong {
+    flex-shrink: 0;
+    color: var(--strong);
+  }
+
+  body.android .goto-group header .link {
+    min-height: 36px;
+    padding: 0 4px;
+    font-size: 13.5px;
+  }
+
+  body.android .goto-row {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    gap: 1px 12px;
+    height: auto;
+    min-height: 54px;
+    padding: 7px 16px;
+    border-radius: 0;
+  }
+
+  body.android .goto-row.on {
+    background: none;
+  }
+
+  body.android .goto-row:active {
+    background: var(--hover);
+  }
+
+  body.android .goto-row .icon {
+    grid-row: 1 / 3;
+    width: 20px;
+    height: 20px;
+  }
+
+  body.android .goto-name {
+    grid-area: 1 / 2;
+    align-self: end;
+    max-width: none;
+    font-size: 15px;
+  }
+
+  body.android .goto-path {
+    grid-area: 2 / 2;
+    align-self: start;
+  }
+
+  body.android .goto-path:empty {
+    display: none;
+  }
+
+  body.android .goto-note {
+    grid-area: 1 / 3 / 3;
+  }
+
+  body.android .goto-none {
+    padding: 14px 16px;
+    font-size: 14px;
   }
 
   body.android #toolbar {
@@ -4123,8 +4828,28 @@ body.turnable .tb-turn {
     flex-shrink: 0;
   }
 
-  body.android #tabbar {
+  body.android .tabbar {
     overflow-x: auto;
+  }
+
+  /* 알림 줄: 글 아래에 버튼을 한 줄로 */
+  .notice {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .notice > :not(.icon, .notice-actions, button) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .notice-actions {
+    flex-basis: 100%;
+    margin-left: 26px;
+  }
+
+  .notice button {
+    white-space: nowrap;
   }
 
   body.android #workspace {
@@ -4165,19 +4890,6 @@ body.turnable .tb-turn {
     box-shadow: 0 -12px 32px rgb(0 0 0 / 35%);
   }
 
-  /* 대화상자는 엄지가 닿는 아래쪽 판으로, 단추는 넓게 위에서부터 주 행동 순서로 */
-  body.android .backdrop {
-    place-items: end stretch;
-  }
-
-  body.android .dialog,
-  body.android .dialog.wide {
-    width: 100%;
-    max-height: 88vh;
-    padding: 24px 20px calc(14px + var(--inset-bottom, 0px));
-    border-radius: 16px 16px 0 0;
-  }
-
   /* 만든 사람 카드도 다른 대화상자처럼 아래에서 올라오는 판으로 */
   body.android .about {
     width: 100%;
@@ -4215,37 +4927,12 @@ body.turnable .tb-turn {
     white-space: nowrap;
   }
 
-  body.android .dialog-actions {
-    flex-direction: column-reverse;
-    align-items: stretch;
-    gap: 2px;
-    margin-top: 22px;
-  }
-
-  body.android .dialog-actions .btn {
-    justify-content: center;
-    height: 48px;
-    margin: 0;
-    padding: 0;
-    font-size: 16px;
-  }
-
-  body.android .dialog-actions .btn.primary {
-    margin-bottom: 6px;
-  }
-
   body.android .cl-body {
     min-width: 0;
   }
 
   body.android .cl-projects {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* 취소를 맨 아래(엄지 자리)에 두고, 저장 안 함은 주 행동 바로 아래로 */
-  body.android .dialog-actions .btn.danger:not(.primary) {
-    order: 0;
-    margin-right: 0;
   }
 
   body.android .toast-host {
@@ -4261,7 +4948,7 @@ body.turnable .tb-turn {
     bottom: 0;
     z-index: 50;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     height: calc(60px + var(--inset-bottom, 0px));
     padding-bottom: var(--inset-bottom, 0px);
     background: var(--bg);
@@ -4310,7 +4997,7 @@ body.turnable .tb-turn {
     top: 0;
     left: auto;
     grid-template-columns: none;
-    grid-template-rows: repeat(4, 1fr);
+    grid-template-rows: repeat(5, 1fr);
     width: calc(64px + var(--inset-right, 0px));
     height: auto;
     padding: var(--inset-top, 0px) var(--inset-right, 0px) var(--inset-bottom, 0px) 0;
@@ -4324,12 +5011,74 @@ body.turnable .tb-turn {
     height: 80vh;
   }
 
-  body.android:has(#docarea.mode-preview) {
-    grid-template-rows: auto 1fr;
+  body.android:has(.docarea.mode-preview) #toolbar {
+    display: none;
+  }
+}
+
+/* 전체보기 — 휴대폰: 아래 버튼까지 접고 화면 끝까지 문서를 채운다. 탐색기는 문서를 조금 남기고 덮는다 */
+@media (max-width: 839px), (max-height: 500px) {
+  body.android.full {
+    padding: 0;
   }
 
-  body.android:has(#docarea.mode-preview) #toolbar {
+  body.android.full.typing {
+    padding-bottom: var(--inset-bottom, 0px);
+  }
+
+  body.android.full .phone-nav {
     display: none;
+  }
+
+  body.android.full .toast-host {
+    right: 12px;
+    bottom: calc(16px + var(--inset-bottom, 0px));
+  }
+
+  body.android.full .goto.open {
+    visibility: visible;
+  }
+
+  body.android.full.full-left #sidebar {
+    display: flex !important;
+    width: min(calc(100% - 64px), 420px);
+  }
+
+  body.android.full.full-left #side-tabs {
+    display: flex !important;
+  }
+
+  /* 도구는 키보드 바로 위 한 줄 */
+  body.android.full.full-tools #toolbar {
+    grid-row: 4;
+    display: flex;
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+  }
+}
+
+/* 세로 화면의 나란히는 위아래로 나눈다 */
+@media (max-width: 839px) and (orientation: portrait) {
+  body.android.full .docarea.mode-split {
+    grid-template-rows: var(--split) 13px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.android.full .docarea.mode-split .resizer {
+    display: grid;
+    place-items: center;
+    width: auto;
+    background: var(--hover);
+    cursor: row-resize;
+    touch-action: none;
+  }
+
+  body.android.full .docarea.mode-split .resizer::before {
+    content: "";
+    width: 44px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--faint);
   }
 }
 
@@ -4404,10 +5153,6 @@ body.android #agentdocs:has(.ad-list.remote) .ag-find {
 }
 
 /* 원격 대화에 글을 쓰는 동안: 위쪽 줄을 접어 대화가 보일 자리를 남긴다 */
-body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) {
-  grid-template-rows: auto 1fr;
-}
-
 body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) :is(#toolbar, .ad-head, .ag-tabs) {
   display: none;
 }
@@ -4415,10 +5160,6 @@ body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) :is(#toolbar, .ad-he
 /* 눕힌 휴대폰에서 글을 쓰는 동안: 키보드가 화면 절반을 넘게 덮으므로 위쪽 줄을 모두 접어 쓸 자리를 남긴다 */
 @media (max-height: 500px) and (orientation: landscape) {
   /* 「에이전트」 화면에서는 편집 도구와 제목 줄을 접는다. 닫기는 「뒤로 가기」와 책장 버튼으로 한다 */
-  body.android:has(#agentdocs:not([hidden])) {
-    grid-template-rows: auto 1fr;
-  }
-
   body.android:has(#agentdocs:not([hidden])) :is(#toolbar, .ad-head) {
     display: none;
   }
@@ -4427,15 +5168,11 @@ body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) :is(#toolbar, .ad-he
     margin-top: 6px;
   }
 
-  body.android.typing:is(:has(.cm-editor :focus), :has(#agentdocs:not([hidden]) .rm-frame)) {
-    grid-template-rows: 1fr;
-  }
-
   body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) #titlebar {
     display: none;
   }
 
-  body.android.typing:has(.cm-editor :focus) :is(#titlebar, #toolbar, #tabbar) {
+  body.android.typing:has(.cm-editor :focus) :is(#titlebar, #toolbar, .tabbar) {
     display: none;
   }
 }
@@ -6143,6 +6880,11 @@ span.doc-thumb {
 
 .ad-history li.ad-summary {
   padding: 8px 0 0;
+}
+
+#bartail {
+  display: flex;
+  flex: none;
 }
 
 #chatbtn {

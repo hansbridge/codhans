@@ -14,7 +14,15 @@ import {
   highlightWhitespace,
   highlightTrailingWhitespace,
 } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import {
+  defaultKeymap,
+  history,
+  historyField,
+  historyKeymap,
+  indentWithTab,
+  redo as redoIn,
+  undo as undoIn,
+} from "@codemirror/commands";
 import {
   syntaxHighlighting,
   HighlightStyle,
@@ -271,69 +279,114 @@ async function languageSupport(doc) {
 
 /* ── 편집기 ── */
 
+/** 문서 칸마다 하나씩 띄운 편집기와, 그중 마지막에 누른 것 */
+const views = new Set();
 let view = null;
 let updateHandler = () => {};
+/** 같은 문서를 두 칸에서 볼 때, 되돌리기 기록을 가진 편집기를 알려 주는 쪽(docs.js) */
+let historyOwner = (asked) => asked;
+
+export function setEditorHandlers({ onUpdate, ownerOf }) {
+  updateHandler = onUpdate;
+  historyOwner = ownerOf;
+}
+
+const withHistory = (command) => (asked) => {
+  const owner = historyOwner(asked);
+  const done = command(owner);
+  if (done && owner !== asked) {
+    asked.dispatch({ selection: owner.state.selection, scrollIntoView: true });
+  }
+  return done;
+};
+export const undo = withHistory(undoIn);
+export const redo = withHistory(redoIn);
 
 /** extra: 더 붙일 확장(작업실 실시간 보기의 읽기 전용·바뀐 줄 표시 등) */
 export function createState(text, doc, extra = []) {
+  return EditorState.create({ doc: text, extensions: [extensionsFor(doc), extra] });
+}
+
+/** 되돌리기 기록까지 담은 꾸러미. 탭을 다른 창으로 옮길 때 쓴다 */
+export const saveHistory = (state) => state.toJSON({ history: historyField });
+
+/** 글이 그대로일 때만 기록을 살린다 */
+export function restoreHistory(doc, saved) {
+  if (saved.doc !== doc.state.doc.toString()) return doc.state;
+  return EditorState.fromJSON(saved, { extensions: extensionsFor(doc) }, { history: historyField });
+}
+
+function extensionsFor(doc) {
   const values = globalSlotValues();
-
-  return EditorState.create({
-    doc: text,
-    extensions: [
-      lineNumbers(),
-      highlightActiveLineGutter(),
-      highlightSpecialChars(),
-      history(),
-      foldGutter({ openText: "▾", closedText: "▸" }),
-      drawSelection(),
-      dropCursor(),
-      EditorState.allowMultipleSelections.of(true),
-      indentOnInput(),
-      syntaxHighlighting(highlight),
-      bracketMatching(),
-      closeBrackets(),
-      rectangularSelection(),
-      crosshairCursor(),
-      highlightActiveLine(),
-      highlightSelectionMatches(),
-      search({ top: true }),
-      KOREAN_PHRASES,
-      baseTheme,
-      linkedTagEditing,
-      keymap.of([
-        ...closeBracketsKeymap,
-        ...defaultKeymap,
-        ...searchKeymap,
-        ...historyKeymap,
-        ...foldKeymap,
-        indentWithTab,
-      ]),
-      slots.language.of([]),
-      slots.wrap.of(values.wrap),
-      slots.whitespace.of(values.whitespace),
-      slots.guides.of(values.guides),
-      slots.indent.of(indentExtension(doc.indent)),
-      EditorView.updateListener.of((update) => updateHandler(update)),
-      extra,
-    ],
-  });
+  return [
+    lineNumbers(),
+    highlightActiveLineGutter(),
+    highlightSpecialChars(),
+    history(),
+    foldGutter({ openText: "▾", closedText: "▸" }),
+    drawSelection(),
+    dropCursor(),
+    EditorState.allowMultipleSelections.of(true),
+    indentOnInput(),
+    syntaxHighlighting(highlight),
+    bracketMatching(),
+    closeBrackets(),
+    rectangularSelection(),
+    crosshairCursor(),
+    highlightActiveLine(),
+    highlightSelectionMatches(),
+    search({ top: true }),
+    KOREAN_PHRASES,
+    baseTheme,
+    linkedTagEditing,
+    keymap.of([
+      { key: "Mod-z", run: undo, preventDefault: true },
+      { key: "Mod-y", run: redo, preventDefault: true },
+      { key: "Mod-Shift-z", run: redo, preventDefault: true },
+      ...closeBracketsKeymap,
+      ...defaultKeymap,
+      ...searchKeymap,
+      ...historyKeymap,
+      ...foldKeymap,
+      indentWithTab,
+    ]),
+    slots.language.of([]),
+    slots.wrap.of(values.wrap),
+    slots.whitespace.of(values.whitespace),
+    slots.guides.of(values.guides),
+    slots.indent.of(indentExtension(doc.indent)),
+    EditorView.updateListener.of((update) => updateHandler(update)),
+  ];
 }
 
-export function mountEditor(parent, onUpdate) {
-  updateHandler = onUpdate;
-  view = new EditorView({ parent, state: EditorState.create({ doc: "" }) });
-  return view;
+export function mountEditor(parent) {
+  const mounted = new EditorView({ parent, state: EditorState.create({ doc: "" }) });
+  views.add(mounted);
+  view ||= mounted;
+  return mounted;
 }
 
+export function unmountEditor(mounted) {
+  views.delete(mounted);
+  mounted.destroy();
+}
+
+export function focusView(next) {
+  view = next;
+}
+
+/** 마지막에 누른 칸의 편집기 */
 export function getView() {
   return view;
 }
 
-/** 문서를 편집기에 올린다. 언어는 처음 한 번만 불러온다. */
-export async function showDoc(doc, isStillActive) {
-  view.setState(doc.state);
-  applyGlobalSlots();
+/**
+ * 문서를 편집기에 올린다. 언어는 처음 한 번만 불러온다.
+ * viewsNow: 언어를 다 불러왔을 때 이 문서를 보이고 있는 편집기들
+ */
+export async function showDoc(doc, target, viewsNow) {
+  target.setState(doc.state);
+  applySlots(target);
   if (doc.languageLoaded) return;
 
   doc.languageLoaded = true;
@@ -346,14 +399,16 @@ export async function showDoc(doc, isStillActive) {
     return;
   }
   const effects = slots.language.reconfigure(support);
-  if (isStillActive()) view.dispatch({ effects });
-  else doc.state = doc.state.update({ effects }).state;
+  const shown = viewsNow();
+  for (const item of shown) item.dispatch({ effects });
+  if (!shown.length) doc.state = doc.state.update({ effects }).state;
 }
 
-export function applyGlobalSlots() {
-  if (!view) return;
+export const applyGlobalSlots = () => views.forEach(applySlots);
+
+function applySlots(target) {
   const values = globalSlotValues();
-  view.dispatch({
+  target.dispatch({
     effects: [
       slots.wrap.reconfigure(values.wrap),
       slots.whitespace.reconfigure(values.whitespace),
@@ -362,9 +417,7 @@ export function applyGlobalSlots() {
   });
 }
 
-export function setIndent(unit) {
-  view.dispatch({ effects: slots.indent.reconfigure(indentExtension(unit)) });
-}
+export const indentEffect = (unit) => slots.indent.reconfigure(indentExtension(unit));
 
 export function replaceAll(text, userEvent = "input.format") {
   const line = view.state.doc.lineAt(view.state.selection.main.head).number;
@@ -376,11 +429,11 @@ export function replaceAll(text, userEvent = "input.format") {
   view.dispatch({ selection: { anchor: target.from }, scrollIntoView: true });
 }
 
-export function goToLine(lineNumber) {
-  const line = view.state.doc.line(Math.max(1, Math.min(lineNumber, view.state.doc.lines)));
-  view.dispatch({
+export function goToLine(lineNumber, target = view) {
+  const line = target.state.doc.line(Math.max(1, Math.min(lineNumber, target.state.doc.lines)));
+  target.dispatch({
     selection: { anchor: line.from },
     effects: EditorView.scrollIntoView(line.from, { y: "start", yMargin: 60 }),
   });
-  view.focus();
+  target.focus();
 }

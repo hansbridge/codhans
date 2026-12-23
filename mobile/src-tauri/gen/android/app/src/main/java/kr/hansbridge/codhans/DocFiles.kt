@@ -29,20 +29,30 @@ object DocFiles {
   /** 찾기가 훑는 폴더 수 상한. 구글 드라이브처럼 느린 곳에서 끝없이 돌지 않게 */
   private const val SEARCH_FOLDERS = 3000
 
-  private fun entry(cursor: Cursor, uri: Uri) = JSObject()
+  fun entry(cursor: Cursor, uri: Uri) = JSObject()
     .put("uri", uri.toString())
     .put("name", cursor.getString(1) ?: "")
     .put("dir", cursor.getString(2) == Document.MIME_TYPE_DIR)
     .put("size", if (cursor.isNull(3)) 0 else cursor.getLong(3))
     .put("mtime", if (cursor.isNull(4)) 0 else cursor.getLong(4))
 
+  /** 구글 드라이브 같은 제공자는 처음 물으면 「불러오는 중」 표시와 함께 일부만 준다. 다 올 때까지 다시 묻는다 */
+  private const val LOADING_TRIES = 12
+  private const val LOADING_WAIT_MS = 400L
+
   /** 폴더(나무 안 문서 주소)의 바로 아래 항목들 */
-  private fun children(resolver: ContentResolver, folder: Uri, each: (Cursor, Uri) -> Unit) {
+  fun children(resolver: ContentResolver, folder: Uri, each: (Cursor, Uri) -> Unit) {
     val list = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getDocumentId(folder))
-    resolver.query(list, COLUMNS, null, null, null)?.use { cursor ->
-      while (cursor.moveToNext()) {
-        each(cursor, DocumentsContract.buildDocumentUriUsingTree(folder, cursor.getString(0)))
-      }
+    for (attempt in 1..LOADING_TRIES) {
+      resolver.query(list, COLUMNS, null, null, null)?.use { cursor ->
+        val loading = cursor.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true
+        if (loading && attempt < LOADING_TRIES) return@use
+        while (cursor.moveToNext()) {
+          each(cursor, DocumentsContract.buildDocumentUriUsingTree(folder, cursor.getString(0)))
+        }
+        return
+      } ?: return
+      SystemClock.sleep(LOADING_WAIT_MS)
     }
   }
 

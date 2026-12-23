@@ -1,7 +1,6 @@
 // 코단스 — 공백·줄바꿈·들여쓰기 정리, 자동 맞춤(Prettier), 정리 가이드(문제 개수 세기) (2026-12-04)
 import { indentRange } from "@codemirror/language";
-import { undo } from "@codemirror/commands";
-import { getView, replaceAll } from "./editor.js";
+import { getView, replaceAll, undo } from "./editor.js";
 import { extname } from "./api.js";
 import { toast } from "./ui.js";
 

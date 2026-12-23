@@ -1,5 +1,6 @@
 // 코단스 — 창을 내리거나 알림 영역으로 숨기면 화면 엔진(WebView2)에 메모리를 덜 쓰라고 알리고, 다시 올리면 되돌린다 (2026-12-07, 알림 영역 12-09)
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::HashSet;
+use std::sync::Mutex;
 use tauri::{Manager, WebviewWindow, Window, WindowEvent};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
   ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
@@ -7,7 +8,24 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use windows_core::Interface;
 
-static LOW: AtomicBool = AtomicBool::new(false);
+/// 메모리를 덜 쓰라고 해 둔 창들
+static LOW: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+/// 이 창의 상태를 적어 두고, 바뀌었으면 true
+fn remember(label: &str, low: bool) -> bool {
+  let mut windows = LOW.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+  let windows = windows.get_or_insert_with(HashSet::new);
+  if low {
+    windows.insert(label.to_string())
+  } else {
+    windows.remove(label)
+  }
+}
+
+/// 닫힌 창
+pub fn forget(label: &str) {
+  remember(label, false);
+}
 
 /// 창 크기가 바뀔 때마다 불린다
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
@@ -23,7 +41,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
 
 /// 줄이기·되돌리기가 바뀐 순간에만 화면 엔진에 알린다
 pub fn apply(webview: &WebviewWindow, low: bool) {
-  if LOW.swap(low, Ordering::Relaxed) == low {
+  if !remember(webview.label(), low) {
     return;
   }
 

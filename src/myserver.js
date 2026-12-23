@@ -219,13 +219,14 @@ export async function showServerKey(first = false) {
     buttons: [
       {
         label: "복사",
+        primary: true,
         value: () => {
           navigator.clipboard.writeText(key);
           toast("서버 키를 복사했어요");
           return showServerKey(first);
         },
       },
-      { label: "닫기", value: true, primary: true },
+      { label: "닫기", value: null },
     ],
   });
 }

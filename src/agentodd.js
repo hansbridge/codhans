@@ -263,9 +263,10 @@ export async function openOdd(item) {
       el("pre.odd-preview", {}, item.excerpt || "(대화 기록 없음)"),
     ]),
     buttons: [
-      { label: "지우기", value: "forget" },
-      { label: "내 지침에 반영", value: "guide" },
       { label: "개발자에게 보내기", value: "send", primary: true },
+      { label: "내 지침에 반영", value: "guide" },
+      { label: "지우기", value: "forget", danger: true },
+      { label: "닫기", value: null },
     ],
   });
   if (choice === "forget") forget(item.id);

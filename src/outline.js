@@ -3,7 +3,8 @@ import { foldEffect, unfoldAll } from "@codemirror/language";
 import { extname } from "./api.js";
 import { isViewOnly } from "./kinds.js";
 import { getView, goToLine } from "./editor.js";
-import { active, docText } from "./docs.js";
+import { active, docText, modeOf } from "./docs.js";
+import { focused } from "./panes.js";
 import { scrollFrameToHeading, scrollPreviewToLine, setHeadingsOnly } from "./preview.js";
 import { el, iconButton, setChildren } from "./ui.js";
 
@@ -123,8 +124,8 @@ export function headingsOf(doc) {
 
 export function jumpTo(heading) {
   const framed = active?.kind === "html" || active?.kind === "svg";
-  if (framed && active.mode !== "source") scrollFrameToHeading(frameTarget(heading));
-  if (active?.mode !== "preview") goToLine(heading.line);
+  if (framed && modeOf(active) !== "source") scrollFrameToHeading(frameTarget(heading));
+  if (modeOf(active) !== "preview") goToLine(heading.line);
   else if (!framed) scrollPreviewToLine(heading.line);
 }
 
@@ -178,7 +179,7 @@ let refreshTimer = 0;
 
 function currentIndex() {
   const view = getView();
-  if (!view || active?.mode === "preview") return -1;
+  if (!view || modeOf(active) === "preview") return -1;
   // 장으로 옮기면 제목이 맨 위에서 조금 내려와 앉으므로(여백 60) 그 아래를 기준으로 본다
   const top = view.lineBlockAtHeight(view.scrollDOM.scrollTop + 72);
   const line = view.state.doc.lineAt(top.from).number;
@@ -238,6 +239,7 @@ export function scheduleOutline() {
   refreshTimer = setTimeout(renderOutline, 300);
 }
 
+/** 원문 칸이 스크롤되면 목차의 「지금 읽는 장」 표시를 옮긴다 */
 export function onEditorScroll() {
   if (!host.hidden && headings.length) markCurrent();
 }
@@ -310,12 +312,8 @@ export function openJump() {
   input.addEventListener("blur", () => setTimeout(closeJump, 0));
 
   jumpBox = el("div.jump-box", {}, [input, list]);
-  document.getElementById("docarea").append(jumpBox);
+  focused.docArea.append(jumpBox);
   paint();
   input.focus();
 }
 
-/** 원문 칸이 스크롤되면 목차의 「지금 읽는 장」 표시를 옮긴다 */
-export function watchEditor(view) {
-  view.scrollDOM.addEventListener("scroll", onEditorScroll, { passive: true });
-}

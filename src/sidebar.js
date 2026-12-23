@@ -19,7 +19,7 @@ let openSidebar = () => {};
 /* ── 탐색기·목차 탭 ── */
 
 export function showSideTab(name) {
-  setSetting("sideTab", name);
+  if (settings.sideTab !== name) setSetting("sideTab", name);
   renderSideTabs();
 }
 

@@ -118,11 +118,10 @@ async function execute(item, context, enter) {
     enter &&
     item.confirm &&
     !(await confirmDialog(
-      "이 명령을 실행할까요?",
+      "명령 실행",
       el("pre.dialog-code", {}, text),
       "실행",
-      true,
-      item.name,
+      { danger: true, subject: item.name },
     ))
   )
     return;

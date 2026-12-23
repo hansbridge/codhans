@@ -9,6 +9,7 @@ import { checkForUpdate } from "./updater.js";
 import * as androidUpdate from "./androidupdate.js";
 import { showAgentLinks } from "./agentlink.js";
 import { showVault } from "./keyvault.js";
+import { IS_FIRST } from "./windows.js";
 
 const SHORTCUTS = [
   [
@@ -20,7 +21,9 @@ const SHORTCUTS = [
       ["Ctrl+S", "저장"],
       ["Ctrl+Shift+S", "다른 이름으로 저장"],
       ["Ctrl+W", "탭 닫기"],
+      ["Ctrl+Shift+T", "닫은 탭 다시 열기"],
       ["Ctrl+Tab", "다음 탭"],
+      ...(IS_ANDROID ? [] : [["Ctrl+\\", "오른쪽에 나란히 열기"]]),
     ],
   ],
   [
@@ -40,6 +43,7 @@ const SHORTCUTS = [
       ["Ctrl+1 · 2 · 3", "원문 · 나란히 · 보기"],
       ["Ctrl+`", "터미널"],
       ["Ctrl+Shift+D", "에이전트"],
+      ["F11", "전체보기"],
       ["F1", "족보"],
       ["F5", "파이썬 파일 실행"],
       ["Ctrl+= · Ctrl+- · Ctrl+0", "글자 크게 · 작게 · 기본"],
@@ -71,7 +75,7 @@ function showShortcuts() {
     title: "단축키",
     body,
     wide: true,
-    buttons: [{ label: "닫기", value: null, primary: true }],
+    buttons: [{ label: "닫기", value: null }],
   });
 }
 
@@ -104,17 +108,19 @@ export function appMenuButton() {
       "-",
       { label: "작업실 열기", icon: "monitor", desktop: true, action: openWorkroom },
       { label: "MCP 연결", icon: "plug", desktop: true, action: showAgentLinks },
-      { label: "보관함", icon: "shield", desktop: true, action: showVault },
+      IS_FIRST ? { label: "보관함", icon: "shield", desktop: true, action: showVault } : null,
       "-",
       { label: "기본 앱으로 설정", icon: "fileCheck", desktop: true, action: openDefaultApps },
       { label: "단축키", icon: "keyboard", action: showShortcuts },
-      {
-        label: "업데이트 확인",
-        icon: "refresh",
-        action: IS_ANDROID ? androidUpdate.checkNow : checkForUpdate,
-      },
+      IS_FIRST
+        ? {
+            label: "업데이트 확인",
+            icon: "refresh",
+            action: IS_ANDROID ? androidUpdate.checkNow : checkForUpdate,
+          }
+        : null,
       "-",
       { label: `${APP_NAME} 정보`, icon: "info", action: showAbout },
-    ]),
+    ].filter(Boolean)),
   );
 }

@@ -1,15 +1,27 @@
-// 코단스 — 열린 문서(탭) 관리: 열기·저장·닫기, 인코딩, 바깥 변경 감지, 작업 복원 (2026-12-04)
+// 코단스 — 열린 문서(탭) 관리: 열기·저장·닫기, 칸 사이 옮기기, 인코딩, 바깥 변경 감지, 작업 복원 (2026-12-04, 화면 나누기 12-23)
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { IS_ANDROID, needsPowerShellBom } from "./platform.js";
 import { isGithub } from "./github.js";
+import { isGoogleDoc } from "./drive.js";
 import { connectionLost, lostToast } from "./reconnect.js";
-import { undo } from "@codemirror/commands";
-import { api, basename, dirname, extname, errorText, rememberName } from "./api.js";
+import { Annotation, Transaction } from "@codemirror/state";
+import { api, basename, dirname, extname, errorText, rememberName, trailOf } from "./api.js";
 import { settings, pushRecent } from "./store.js";
 import { loadDrafts, storeDrafts } from "./drafts.js";
 import { isFavorite, toggleFavorite } from "./favorites.js";
-import { createState, detectIndent, getView, showDoc, typeName } from "./editor.js";
+import {
+  createState,
+  detectIndent,
+  getView,
+  indentEffect,
+  restoreHistory,
+  saveHistory,
+  showDoc,
+  typeName,
+  undo,
+} from "./editor.js";
+import { MAX_PANES, addPane, dropPane, focused, panes, setFocused } from "./panes.js";
 import { el, icon, toast, dialog, menu } from "./ui.js";
 import { APP_NAME } from "./app.js";
 import { isViewOnly } from "./kinds.js";
@@ -62,15 +74,26 @@ const FILE_FILTERS = [
   { name: "텍스트 파일", extensions: ["txt", "log", "csv"] },
 ];
 
+/**
+ * active: 누른 칸의 문서가 바뀜(다른 칸을 누른 때도) · shown: 어느 칸에 문서를 새로 올림({ doc, pane })
+ * closed: 어느 칸에도 남지 않게 닫음 · saved · external · reloaded · open-folder
+ */
 export const docEvents = new EventTarget();
+/** 열린 문서 모두. 왼쪽 칸부터 탭 순서대로 */
 export const docs = [];
+/** 누른 칸에 보이는 문서 */
 export let active = null;
 
 let untitledCount = 0;
 let nextId = 1;
 
 /** 저장 직전에 부르는 처리(자동 맞춤 등). main.js에서 정한다. */
-export const hooks = { beforeSave: async () => {} };
+export const hooks = {
+  beforeSave: async () => {},
+  /** 이 파일이 다른 코단스 창에 열려 있으면 그 창을 앞으로 가져오고 true */
+  shownElsewhere: async () => false,
+  onEditorScroll: () => {},
+};
 
 function emit(type, detail) {
   docEvents.dispatchEvent(new CustomEvent(type, { detail }));
@@ -85,6 +108,104 @@ function defaultMode(kind) {
   return kind === "markdown" || kind === "html" || kind === "svg" ? "split" : "source";
 }
 
+/* ── 문서와 칸: 문서 하나를 두 칸에서 함께 볼 수 있다. 보기 방식은 칸마다 따로다 ── */
+
+const holders = (doc) => panes.filter((pane) => pane.tabs.includes(doc));
+const showing = (doc) => panes.filter((pane) => pane.active === doc);
+/** 이 문서를 다룰 칸. 누른 칸에 있으면 그 칸 */
+const paneOf = (doc) => (focused.tabs.includes(doc) ? focused : holders(doc)[0]) || focused;
+
+export const modeOf = (doc, pane = focused) =>
+  doc ? pane.modes.get(doc) || defaultMode(doc.kind) : null;
+
+export function setModeOf(doc, mode, pane = focused) {
+  pane.modes.set(doc, mode);
+}
+
+function listDocs() {
+  docs.splice(0, docs.length, ...new Set(panes.flatMap((pane) => pane.tabs)));
+}
+
+/**
+ * doc.home은 되돌리기 기록을 가진 칸(먼저 보인 쪽). 다른 칸은 글만 똑같이 따라간다.
+ * 보이지 않는 문서의 상태는 doc.state에 있다.
+ */
+function keepState(doc) {
+  if (doc.home) doc.state = doc.home.view.state;
+}
+
+/** 칸에서 지금 문서를 내린다. 옆 칸이 같은 문서를 보고 있으면 되돌리기 기록을 넘긴다 */
+function leave(pane) {
+  const doc = pane.active;
+  if (!doc) return;
+  pane.active = null;
+  const { view } = pane;
+  pane.scrolls.set(doc, { text: view.state.doc, effect: view.scrollSnapshot() });
+  if (doc.home !== pane) return;
+  doc.state = view.state;
+  [doc.home = null] = showing(doc);
+  if (!doc.home) return;
+  const next = doc.home.view;
+  const { selection } = next.state;
+  const top = next.scrollDOM.scrollTop;
+  next.setState(doc.state.update({ selection }).state);
+  next.scrollDOM.scrollTop = top;
+}
+
+/** 칸에 문서를 올린다. 언어 색까지 다 입히면 끝난다 */
+function show(pane, doc) {
+  keepState(doc);
+  if (pane.active !== doc) leave(pane);
+  pane.active = doc;
+  doc.home ||= pane;
+  // 편집기에 새 문서를 먼저 올린 뒤 알린다. 거꾸로면 보기 칸이 앞 문서 글을 그린다
+  const done = showDoc(doc, pane.view, () => showing(doc).map((item) => item.view));
+  const kept = pane.scrolls.get(doc);
+  if (kept?.text === pane.view.state.doc) pane.view.dispatch({ effects: kept.effect });
+  emit("shown", { doc, pane });
+  return done;
+}
+
+const MIRRORED = Annotation.define();
+
+/** 옆 칸에서 옮겨 온 수정이면 true */
+export const isMirrored = (update) => update.transactions.some((tr) => tr.annotation(MIRRORED));
+
+/** 같은 문서를 보고 있는 옆 칸에 수정을 그대로 옮긴다 */
+export function mirrorEdits(pane, update) {
+  const doc = pane.active;
+  for (const other of showing(doc)) {
+    if (other === pane) continue;
+    for (const tr of update.transactions) {
+      if (!tr.docChanged) continue;
+      other.view.dispatch({
+        changes: tr.changes,
+        annotations: [MIRRORED.of(true), Transaction.addToHistory.of(other === doc.home)],
+      });
+    }
+  }
+}
+
+/** 되돌리기는 기록을 가진 칸에서 한다 */
+export function historyOwner(view) {
+  const pane = panes.find((item) => item.view === view);
+  return pane?.active?.home?.view || view;
+}
+
+export function setDocIndent(doc, unit) {
+  doc.indent = unit;
+  for (const { view } of showing(doc)) view.dispatch({ effects: indentEffect(unit) });
+}
+
+/** 다른 칸을 눌렀을 때 */
+export function focusPane(pane) {
+  if (pane === focused) return;
+  setFocused(pane);
+  active = pane.active;
+  updateTitle();
+  emit("active", active);
+}
+
 function makeDoc({ path = null, name, text = "", encoding = "UTF-8", mtime = 0 }) {
   const kind = kindOf(name);
   const doc = {
@@ -95,12 +216,12 @@ function makeDoc({ path = null, name, text = "", encoding = "UTF-8", mtime = 0 }
     encoding,
     eol: /\r\n/.test(text) ? "CRLF" : "LF",
     mtime,
-    mode: defaultMode(kind),
     indent: detectIndent(text),
     dirty: false,
     savedText: text.replace(/\r\n?/g, "\n"),
     languageLoaded: false,
     externalChange: null,
+    home: null,
   };
   doc.saved = { eol: doc.eol, encoding };
   doc.state = createState(doc.savedText, doc);
@@ -108,65 +229,112 @@ function makeDoc({ path = null, name, text = "", encoding = "UTF-8", mtime = 0 }
 }
 
 export function docText(doc) {
-  return (doc === active ? getView().state : doc.state).doc.toString();
+  return (doc.home ? doc.home.view.state : doc.state).doc.toString();
 }
 
 /* ── 탭 표시 ── */
 
-const tabsHost = document.getElementById("tabs");
+let startDrag = () => {};
+
+/** 탭 끌기는 tabdrag.js가 맡는다 */
+export function setTabDrag(start) {
+  startDrag = start;
+}
+
+function tabNode(doc, pane) {
+  const close = el(
+    "button.tab-close",
+    {
+      type: "button",
+      title: "닫기 (Ctrl+W)",
+      onclick: (event) => {
+        event.stopPropagation();
+        closeDoc(doc, pane);
+      },
+    },
+    [doc.dirty ? el("span.dirty-dot", {}, "●") : icon("close")],
+  );
+
+  return el(
+    `div.tab${doc === pane.active ? ".active" : ""}${doc.dirty ? ".dirty" : ""}`,
+    {
+      title: doc.path || "저장하지 않은 새 문서",
+      onclick: () => activate(doc, pane),
+      onauxclick: (event) => event.button === 1 && closeDoc(doc, pane),
+      onpointerdown: (event) => startDrag(event, doc, pane),
+      oncontextmenu: (event) => {
+        event.preventDefault();
+        tabMenu(doc, pane, event.clientX, event.clientY);
+      },
+    },
+    [el("span.tab-name", {}, doc.name), close],
+  );
+}
+
+const keepActiveTabInView = (pane) =>
+  pane.tabsHost
+    .querySelector(".tab.active")
+    ?.scrollIntoView({ block: "nearest", inline: "nearest" });
 
 export function renderTabs() {
-  tabsHost.replaceChildren(
-    ...docs.map((doc) => {
-      const close = el(
-        "button.tab-close",
-        {
-          type: "button",
-          title: "닫기 (Ctrl+W)",
-          onclick: (event) => {
-            event.stopPropagation();
-            closeDoc(doc);
-          },
-        },
-        [doc.dirty ? el("span.dirty-dot", {}, "●") : icon("close")],
-      );
-
-      return el(
-        `div.tab${doc === active ? ".active" : ""}${doc.dirty ? ".dirty" : ""}`,
-        {
-          title: doc.path || "저장하지 않은 새 문서",
-          onclick: () => activate(doc),
-          onauxclick: (event) => event.button === 1 && closeDoc(doc),
-          oncontextmenu: (event) => {
-            event.preventDefault();
-            tabMenu(doc, event.clientX, event.clientY);
-          },
-        },
-        [el("span.tab-name", {}, doc.name), close],
-      );
-    }),
-    el("button.tab-add", { type: "button", title: "새 문서 (Ctrl+N)", onclick: () => newDoc() }, [
-      icon("plus"),
-    ]),
-  );
-  tabsHost.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  for (const pane of panes) {
+    pane.tabsHost.replaceChildren(
+      ...pane.tabs.map((doc) => tabNode(doc, pane)),
+      el(
+        "button.tab-add",
+        { type: "button", title: "새 문서 (Ctrl+N)", onclick: () => newDoc("md", pane) },
+        [icon("plus")],
+      ),
+    );
+    keepActiveTabInView(pane);
+  }
   updateTitle();
 }
 
-// 탭 줄 빈 곳을 두 번 누르면 새 문서
-// 켜는 동안이나 창 크기가 바뀔 때 탭 줄이 좁아져도 보던 탭이 잘리지 않게
-new ResizeObserver(() =>
-  tabsHost.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" }),
-).observe(tabsHost);
+/** 문서 칸을 하나 만든다. 처음 켤 때 한 번, 화면을 나눌 때 한 번 */
+export function openPane(at) {
+  const pane = addPane(at, { onScroll: () => pane === focused && hooks.onEditorScroll() });
+  // 켜는 동안이나 창 크기가 바뀔 때 탭 줄이 좁아져도 보던 탭이 잘리지 않게
+  new ResizeObserver(() => keepActiveTabInView(pane)).observe(pane.tabsHost);
+  // 탭 줄 빈 곳을 두 번 누르면 새 문서
+  pane.tabsHost.addEventListener("dblclick", (event) => {
+    if (event.target === pane.tabsHost) newDoc("md", pane);
+  });
+  // 누르기 전에 칸부터 바꿔야 도구 모음·단축키가 이 칸에 먹는다
+  pane.root.addEventListener("pointerdown", () => focusPane(pane), true);
+  pane.root.addEventListener("focusin", () => focusPane(pane));
+  return pane;
+}
 
-tabsHost.addEventListener("dblclick", (event) => event.target === tabsHost && newDoc());
+/** 앱에서 더 붙이는 탭 메뉴(새 창으로 이동) */
+let extraTabItems = () => [];
 
-function tabMenu(doc, x, y) {
+export function setTabMenu(items) {
+  extraTabItems = items;
+}
+
+function tabMenu(doc, pane, x, y) {
   menu(
     [
-      { label: "닫기", action: () => closeDoc(doc) },
-      { label: "다른 탭 모두 닫기", action: () => closeOthers(doc) },
+      { label: "닫기", action: () => closeDoc(doc, pane) },
+      { label: "다른 탭 모두 닫기", action: () => closeOthers(doc, pane) },
+      {
+        label: "닫은 탭 다시 열기",
+        hint: "Ctrl+Shift+T",
+        disabled: !closedDocs.length,
+        action: reopenClosed,
+      },
       "-",
+      IS_ANDROID
+        ? null
+        : {
+            label: "오른쪽에 나란히 열기",
+            icon: "split",
+            hint: "Ctrl+\\",
+            action: () => openBeside(doc, pane),
+          },
+      ...extraTabItems(doc, pane),
+      IS_ANDROID ? null : "-",
       {
         label: doc.path && isFavorite(doc.path) ? "즐겨찾기에서 제거" : "즐겨찾기에 추가",
         icon: "star",
@@ -185,7 +353,7 @@ function tabMenu(doc, x, y) {
         disabled: !doc.path,
         action: () => api.revealPath(doc.path),
       },
-    ],
+    ].filter(Boolean),
     x,
     y,
   );
@@ -199,16 +367,19 @@ function updateTitle() {
 
 /* ── 활성화 ── */
 
-export async function activate(doc) {
-  if (active && active !== doc && docs.includes(active)) active.state = getView().state;
+export async function activate(doc, pane = paneOf(doc)) {
+  if (!pane.tabs.includes(doc)) {
+    pane.tabs.push(doc);
+    listDocs();
+  }
+  setFocused(pane);
   active = doc;
+  const shown = pane.active === doc ? null : show(pane, doc);
   renderTabs();
-  // 편집기에 새 문서를 먼저 올린 뒤 알린다. 거꾸로면 보기 칸이 앞 문서 글을 그린다.
-  const shown = showDoc(doc, () => active === doc);
   emit("active", doc);
   await shown;
   // 휴대폰·태블릿에서 글 칸에 커서를 넣으면 키보드가 올라와 화면 절반을 가린다. 새 문서를 쓸 때만 넣는다
-  if (!isViewOnly(doc) && !(IS_ANDROID && doc.path)) getView().focus();
+  if (!isViewOnly(doc) && !(IS_ANDROID && doc.path) && active === doc) getView().focus();
   saveSession();
 }
 
@@ -220,34 +391,95 @@ export function setDocType(doc, ext) {
   if (doc.path) doc.typeExt = extname(doc.name) === ext ? null : ext;
   else doc.name = `${doc.name.replace(/\.[^.]+$/, "")}.${ext}`;
   doc.kind = kindOf(typeName(doc));
-  doc.mode = defaultMode(doc.kind);
   doc.languageLoaded = false;
-  if (doc !== active) return renderTabs();
-  doc.state = getView().state;
+  for (const pane of holders(doc)) pane.modes.delete(doc);
+  for (const pane of showing(doc)) show(pane, doc);
   activate(doc);
 }
 
 export function cycleTab(step) {
-  if (docs.length < 2) return;
-  const index = (docs.indexOf(active) + step + docs.length) % docs.length;
-  activate(docs[index]);
+  const { tabs } = focused;
+  if (tabs.length < 2) return;
+  const index = (tabs.indexOf(active) + step + tabs.length) % tabs.length;
+  activate(tabs[index]);
+}
+
+/* ── 칸 나누기와 탭 옮기기 ── */
+
+/** 옆 칸에도 연다. 칸이 하나면 둘로 나눈다. side: 새 칸이 놓일 쪽 */
+export async function openBeside(doc = active, from = focused, side = "right") {
+  if (!doc || IS_ANDROID) return;
+  const other = panes.find((pane) => pane !== from) || openPane(side === "left" ? 0 : 1);
+  other.modes.set(doc, modeOf(doc, from));
+  await activate(doc, other);
+}
+
+/** 탭을 옮긴다. 같은 칸이면 순서만 바꾼다. index는 옮긴 뒤의 자리 */
+export async function moveTab(doc, from, to, index = to.tabs.length) {
+  if (from !== to && !to.tabs.includes(doc)) to.modes.set(doc, modeOf(doc, from));
+  const at = to.tabs.indexOf(doc);
+  if (at >= 0) to.tabs.splice(at, 1);
+  to.tabs.splice(at >= 0 && at < index ? index - 1 : index, 0, doc);
+  if (from !== to) await takeOut(doc, from);
+  listDocs();
+  await activate(doc, to);
+}
+
+/** 탭을 끌어 문서 칸의 왼쪽·오른쪽 절반에 놓았을 때 */
+export async function dropBeside(doc, from, side) {
+  if (panes.length === MAX_PANES || from.tabs.length < 2) return openBeside(doc, from, side);
+  await moveTab(doc, from, openPane(side === "left" ? 0 : 1));
+}
+
+/** 칸에서 탭 하나를 뺀다. 마지막 탭이었으면 칸이 사라지고 남은 칸이 넓어진다 */
+async function takeOut(doc, pane) {
+  const index = pane.tabs.indexOf(doc);
+  if (index < 0) return;
+  pane.tabs.splice(index, 1);
+  const wasShown = pane.active === doc;
+  if (wasShown) leave(pane);
+  pane.preview.forget(doc);
+  listDocs();
+
+  if (pane.tabs.length) {
+    const next = pane.tabs[Math.min(index, pane.tabs.length - 1)];
+    if (wasShown && pane === focused) await activate(next, pane);
+    else if (wasShown) show(pane, next);
+    renderTabs();
+  } else if (panes.length > 1) {
+    const wasFocused = pane === focused;
+    dropPane(pane);
+    if (wasFocused) await activate(focused.active);
+    else renderTabs();
+  } else {
+    newDoc("md", pane);
+  }
 }
 
 /* ── 열기 ── */
 
-export function newDoc(kindExt = "md") {
+export function newDoc(kindExt = "md", pane = focused) {
   untitledCount++;
   const doc = makeDoc({ name: `새 문서 ${untitledCount}.${kindExt}` });
-  docs.push(doc);
-  activate(doc);
+  activate(doc, pane);
   return doc;
 }
 
+/** 탭 자리는 그대로 두고 문서만 바꿔 끼운다(인코딩 다시 읽기, 빈 새 문서 자리에 열기) */
+function swapDoc(old, doc) {
+  for (const pane of holders(old)) {
+    pane.tabs.splice(pane.tabs.indexOf(old), 1, doc);
+    if (pane.active !== old) continue;
+    leave(pane);
+    if (pane !== focused) show(pane, doc);
+  }
+  listDocs();
+}
+
 async function readDoc(path, encoding = null) {
-  const file =
-    isViewOnly({ kind: kindOf(path) })
-      ? { text: "", encoding: "UTF-8", mtime: 0 }
-      : await api.readText(path, encoding);
+  const file = isViewOnly({ kind: kindOf(path) })
+    ? { text: "", encoding: "UTF-8", mtime: 0 }
+    : await api.readText(path, encoding);
   return makeDoc({ path, name: basename(path), ...file });
 }
 
@@ -263,9 +495,10 @@ export async function openOutside(path) {
 export async function openPath(path, { encoding = null } = {}) {
   const existing = docs.find((doc) => doc.path?.toLowerCase() === path.toLowerCase());
   if (existing && !encoding) return activate(existing);
+  if (!existing && (await hooks.shownElsewhere(path))) return;
 
   const ext = extname(path);
-  if (SYSTEM_OPEN_EXT.has(ext)) {
+  if (SYSTEM_OPEN_EXT.has(ext) || isGoogleDoc(path)) {
     await openOutside(path);
     return;
   }
@@ -273,14 +506,9 @@ export async function openPath(path, { encoding = null } = {}) {
   try {
     const doc = await readDoc(path, encoding);
 
-    if (existing) {
-      docs.splice(docs.indexOf(existing), 1, doc);
-    } else if (active && !active.path && !active.dirty && docText(active) === "") {
-      docs.splice(docs.indexOf(active), 1, doc);
-      active = null;
-    } else {
-      docs.push(doc);
-    }
+    const emptyTab = active && !active.path && !active.dirty && docText(active) === "";
+    if (existing) swapDoc(existing, doc);
+    else if (emptyTab) swapDoc(active, doc);
     pushRecent(path);
     await activate(doc);
   } catch (error) {
@@ -337,7 +565,6 @@ async function pickSaveUri(name) {
 
 export async function saveDoc(doc = active, { as = false } = {}) {
   if (!doc || isViewOnly(doc)) return false;
-  if (doc === active) doc.state = getView().state;
 
   // 깃허브 파일은 읽기 전용이라 저장하면 내 컴퓨터·휴대폰에 새로 남긴다
   const readOnly = isGithub(doc.path);
@@ -386,7 +613,7 @@ export async function saveDoc(doc = active, { as = false } = {}) {
     doc.kind = kindOf(doc.name);
     doc.languageLoaded = false;
     pushRecent(path);
-    if (doc === active) await showDoc(doc, () => active === doc);
+    for (const pane of showing(doc)) await show(pane, doc);
   }
 
   renderTabs();
@@ -406,39 +633,76 @@ export async function saveAll() {
 
 async function askDiscard(doc) {
   const choice = await dialog({
+    title: "저장되지 않은 변경 내용",
     subject: doc.name,
-    title: "변경 내용을 저장할까요?",
-    body: "저장하지 않고 닫으면 변경 내용이 사라져요.",
+    place: doc.path ? trailOf(dirname(doc.path)) : "저장 위치 미지정",
     buttons: [
+      { label: "저장", value: "save", primary: true, key: "S" },
+      { label: "저장 안 함", value: "discard", key: "N" },
       { label: "취소", value: "cancel" },
-      { label: "저장 안 함", value: "discard", danger: true },
-      { label: "저장", value: "save", primary: true },
     ],
   });
   if (choice === "save") return saveDoc(doc);
   return choice === "discard";
 }
 
-export async function closeDoc(doc = active) {
-  if (!doc) return;
-  if (doc.dirty && !(await askDiscard(doc))) return;
+/* ── 닫은 탭: 「저장 안 함」으로 닫은 글까지 코단스를 끝낼 때까지 들고 있다가 다시 연다 ── */
 
-  const index = docs.indexOf(doc);
-  docs.splice(index, 1);
-  emit("closed", doc);
+const CLOSED_LIMIT = 20;
+const closedDocs = [];
 
-  if (doc === active) {
-    active = null;
-    if (docs.length) await activate(docs[Math.min(index, docs.length - 1)]);
-    else newDoc();
-  } else {
-    renderTabs();
-  }
-  saveSession();
+function rememberClosed(doc, pane) {
+  if (!doc.path && docText(doc) === "") return;
+  closedDocs.push({ doc, index: pane.tabs.indexOf(doc), mode: modeOf(doc, pane) });
+  if (closedDocs.length > CLOSED_LIMIT) closedDocs.shift();
 }
 
-async function closeOthers(keep) {
-  for (const doc of docs.filter((item) => item !== keep)) await closeDoc(doc);
+export async function reopenClosed() {
+  const last = closedDocs.pop();
+  if (!last) return toast("닫은 탭이 없어요");
+  const { doc, index, mode } = last;
+  const open = doc.path && docs.find((item) => item.path?.toLowerCase() === doc.path.toLowerCase());
+  if (!open) {
+    focused.tabs.splice(Math.min(index, focused.tabs.length), 0, doc);
+    focused.modes.set(doc, mode);
+    listDocs();
+    return activate(doc, focused);
+  }
+  // 그사이 같은 파일을 다시 열었으면 그 탭에 고치던 글을 되살린다
+  await activate(open);
+  if (doc.dirty && !open.dirty) {
+    const view = getView();
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: doc.state.doc } });
+  }
+}
+
+/** 닫았으면 true. 저장 여부를 묻는 창에서 취소하면 false. 옆 칸에도 열려 있으면 묻지 않고 이 칸에서만 닫는다 */
+export async function closeDoc(doc = active, pane = doc && paneOf(doc)) {
+  if (!doc) return false;
+  const last = holders(doc).length < 2;
+  if (last && doc.dirty && !(await askDiscard(doc))) return false;
+
+  if (last) {
+    keepState(doc);
+    rememberClosed(doc, pane);
+  }
+  if (last && doc.dirty) {
+    toast(`저장하지 않고 닫았어요 — ${doc.name}`, {
+      action: reopenClosed,
+      actionLabel: "다시 열기",
+      duration: 6000,
+    });
+  }
+  await takeOut(doc, pane);
+  if (last) emit("closed", doc);
+  saveSession();
+  return true;
+}
+
+async function closeOthers(keep, pane) {
+  for (const doc of pane.tabs.filter((item) => item !== keep)) {
+    if (!(await closeDoc(doc, pane))) return;
+  }
 }
 
 /* ── 편집 반영 ── */
@@ -458,17 +722,22 @@ export function markChanged(doc) {
 
 function replaceDocText(doc, text) {
   const normalized = text.replace(/\r\n?/g, "\n");
-  if (doc === active) {
-    const view = getView();
-    const scrollTop = view.scrollDOM.scrollTop;
-    const lineNumber = view.state.doc.lineAt(view.state.selection.main.head).number;
+  if (doc.home) {
+    const places = showing(doc).map(({ view }) => ({
+      view,
+      top: view.scrollDOM.scrollTop,
+      line: view.state.doc.lineAt(view.state.selection.main.head).number,
+    }));
+    const { view } = doc.home;
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: normalized },
       userEvent: "external",
     });
-    const line = view.state.doc.line(Math.min(lineNumber, view.state.doc.lines));
-    view.dispatch({ selection: { anchor: line.from } });
-    view.scrollDOM.scrollTop = scrollTop;
+    for (const place of places) {
+      const line = place.view.state.doc.line(Math.min(place.line, place.view.state.doc.lines));
+      place.view.dispatch({ selection: { anchor: line.from } });
+      place.view.scrollDOM.scrollTop = place.top;
+    }
   } else {
     doc.state = doc.state.update({
       changes: { from: 0, to: doc.state.doc.length, insert: normalized },
@@ -533,19 +802,68 @@ window.addEventListener("focus", checkExternalChanges);
 let sessionTimer = 0;
 let restoring = false;
 
+function tabRecord(doc, pane = paneOf(doc)) {
+  const { path, name, mtime, encoding, eol, page } = doc;
+  const tab = { path, name, mode: modeOf(doc, pane), mtime, encoding, eol };
+  if (page) tab.page = page;
+  if (!path || doc.dirty) Object.assign(tab, { text: docText(doc), savedText: doc.savedText });
+  return tab;
+}
+
 function snapshot() {
   const kept = docs.filter((doc) => doc.path || docText(doc) !== "");
-  return {
-    active: kept.indexOf(active),
-    tabs: kept.map((doc) => {
-      const text = docText(doc);
-      const tab = { path: doc.path, name: doc.name, mode: doc.mode, mtime: doc.mtime };
-      Object.assign(tab, { encoding: doc.encoding, eol: doc.eol });
-      if (doc.page) tab.page = doc.page;
-      if (!doc.path || doc.dirty) Object.assign(tab, { text, savedText: doc.savedText });
-      return tab;
-    }),
-  };
+  const session = { active: kept.indexOf(active), tabs: kept.map((doc) => tabRecord(doc)) };
+  if (panes.length > 1) {
+    session.panes = panes.map((pane) => {
+      const tabs = pane.tabs.filter((doc) => kept.includes(doc));
+      return {
+        tabs: tabs.map((doc) => kept.indexOf(doc)),
+        modes: tabs.map((doc) => modeOf(doc, pane)),
+        active: kept.indexOf(pane.active),
+        focused: pane === focused,
+      };
+    });
+  }
+  return session;
+}
+
+/** 다른 창으로 넘길 탭. 되돌리기 기록까지 담는다 */
+export function packTab(doc, pane) {
+  keepState(doc);
+  return { ...tabRecord(doc, pane), history: saveHistory(doc.state) };
+}
+
+/** 저장하지 않은 글이 있는 탭 모두(창을 닫을 때 첫 창으로 넘긴다) */
+export const packUnsaved = () =>
+  docs
+    .filter((doc) => doc.dirty || (!doc.path && docText(doc) !== ""))
+    .map((doc) => packTab(doc, paneOf(doc)));
+
+/** 다른 창으로 넘긴 탭을 묻지 않고 뺀다 */
+export async function releaseTab(doc, pane) {
+  const last = holders(doc).length < 2;
+  await takeOut(doc, pane);
+  if (last) emit("closed", doc);
+  saveSession();
+}
+
+/** 다른 창에서 온 탭을 연다 */
+export async function receiveTab(tab, pane = focused, index = pane.tabs.length) {
+  const opened =
+    tab.path && docs.find((item) => item.path?.toLowerCase() === tab.path.toLowerCase());
+  const doc = opened || (await restoreTab(tab));
+  if (!doc) return;
+  if (!opened) {
+    const empty = pane.active && !pane.active.path && docText(pane.active) === "" && pane.active;
+    if (empty) {
+      swapDoc(empty, doc);
+    } else {
+      pane.tabs.splice(index, 0, doc);
+      listDocs();
+    }
+    if (tab.mode) pane.modes.set(doc, tab.mode);
+  }
+  await activate(doc, opened ? undefined : pane);
 }
 
 /** PDF에서 보던 쪽. 앱을 다시 켜도 그 쪽부터 보인다 */
@@ -557,7 +875,10 @@ export function setPage(doc, page) {
 function saveSession() {
   if (restoring) return;
   clearTimeout(sessionTimer);
-  sessionTimer = setTimeout(() => storeDrafts(snapshot()), 800);
+  sessionTimer = setTimeout(() => {
+    storeDrafts(snapshot());
+    emit("kept");
+  }, 800);
 }
 
 /** 창을 닫기 직전에 부른다. 기다리던 보관을 바로 끝낸다. */
@@ -578,6 +899,7 @@ async function restoreTab(tab) {
     const doc = makeDoc({ name: tab.name });
     untitledCount = Math.max(untitledCount, Number(tab.name.match(/\d+/)?.[0]) || 0);
     putText(doc, tab.text || "");
+    if (tab.history) doc.state = restoreHistory(doc, tab.history);
     return doc;
   }
 
@@ -594,6 +916,7 @@ async function restoreTab(tab) {
     doc.externalChange = 0;
   }
   if (tab.text !== undefined) putText(doc, tab.text);
+  if (tab.history) doc.state = restoreHistory(doc, tab.history);
   Object.assign(doc, { encoding: tab.encoding || doc.encoding, eol: tab.eol || doc.eol });
   return doc;
 }
@@ -601,19 +924,34 @@ async function restoreTab(tab) {
 export async function restoreSession() {
   const saved = await loadDrafts();
   const tabs = saved?.tabs || (settings.session?.paths || []).map((path) => ({ path }));
-  let target = null;
-
   restoring = true;
-  for (const [index, tab] of tabs.entries()) {
+  const opened = [];
+  for (const tab of tabs) {
     const doc = await restoreTab(tab).catch(() => null);
-    if (!doc) continue;
-    if (tab.mode && !isViewOnly(doc)) doc.mode = tab.mode;
-    if (tab.page) doc.page = tab.page;
-    docs.push(doc);
-    const wanted = saved ? index === saved.active : tab.path === settings.session?.active;
-    if (wanted) target = doc;
+    if (doc && tab.page) doc.page = tab.page;
+    opened.push(doc);
+  }
+
+  const legacy = saved
+    ? saved.active
+    : tabs.findIndex((tab) => tab.path === settings.session?.active);
+  const single = { tabs: tabs.map((_, index) => index), active: legacy, focused: true };
+  const layout = (!IS_ANDROID && saved?.panes) || [single];
+  for (const [at, part] of layout.entries()) {
+    const kept = part.tabs.filter((index) => opened[index]);
+    if (!kept.length) continue;
+    const pane = panes[0].tabs.length || at === 0 ? panes[at] || openPane(at) : panes[0];
+    for (const index of kept) {
+      const doc = opened[index];
+      const mode = part.modes?.[part.tabs.indexOf(index)] || tabs[index].mode;
+      if (mode && !isViewOnly(doc)) pane.modes.set(doc, mode);
+      pane.tabs.push(doc);
+    }
+    listDocs();
+    show(pane, opened[part.active] || opened[kept.at(-1)]);
+    if (part.focused) setFocused(pane);
   }
   restoring = false;
 
-  if (docs.length) await activate(target || docs.at(-1));
+  if (docs.length) await activate(focused.active);
 }

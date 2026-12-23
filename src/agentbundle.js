@@ -118,8 +118,8 @@ export async function bundleDialog(local) {
       ]),
       buttons: [
         { label: "끄기", value: "off", danger: true },
-        failure ? { label: "다시 저장", value: "retry" } : null,
-        { label: "닫기", value: null, primary: true },
+        failure ? { label: "다시 저장", value: "retry", primary: true } : null,
+        { label: "닫기", value: null },
       ].filter(Boolean),
     });
     if (choice === "retry") {

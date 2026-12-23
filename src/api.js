@@ -1,17 +1,21 @@
-// 한스에디터 — 앱 안쪽(Rust) 명령 호출과 경로 도우미. 휴대폰 파일 선택 창으로 고른 파일·폴더(content://)는 docfiles.js로, 깃허브(github://)는 github.js로 (2026-12-04, 깃허브 12-07, 파일 선택 창 12-10)
-import { invoke } from "@tauri-apps/api/core";
+// 한스에디터 — 앱 안쪽(Rust) 명령 호출과 경로 도우미. 휴대폰 파일 선택 창으로 고른 파일·폴더(content://)는 docfiles.js로, 구글 드라이브 로그인(gdrive://)은 drive.js로, 깃허브(github://)는 github.js로 (2026-12-04, 깃허브 12-07, 파일 선택 창 12-10, 드라이브 12-23)
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import * as docfiles from "./docfiles.js";
+import * as drive from "./drive.js";
 import * as github from "./github.js";
-import { IS_ANDROID, isUri } from "./platform.js";
+import { PLACES, isPlaces, listPlaces } from "./places.js";
+import { IS_ANDROID, isUri, openLink } from "./platform.js";
 
-export { listen } from "@tauri-apps/api/event";
+/** 이 창에 온 것만 듣는다. 창이 여럿일 때 다른 창에 보낸 신호까지 받지 않게 */
+export const listen = (event, handler) => getCurrentWebviewWindow().listen(event, handler);
 
 const ed = (command, args = {}) => invoke(`plugin:ed|${command}`, args);
 
 /** 다른 앱에서 받은 파일은 주소만으로 이름을 알 수 없어, 처음 받을 때 이름을 기억해 둔다 */
 export const rememberName = docfiles.rememberName;
 
-/* ── 내 컴퓨터·휴대폰 경로가 아닌 곳: 고른 파일·폴더(content://)·깃허브(github://)는 주소 앞머리로 갈라 각자에게 묻는다 ── */
+/* ── 내 컴퓨터·휴대폰 경로가 아닌 곳: 고른 파일·폴더(content://)·구글 드라이브(gdrive://)·깃허브(github://)는 주소 앞머리로 갈라 각자에게 묻는다 ── */
 
 const REMOTES = [
   {
@@ -32,6 +36,29 @@ const REMOTES = [
     previewUrl: docfiles.previewUrl,
     overlayPlace: docfiles.overlayPlace,
     resolveLink: docfiles.resolveLink,
+    hasNeighbors: docfiles.hasNeighbors,
+    trail: docfiles.docTrail,
+  },
+  {
+    owns: drive.isDrive,
+    listDir: drive.listDir,
+    readText: drive.readText,
+    writeText: drive.writeText,
+    readDataUrl: drive.readDataUrl,
+    search: (root, query, limit) => drive.search(query, limit),
+    fileMtimes: drive.fileMtimes,
+    pathKind: drive.pathKind,
+    createFile: (path) => drive.create(path, false),
+    createDir: (path) => drive.create(path, true),
+    rename: drive.rename,
+    trash: drive.trash,
+    name: drive.driveName,
+    parent: drive.driveParent,
+    previewUrl: drive.previewUrl,
+    overlayPlace: drive.overlayPlace,
+    resolveLink: drive.resolveLink,
+    hasNeighbors: drive.hasNeighbors,
+    trail: drive.driveTrail,
   },
   {
     owns: github.isGithub,
@@ -49,6 +76,16 @@ const REMOTES = [
     name: github.githubName,
     parent: github.githubParent,
     resolveLink: github.resolveLink,
+    trail: github.githubTrail,
+  },
+  {
+    owns: isPlaces,
+    listDir: listPlaces,
+    pathKind: async () => "dir",
+    search: async () => [],
+    name: () => "저장 위치",
+    parent: () => "",
+    trail: () => "저장 위치",
   },
 ];
 
@@ -80,11 +117,11 @@ const overlayPlace = (path) => remoteOf(path)?.overlayPlace?.(path) || path;
 const nativeSlashes = (path, link) => (path.startsWith("/") ? link : link.replace(/\//g, "\\"));
 
 /**
- * 미리보기 서버로 보여 줄 수 있는가(옆 이미지·CSS까지 나온다). PC·휴대폰 안 경로와, 폴더째 고른 문서가 그렇다.
+ * 미리보기 서버로 보여 줄 수 있는가(옆 이미지·CSS까지 나온다). PC·휴대폰 안 경로와, 폴더째 고른 문서, 구글 드라이브 문서가 그렇다.
  * 파일 하나만 고른 문서와 깃허브 문서는 본문만 보인다
  */
 export const isServed = (path) =>
-  Boolean(path) && (!remoteOf(path) || (isUri(path) && docfiles.hasNeighbors(path)));
+  Boolean(path) && (!remoteOf(path) || Boolean(remoteOf(path).hasNeighbors?.(path)));
 
 export const api = {
   startupPaths: () => invoke("startup_paths"),
@@ -108,6 +145,15 @@ export const api = {
     remoteOf(root)
       ? remoteOf(root).search(root, query, limit)
       : invoke("search_files", { root, query, limit }),
+  /**
+   * 통합검색: 드라이브·휴대폰 저장공간 하나를 통째로 훑는다. 찾는 대로 onFound(항목들)를 부르고,
+   * 다 훑었으면 true. 더 큰 turn으로 새 검색을 시작하면 앞 검색은 멈춘다
+   */
+  searchPlace: (root, query, limit, turn, onFound) => {
+    const found = new Channel();
+    found.onmessage = onFound;
+    return invoke("search_place", { root, query, limit, turn, found });
+  },
   fileMtimes,
   pathKind: (path) =>
     remoteOf(path) ? remoteOf(path).pathKind(path) : invoke("path_kind", { path }),
@@ -127,8 +173,10 @@ export const api = {
   trashPath: (path) =>
     remoteOf(path) ? remoteOf(path).trash(path) : invoke("trash_path", { path }),
   revealPath: (path) => invoke("reveal_path", { path }),
-  openDefault: (path) =>
-    IS_ANDROID ? ed("openWith", { place: path }) : invoke("open_default", { path }),
+  openDefault: (path) => {
+    if (drive.isDrive(path)) return openLink(drive.driveWebLink(path));
+    return IS_ANDROID ? ed("openWith", { place: path }) : invoke("open_default", { path });
+  },
   listShells: () => invoke("list_shells"),
   openAdminShell: (cwd) => invoke("open_admin_shell", { cwd }),
   ptySpawn: (shell, cwd, cols, rows) => invoke("pty_spawn", { shell, cwd, cols, rows }),
@@ -153,11 +201,26 @@ export const api = {
     insets: () => ed("insets"),
     barStyle: (dark) => ed("barStyle", { dark }),
     turn: () => ed("turn"),
+    fullscreen: (on) => ed("fullscreen", { on }),
+    edgeHandles: (spots) => ed("edgeHandles", { spots }),
     leave: () => ed("leave"),
   },
 };
 
 /* ── 경로 ── */
+
+const PHONE_ROOT = /^\/storage\/emulated\/\d+/;
+
+/** 「모든 파일 접근」으로 보는 휴대폰 저장공간의 맨 위. 폴더 이름이 사용자 번호(0)라 화면에는 이름을 따로 붙인다 */
+export const isPhoneRoot = (path) => IS_ANDROID && path?.replace(PHONE_ROOT, "") === "";
+
+/** 사람이 읽는 위치. 휴대폰은 「이 휴대폰 › 문서 › 견적」, PC는 경로 그대로 */
+export function trailOf(path) {
+  if (!path) return "";
+  if (remoteOf(path)) return remoteOf(path).trail(path);
+  if (!PHONE_ROOT.test(path)) return path;
+  return ["이 휴대폰", ...path.replace(PHONE_ROOT, "").split("/").filter(Boolean)].join(" › ");
+}
 
 export function basename(path) {
   if (remoteOf(path)) return remoteOf(path).name(path);
@@ -167,6 +230,12 @@ export function basename(path) {
       .split(/[\\/]/)
       .pop() || path
   );
+}
+
+/** 탐색기에서 한 단계 위. 휴대폰 저장공간·드라이브·깃허브의 맨 위에서는 저장 위치 모음으로 올라간다 */
+export function folderAbove(path) {
+  if (IS_ANDROID && !isPlaces(path) && (isPhoneRoot(path) || !dirname(path))) return PLACES;
+  return dirname(path);
 }
 
 export function dirname(path) {

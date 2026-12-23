@@ -41,6 +41,7 @@ pub fn run() {
       files::write_text,
       files::list_dir,
       files::search_files,
+      files::search_place,
       files::file_mtimes,
       files::path_kind,
       files::create_file,

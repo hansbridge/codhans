@@ -127,7 +127,7 @@ function deviceList(devices) {
                 `「${device.name}」 페어링 해제`,
                 "그 기기는 더 이상 이 PC의 대화를 보거나 메시지를 보낼 수 없어요.",
                 "해제",
-                true,
+                { danger: true },
               );
               if (yes) removeDevice(device.dev);
             },

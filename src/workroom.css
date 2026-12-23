@@ -281,7 +281,7 @@ body.workroom {
   scrollbar-width: none;
 }
 
-#wr-tabs #viewmodes {
+#wr-tabs .viewmodes {
   flex: none;
   padding: 0 12px;
 }
@@ -394,16 +394,16 @@ body.workroom {
   display: none;
 }
 
-#wr-live #docarea {
+#wr-live .docarea {
   height: 100%;
 }
 
-#wr-live #editor-pane {
+#wr-live .editor-pane {
   display: flex;
   flex-direction: column;
 }
 
-#wr-live #editor-pane .cm-editor {
+#wr-live .editor-pane .cm-editor {
   flex: 1;
   min-height: 0;
   height: auto;

@@ -1,4 +1,4 @@
-// 코단스 안드로이드판 — 화면(웹)에서 부르는 안드로이드 기능 창구: 모든 파일 접근 권한, 파일 선택 창으로 고른 파일·폴더(구글 드라이브·원드라이브 포함) 열기·저장·둘러보기, 다른 앱에서 「열기」로 받은 파일, 비밀값 잠금, 화면 가장자리 여백, 깃허브 요청 통로 (2026-12-06, 파일 선택 창·비밀값 잠금 2026-12-10)
+// 코단스 안드로이드판 — 화면(웹)에서 부르는 안드로이드 기능 창구: 모든 파일 접근 권한, 파일 선택 창으로 고른 파일·폴더(구글 드라이브·원드라이브 포함) 열기·저장·둘러보기, 다른 앱에서 「열기」로 받은 파일, 비밀값 잠금, 화면 가장자리 여백, 깃허브 요청 통로, 구글 드라이브 로그인, 전체보기 (2026-12-06, 파일 선택 창·비밀값 잠금 2026-12-10, 드라이브 로그인·전체보기 2026-12-23)
 package kr.hansbridge.codhans
 
 import android.app.Activity
@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -17,11 +18,13 @@ import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.core.content.FileProvider
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
@@ -29,6 +32,11 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Tasks
 import java.io.File
 import java.io.FileNotFoundException
 import java.net.HttpURLConnection
@@ -36,6 +44,7 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
 /** 깃허브 요청 통로가 보낼 수 있는 곳: 로그인·API·원본 파일·코단스 릴리스(새 판 확인) */
@@ -50,6 +59,11 @@ private const val GRANT_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.
 
 /** 화면은 이 말(「다시 골라」)을 보고 그 자리에서 「다시 고르기」를 띄운다 */
 private const val NO_ACCESS = "권한이 사라졌어요 — 다시 골라 주세요"
+
+/** 드라이브 항목 주소의 앞머리. 뒤에 드라이브 ID가 온다(drive.js와 짝) */
+private const val DRIVE_PREFIX = "gdrive://"
+
+private const val NEED_LOGIN = "구글 드라이브에 다시 연결해 주세요"
 
 /** 화면을 가로로 둘지 기억하는 이름 */
 private const val WIDE = "wide"
@@ -216,8 +230,12 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun releaseUri(invoke: Invoke) {
-    runCatching { resolver.releasePersistableUriPermission(uriArg(invoke), GRANT_FLAGS) }
-      .recoverCatching { resolver.releasePersistableUriPermission(uriArg(invoke), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    val uri = uriArg(invoke)
+    if (DocumentsContract.isTreeUri(uri)) {
+      DocIndex.forget(activity, DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)))
+    }
+    runCatching { resolver.releasePersistableUriPermission(uri, GRANT_FLAGS) }
+      .recoverCatching { resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     invoke.resolve()
   }
 
@@ -284,10 +302,16 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun readNear(invoke: Invoke) {
     val args = invoke.getArgs()
-    val folders = args.getJSONArray("folders")
+    val folders = args.getJSONArray("folders").let { list -> (0 until list.length()).map(list::getString) }
     val path = args.getString("path") ?: ""
+    if (folders.firstOrNull()?.startsWith(DRIVE_PREFIX) == true) {
+      return drive(invoke) { token ->
+        val bytes = DriveApi.readNear(token, folders.map { it.removePrefix(DRIVE_PREFIX) }, path)
+        JSObject().put("data", bytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
+      }
+    }
     background(invoke, "파일을 읽지 못했어요") {
-      val found = DocFiles.findNear(resolver, (0 until folders.length()).map { Uri.parse(folders.getString(it)) }, path)
+      val found = DocFiles.findNear(resolver, folders.map(Uri::parse), path)
       val bytes = found?.let { resolver.openInputStream(it) }?.use { it.readBytes() }
       JSObject().put("data", bytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
     }
@@ -334,6 +358,19 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     val limit = args.getInteger("limit", 400)
     background(invoke, "찾지 못했어요") {
       DocFiles.search(resolver, root, query, limit)
+    }
+  }
+
+  /** 통합검색: 저장해 둔 이름 목록에서 바로 찾고, 목록이 없거나 오래됐으면 뒤에서 훑는다(busy) */
+  @Command
+  fun findDocs(invoke: Invoke) {
+    val args = invoke.getArgs()
+    val root = uriArg(invoke)
+    val query = args.getString("query") ?: ""
+    val limit = args.getInteger("limit", 60)
+    val retry = args.getBoolean("retry", false) == true
+    background(invoke, "찾지 못했어요") {
+      DocIndex.find(activity, root, query, limit, retry)
     }
   }
 
@@ -393,6 +430,194 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   fun secretDelete(invoke: Invoke) {
     Secrets.delete(activity, invoke.getArgs().getString("name") ?: "")
     invoke.resolve()
+  }
+
+  /* ── 구글 드라이브 로그인: 처음 한 번 구글 동의 화면, 그 뒤로는 구글 플레이 서비스가 토큰을 준다 ── */
+
+  private class NeedLogin : Exception()
+
+  private fun authorization() = Identity.getAuthorizationClient(activity)
+
+  private fun driveRequest() = AuthorizationRequest.builder()
+    .setRequestedScopes(listOf(Scope(DriveApi.SCOPE)))
+    .build()
+
+  /** 뒤에서 도는 줄(worker)에서만 부른다 */
+  private fun driveToken(): String {
+    val result = Tasks.await(authorization().authorize(driveRequest()))
+    return result.accessToken?.takeIf { !result.hasResolution() } ?: throw NeedLogin()
+  }
+
+  private fun clearDriveToken(token: String) {
+    runCatching { Tasks.await(authorization().clearToken(ClearTokenRequest.builder().setToken(token).build())) }
+  }
+
+  /** 토큰이 만료돼 401이 오면 한 번 버리고 새로 받아 다시 한다 */
+  private fun <T> withDrive(work: (String) -> T): T {
+    val token = driveToken()
+    return try {
+      work(token)
+    } catch (error: DriveApi.DriveError) {
+      if (error.status != 401) throw error
+      clearDriveToken(token)
+      work(driveToken())
+    }
+  }
+
+  private fun drive(invoke: Invoke, work: (String) -> JSObject) = worker.execute {
+    try {
+      invoke.resolve(withDrive(work))
+    } catch (error: NeedLogin) {
+      invoke.reject(NEED_LOGIN, "NEED_LOGIN")
+    } catch (error: ExecutionException) {
+      invoke.reject("구글 로그인을 확인하지 못했어요 — ${error.cause?.message ?: error.message}")
+    } catch (error: OutOfMemoryError) {
+      invoke.reject("파일이 너무 커요")
+    } catch (error: Exception) {
+      invoke.reject(DriveApi.explain(error))
+    }
+  }
+
+  private fun driveAccount(token: String) = JSObject()
+    .put("rootId", DriveApi.rootId(token))
+    .put("account", DriveApi.account(token))
+
+  @Command
+  fun driveConnect(invoke: Invoke) {
+    authorization().authorize(driveRequest())
+      .addOnSuccessListener { result ->
+        val consent = result.pendingIntent
+        if (result.hasResolution() && consent != null) {
+          startIntentSenderForResult(invoke, IntentSenderRequest.Builder(consent).build(), "driveConsented")
+        } else {
+          drive(invoke, ::driveAccount)
+        }
+      }
+      .addOnFailureListener { error ->
+        invoke.reject("구글 로그인을 하지 못했어요 — ${error.message}")
+      }
+  }
+
+  @ActivityCallback
+  fun driveConsented(invoke: Invoke, result: ActivityResult) {
+    if (result.resultCode != Activity.RESULT_OK) {
+      return invoke.reject("구글 드라이브 로그인을 마치지 않았어요", "CANCELED")
+    }
+    drive(invoke, ::driveAccount)
+  }
+
+  @Command
+  fun driveDisconnect(invoke: Invoke) = drive(invoke) { token ->
+    DriveApi.revoke(token)
+    clearDriveToken(token)
+    JSObject()
+  }
+
+  @Command
+  fun driveList(invoke: Invoke) {
+    val folder = invoke.getArgs().getString("folder") ?: "root"
+    drive(invoke) { token -> JSObject().put("entries", DriveApi.list(token, folder)) }
+  }
+
+  /** 이름을 바꾼 컴퓨터까지 찾는 전체 훑기. 몇 분 걸려 화면이 뒤에서 가끔 부른다 */
+  @Command
+  fun driveComputers(invoke: Invoke) = drive(invoke) { token ->
+    JSObject().put("entries", DriveApi.computers(token, quick = false))
+  }
+
+  @Command
+  fun driveSearch(invoke: Invoke) {
+    val args = invoke.getArgs()
+    val text = args.getString("query") ?: ""
+    val limit = args.getInteger("limit", 400)
+    drive(invoke) { token -> JSObject().put("entries", DriveApi.search(token, text, limit)) }
+  }
+
+  /** 여러 항목을 나란히 묻는다. 지워졌으면 null, 잠깐 끊겼으면 빈 객체(화면은 「바뀌지 않음」으로 본다) */
+  @Command
+  fun driveMeta(invoke: Invoke) {
+    val ids = invoke.getArgs().getJSONArray("ids")
+    drive(invoke) { token ->
+      val asked = (0 until ids.length()).map { index ->
+        worker.submit<Any> {
+          try {
+            DriveApi.meta(token, ids.getString(index))
+          } catch (error: DriveApi.DriveError) {
+            if (error.status == 404) org.json.JSONObject.NULL else JSObject()
+          } catch (error: Exception) {
+            JSObject()
+          }
+        }
+      }
+      val items = JSArray()
+      asked.forEach { items.put(it.get()) }
+      JSObject().put("items", items)
+    }
+  }
+
+  @Command
+  fun driveRead(invoke: Invoke) {
+    val args = invoke.getArgs()
+    val id = args.getString("id") ?: ""
+    val forced = args.getString("encoding", null)
+    drive(invoke) { token ->
+      val meta = DriveApi.meta(token, id)
+      val bytes = DriveApi.download(token, id)
+      val (text, encoding) =
+        if (forced == "EUC-KR") String(bytes, Charset.forName("MS949")) to "EUC-KR" else decode(bytes)
+      JSObject()
+        .put("text", text)
+        .put("encoding", encoding)
+        .put("size", bytes.size)
+        .put("mtime", meta.getLong("mtime"))
+        .put("entry", meta)
+    }
+  }
+
+  @Command
+  fun driveReadData(invoke: Invoke) {
+    val id = invoke.getArgs().getString("id") ?: ""
+    drive(invoke) { token ->
+      val mime = DriveApi.meta(token, id).getString("mime")
+      val data = Base64.encodeToString(DriveApi.download(token, id), Base64.NO_WRAP)
+      JSObject().put("url", "data:$mime;base64,$data")
+    }
+  }
+
+  @Command
+  fun driveWrite(invoke: Invoke) {
+    val args = invoke.getArgs()
+    val id = args.getString("id") ?: ""
+    val bytes = encode(args.getString("text") ?: "", args.getString("encoding") ?: "UTF-8")
+    drive(invoke) { token -> JSObject().put("mtime", DriveApi.upload(token, id, bytes)) }
+  }
+
+  @Command
+  fun driveCreate(invoke: Invoke) {
+    val args = invoke.getArgs()
+    val parent = args.getString("parent") ?: "root"
+    val name = args.getString("name") ?: "새 파일.md"
+    val mime = if (args.getBoolean("dir", false) == true) DriveApi.FOLDER
+    else MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+      ?: "text/plain"
+    drive(invoke) { token -> JSObject().put("entry", DriveApi.create(token, parent, name, mime)) }
+  }
+
+  @Command
+  fun driveRename(invoke: Invoke) {
+    val args = invoke.getArgs()
+    val id = args.getString("id") ?: ""
+    val name = args.getString("name") ?: ""
+    drive(invoke) { token -> JSObject().put("entry", DriveApi.rename(token, id, name)) }
+  }
+
+  @Command
+  fun driveTrash(invoke: Invoke) {
+    val id = invoke.getArgs().getString("id") ?: ""
+    drive(invoke) { token ->
+      DriveApi.trash(token, id)
+      JSObject()
+    }
   }
 
   /* ── 깃허브(읽기 전용): 화면은 github.com 로그인 주소를 직접 부를 수 없어(CORS) 여기서 대신 보낸다 ── */
@@ -460,6 +685,39 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve()
   }
 
+  /* ── 전체보기: 상태 표시줄과 탐색 막대까지 감춘다. 가장자리를 쓸면 잠깐 나왔다 저절로 들어간다 ── */
+
+  private var fullscreen = false
+
+  @Command
+  fun fullscreen(invoke: Invoke) {
+    fullscreen = invoke.getArgs().getBoolean("on", false) == true
+    activity.runOnUiThread {
+      WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+        systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (fullscreen) hide(WindowInsetsCompat.Type.systemBars())
+        else show(WindowInsetsCompat.Type.systemBars())
+      }
+    }
+    invoke.resolve()
+  }
+
+  /** 가장자리 손잡이 자리만 「뒤로 가기」 쓸기에서 뺀다. 자리는 웹 화면 단위(CSS px)로 받는다 */
+  @Command
+  fun edgeHandles(invoke: Invoke) {
+    val view = webView ?: return invoke.resolve()
+    val density = activity.resources.displayMetrics.density
+    val spots = invoke.getArgs().getJSONArray("spots")
+    val rects = (0 until spots.length()).map { index ->
+      val spot = spots.getJSONObject(index)
+      val (left, top, right, bottom) = listOf("left", "top", "right", "bottom")
+        .map { (spot.getDouble(it) * density).toInt() }
+      Rect(left, top, right, bottom)
+    }
+    activity.runOnUiThread { ViewCompat.setSystemGestureExclusionRects(view, rects) }
+    invoke.resolve()
+  }
+
   private var keyboard = 0
 
   /**
@@ -482,8 +740,10 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   fun insets(invoke: Invoke) {
     val view = webView ?: return invoke.resolve(JSObject())
     val density = activity.resources.displayMetrics.density
-    val bars = ViewCompat.getRootWindowInsets(view)
-      ?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+    // 전체보기는 카메라 구멍 옆까지 문서를 채운다
+    val edges = WindowInsetsCompat.Type.systemBars() or
+      (if (fullscreen) 0 else WindowInsetsCompat.Type.displayCutout())
+    val bars = ViewCompat.getRootWindowInsets(view)?.getInsets(edges)
     invoke.resolve(
       JSObject()
         .put("top", (bars?.top ?: 0) / density)

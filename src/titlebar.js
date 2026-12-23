@@ -1,7 +1,7 @@
-// 코단스 — 제목 표시줄: 로고(만든 사람), 문서 이름, 파일 열기 검색창, 보기 단추, 창 단추 (2026-12-04)
+// 코단스 — 제목 표시줄: 로고(앱 정보), 문서 이름(휴대폰은 누르면 통합검색), 빠른 열기, 보기 단추, 창 단추 (2026-12-04)
 import { IS_ANDROID } from "./platform.js";
-import { el } from "./ui.js";
-import { mountGoto } from "./goto.js";
+import { el, icon } from "./ui.js";
+import { focusGoto, mountGoto } from "./goto.js";
 import { brandSymbol, showAbout } from "./about.js";
 import { APP_NAME } from "./app.js";
 import { windowButtons } from "./winbuttons.js";
@@ -17,7 +17,10 @@ export function initTitlebar() {
         el("button.tb-logo", { type: "button", title: APP_NAME, onclick: showAbout }, [
           brandSymbol("tb-sym"),
         ]),
-        title,
+        el("button.tb-find", { type: "button", title: "빠른 열기", onclick: focusGoto }, [
+          icon("search"),
+          title,
+        ]),
       ]),
       mountGoto(),
       el("div.tb-right", {}, [viewSlot]),

@@ -364,7 +364,7 @@ async function edit(item) {
   let scopes = null;
   let close;
   let dialogBox = null;
-  const saveButton = () => dialogBox?.querySelector(".dialog-actions .btn:last-child");
+  const saveButton = () => dialogBox?.querySelector(".dialog-actions .main");
   const formValues = () => {
     const values = {};
     for (const input of valuesHost.querySelectorAll("[data-field]")) {
@@ -496,11 +496,10 @@ async function edit(item) {
   };
   const remove = async () => {
     const sure = await confirmDialog(
-      `「${item.title}」를 삭제할까요?`,
-      "보관함에서 값까지 삭제해요. 이 이름을 쓰는 에이전트 명령은 더 이상 실행되지 않아요. 되돌릴 수 없어요.",
+      "보관함 항목 삭제",
+      "보관한 값까지 삭제해요. 이 이름을 쓰는 에이전트 명령은 더 이상 실행되지 않아요. 되돌릴 수 없어요.",
       "삭제",
-      true,
-      "보관함",
+      { danger: true, safe: true, subject: item.title },
     );
     if (!sure) return;
     try {
@@ -523,8 +522,8 @@ async function edit(item) {
   };
 
   const buttons = [
-    adding ? null : { label: "삭제", value: null, danger: true, keep: true },
     !adding && isAuto(item) ? { label: "지금 갱신", value: null, keep: true } : null,
+    adding ? null : { label: "삭제", value: null, danger: true, keep: true },
     { label: "취소", value: false },
     { label: adding ? "추가" : "저장", value: null, primary: true, keep: true },
   ].filter(Boolean);

@@ -38,7 +38,11 @@ export default defineConfig({
     alias: { "/rccrypto.js": fileURLToPath(new URL("src/rccrypto.js", import.meta.url)) },
   },
   // 플레이스토어에 올릴 판만 true. 도구/안드로이드빌드.mjs가 정한다
-  define: { __PLAY_STORE__: JSON.stringify(process.env.CODHANS_STORE === "play") },
+  // 구글 드라이브 로그인은 구글 심사 전이라 시험 배포판에서만 켠다
+  define: {
+    __PLAY_STORE__: JSON.stringify(process.env.CODHANS_STORE === "play"),
+    __DRIVE_LOGIN__: JSON.stringify(process.env.CODHANS_DRIVE === "1"),
+  },
   server: { port: 5173, strictPort: true },
   build: {
     target: "es2022",

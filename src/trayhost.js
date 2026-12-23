@@ -24,7 +24,7 @@ async function quit() {
       "휴대폰에서 요청한 작업이 아직 실행 중이에요",
       `${busy.length}개 대화가 작업 중이에요. 종료하면 작업이 중지되고, 휴대폰에서도 이어서 볼 수 없어요.`,
       "그래도 종료",
-      true,
+      { danger: true },
     );
     if (!ok) return;
   }

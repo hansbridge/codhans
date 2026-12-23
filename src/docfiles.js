@@ -107,6 +107,24 @@ export async function grantedSet() {
   return new Set((await ed("persistedUris")).uris);
 }
 
+/** 고른 폴더(나무 권한)들의 맨 위 주소 */
+export async function pickedFolders() {
+  const trees = [...(await grantedSet())].filter((uri) => uri.includes("/tree/"));
+  return trees.map((tree) => `${tree}/document/${tree.split("/tree/").pop()}`);
+}
+
+export const isPhoneFolder = (uri) => uri.startsWith("content://com.android.externalstorage.");
+
+const PROVIDERS = [
+  ["com.google.android.apps.docs", "구글 드라이브"],
+  ["com.microsoft.skydrive", "원드라이브"],
+  ["com.dropbox", "드롭박스"],
+  ["com.android.", "이 휴대폰"],
+];
+
+export const providerName = (uri) =>
+  PROVIDERS.find(([authority]) => uri.startsWith(`content://${authority}`))?.[1] || "연결한 폴더";
+
 /** 휴대폰 안 경로(/storage/…)는 골라서 받은 권한이 아니라 「모든 파일 접근」을 쓴다 */
 export const hasAccess = (path, granted) =>
   !isUri(path) || granted.has(path) || granted.has(treeOf(path));
@@ -187,6 +205,16 @@ export async function search(root, query, limit) {
   const { entries, above } = await ed("searchDocs", { uri: root, query, limit });
   for (const folder of above) remember(folder, folder.parent);
   return entries.map((entry) => remember(entry, entry.parent));
+}
+
+/** 통합검색: 저장해 둔 이름 목록에서 찾는다. busy면 아직 하위 폴더를 훑는 중 */
+export async function find(root, query, limit, retry) {
+  note(root, { dir: true });
+  const answer = await ed("findDocs", { uri: root, query, limit, retry });
+  for (const folder of answer.above) remember(folder, folder.parent);
+  const error =
+    answer.error === "NO_ACCESS" ? noAccess() : answer.error ? new Error("폴더를 읽지 못했어요") : null;
+  return { ...answer, error, entries: answer.entries.map((entry) => remember(entry, entry.parent)) };
 }
 
 async function metaOf(paths) {
