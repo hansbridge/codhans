@@ -2071,6 +2071,10 @@ body.android .dialog-actions kbd {
   height: 10px;
 }
 
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 10px;
@@ -4505,7 +4509,8 @@ body.full:not(.full-pdf-bar) .pdf-stage .frame-stage iframe {
 .pdf-scroll {
   position: absolute;
   inset: 34px 0 0;
-  overflow: auto;
+  /* 세로 막대 자리를 늘 비워 둔다. 막대가 나중에 생기면 폭에 맞춘 쪽이 그만큼 넘쳐 가로 막대가 생긴다 */
+  overflow: auto scroll;
   background: var(--stage);
   touch-action: pan-x pan-y;
   outline: none;
