@@ -47,11 +47,20 @@ const HELPER_SCRIPT: &str = r#"<script data-hanseditor>
     if (event.data === "hb-reload") location.reload();
     if (event.data?.hb === "heading") showHeading(findHeading(event.data));
   });
-  // 페이지 안을 누른 뒤에도 전체보기 키(F11·Esc)가 앱에 닿게 넘긴다. 페이지가 Esc를 쓰면 넘기지 않는다
+  // 페이지 안을 누른 뒤에도 전체보기(F11·Esc)·통합검색 키가 앱에 닿게 넘긴다. 페이지가 직접 쓰는 키는 넘기지 않는다
   addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || !["F11", "Escape"].includes(event.key)) return;
-    if (event.key === "F11") event.preventDefault();
-    parent.postMessage({ hb: "key", key: event.key }, "*");
+    if (event.defaultPrevented) return;
+    const letter = event.ctrlKey && !event.altKey && event.code;
+    // 그냥 두면 이 페이지가 아니라 앱 화면 전체가 인쇄된다
+    if (letter === "KeyP" && !event.shiftKey) {
+      event.preventDefault();
+      print();
+      return;
+    }
+    const key = letter === "KeyF" && event.shiftKey ? "Ctrl+Shift+F" : event.key;
+    if (!["F11", "Escape", "Ctrl+Shift+F"].includes(key)) return;
+    if (key !== "Escape") event.preventDefault();
+    parent.postMessage({ hb: "key", key }, "*");
   });
   // 마크다운·코드 링크는 페이지로 넘어가면 꾸밈없는 글자나 빈 화면이 된다. 페이지(html)끼리의 이동은 그대로 둔다
   addEventListener("click", (event) => {

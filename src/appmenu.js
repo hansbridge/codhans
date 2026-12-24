@@ -17,7 +17,7 @@ const SHORTCUTS = [
     [
       ["Ctrl+N", "새 문서"],
       ["Ctrl+O", "열기"],
-      ["Ctrl+P", "빠른 열기"],
+      ["Ctrl+Shift+F · Ctrl+P", "통합검색"],
       ["Ctrl+S", "저장"],
       ["Ctrl+Shift+S", "다른 이름으로 저장"],
       ["Ctrl+W", "탭 닫기"],

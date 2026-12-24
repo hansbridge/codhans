@@ -1526,7 +1526,7 @@ dependencies = [
 
 [[package]]
 name = "hanseditor-c"
-version = "0.92.0"
+version = "0.92.1"
 dependencies = [
  "base64 0.23.1",
  "encoding_rs",

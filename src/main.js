@@ -460,6 +460,7 @@ const SHORTCUTS = {
   "ctrl+shift+e": () => toggleExplorer(),
   "ctrl+`": () => toggleTerminal(),
   "ctrl+q": () => openQuick(),
+  "ctrl+shift+f": () => focusGoto(),
   "ctrl+p": () => focusGoto(),
   "ctrl+shift+d": () => IS_FIRST && toggleDocsView(),
   "ctrl+shift+o": () => current() && openJump(),

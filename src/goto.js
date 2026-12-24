@@ -1,4 +1,4 @@
-// 코단스 — 빠른 열기(통합검색): 경로를 붙여 넣거나 이름 일부를 쳐서 바로 연다. PC는 제목 표시줄 가운데, 휴대폰은 제목 줄의 파일 이름을 누르면 화면 전체로 열린다 (2026-12-04, 통합검색 2026-12-23)
+// 코단스 — 통합검색: 경로를 붙여 넣거나 이름 일부를 쳐서 바로 연다. PC는 제목 표시줄 가운데, 휴대폰은 제목 줄의 파일 이름을 누르면 화면 전체로 열린다 (2026-12-04, 통합검색 2026-12-23)
 import { homeDir } from "@tauri-apps/api/path";
 import { api, basename, dirname, errorText, extname, joinPath, remoteOf, trailOf } from "./api.js";
 import { IS_ANDROID, isPhone } from "./platform.js";
@@ -27,7 +27,7 @@ const input = el("input.goto-input", {
   autocapitalize: "off",
   enterkeyhint: "search",
   placeholder: PLACEHOLDER,
-  "aria-label": "빠른 열기",
+  "aria-label": "통합검색",
 });
 const kindBar = el("div.goto-kinds");
 const list = el("div.goto-list", { hidden: true });
@@ -36,7 +36,7 @@ box.append(
   icon("search"),
   input,
   iconButton("close", "지우기", () => clearText(), "goto-clear"),
-  el("kbd.goto-key", {}, "Ctrl+P"),
+  el("kbd.goto-key", {}, "Ctrl+Shift+F"),
   kindBar,
   list,
 );

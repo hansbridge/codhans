@@ -2153,7 +2153,7 @@ body.android .dialog-actions kbd {
   fill: #e8610a;
 }
 
-/* 안드로이드: 문서 이름을 누르면 빠른 열기 */
+/* 안드로이드: 문서 이름을 누르면 통합검색 */
 .tb-find {
   display: flex;
   align-items: center;
@@ -4066,7 +4066,7 @@ body.full:not(.full-top):not(.full-tools) #toolbar {
   display: none;
 }
 
-/* 빠른 열기는 이 줄 안에 있어 지우지 않고 감춘다 */
+/* 통합검색는 이 줄 안에 있어 지우지 않고 감춘다 */
 body.full #titlebar {
   position: fixed;
   top: 0;

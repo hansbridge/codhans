@@ -386,6 +386,7 @@ function fromFrame(key) {
   frameKeyAt = Date.now();
   if (key === "F11") toggleFull();
   if (key === "Escape") onEscape();
+  if (key === "Ctrl+Shift+F") focusGoto();
 }
 
 /* ── 문서를 누르면 펼친 것을 접는다 ── */
