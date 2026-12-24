@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { api, dirname, extname, listen } from "./api.js";
 import { IS_ANDROID } from "./platform.js";
 import { isViewOnly } from "./kinds.js";
-import { initAndroid } from "./android.js";
+import { dressAndroid, initAndroid } from "./android.js";
 import { settings, setSetting, inheritSettings, onOtherWindow, onSetting } from "./store.js";
 import { applyGlobalSlots, findLanguage, getView, setEditorHandlers, typeName } from "./editor.js";
 import { applyPaneRatio, focused, paneAt, panes, setPaneRatio } from "./panes.js";
@@ -750,6 +750,7 @@ async function start() {
     onOtherWindow(followOtherWindow);
   }
 
+  if (IS_ANDROID) await dressAndroid();
   // 파일을 눌러 켠 것은 첫 창이 연다
   const startup = IS_FIRST ? await api.startupPaths() : [];
   await Promise.all([IS_ANDROID ? null : initTerminal(), initExplorer()]);

@@ -154,11 +154,15 @@ function followTheme() {
   apply();
 }
 
-export async function initAndroid({ openPaths }) {
+/** 문서를 되살리기 전에 부른다. 늦으면 켜지는 동안 PC 배치가 비친다 */
+export async function dressAndroid() {
   document.body.classList.add("android");
   document.body.append(nav);
   followTheme();
   await applyInsets();
+}
+
+export async function initAndroid({ openPaths }) {
   window.addEventListener("resize", applyInsets);
   addPluginListener("ed", "insets", applyInsets);
   onBackButtonPress(goBack);
