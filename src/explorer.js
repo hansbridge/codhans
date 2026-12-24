@@ -17,10 +17,19 @@ import {
 import { IS_ANDROID, RUNNABLE_EXT, isUri, openLink } from "./platform.js";
 import * as docfiles from "./docfiles.js";
 import * as drive from "./drive.js";
+import { isGithubAddress, looksLikePath, readPathInput } from "./pathinput.js";
 import { PLACES, isPlaces } from "./places.js";
 import * as github from "./github.js";
 import { settings, setSetting, pushRecentFolder } from "./store.js";
-import { docs, openPath, closeDoc, renderTabs, openWithDialog } from "./docs.js";
+import {
+  canViewOffice,
+  closeDoc,
+  docs,
+  officeInside,
+  openPath,
+  openWithDialog,
+  renderTabs,
+} from "./docs.js";
 import {
   isFavorite,
   isGroup,
@@ -51,6 +60,8 @@ import {
   setChildren,
 } from "./ui.js";
 import { connectionLost, connectPlace, lostToast } from "./reconnect.js";
+import { printPath } from "./print/entry.js";
+import { isPrintable } from "./print/source.js";
 
 const host = document.getElementById("explorer");
 const CODE_EXT = new Set([
@@ -95,9 +106,15 @@ const expanded = new Set();
 const children = new Map();
 /** 읽지 못한 폴더와 그 이유 — 알림이 사라진 뒤에도 빈 폴더로 보이지 않게 그 자리에 둔다 */
 const failed = new Map();
+/** 처음 펼쳐 목록을 받는 중인 폴더 */
+const loading = new Set();
 let query = "";
 let results = [];
+/** 검색칸에 경로를 쳤을 때 보일 것: { target: 이동할 곳, github, entries, note }. 이름으로 찾는 중이면 null */
+let pathView = null;
 let searchToken = 0;
+/** 지금 화면의 결과가 어느 글자의 것인지. 다 찾기 전의 결과로 Enter가 먹지 않게 한다 */
+let answered = "";
 
 export function setTerminalBridge(bridge) {
   Object.assign(terminal, bridge);
@@ -315,8 +332,11 @@ export async function setRoot(path) {
   if (isUri(root)) pushRecentFolder(root);
   expanded.clear();
   children.clear();
+  loading.clear();
   selected = null;
   query = "";
+  pathView = null;
+  searchToken++;
   await load(root);
   render();
 }
@@ -359,20 +379,106 @@ export async function reveal(path) {
   host.querySelector(".ex-row.selected")?.scrollIntoView({ block: "nearest" });
 }
 
-/* ── 검색 ── */
+/* ── 검색과 경로 이동 ── */
 
+const sameName = (a, b) => a.normalize("NFC").toLowerCase() === b.normalize("NFC").toLowerCase();
+
+const startsLike = (name, part) =>
+  name.normalize("NFC").toLowerCase().startsWith(part.normalize("NFC").toLowerCase());
+
+const missing = (path) => ({ entries: [], note: `찾을 수 없는 경로 — ${path}` });
+
+/** 구글 드라이브·깃허브는 주소에 이름이 없어, 이름을 한 단계씩 따라 내려간다 */
+async function walkNames(base, text) {
+  const names = text.split(/[\\/]+/).filter(Boolean);
+  let path = base;
+  for (const [index, name] of names.entries()) {
+    const entries = await api.listDir(path);
+    const next = entries.find((entry) => sameName(entry.name, name));
+    if (!next) {
+      const near = index === names.length - 1 && entries.filter((e) => startsLike(e.name, name));
+      return near?.length ? { entries: near } : missing(text);
+    }
+    if (!next.dir) return { entries: [next] };
+    path = next.path;
+  }
+  return { target: path, entries: await api.listDir(path) };
+}
+
+/** 경로가 가리키는 폴더와 그 안. 아직 다 치지 않은 경로면 마지막 이름으로 이어지는 것들 */
+async function viewPath(text) {
+  if (isGithubAddress(text)) return { target: text, github: true, entries: [] };
+
+  // PC에서 복사한 「G:\내 드라이브\…」를 휴대폰에 붙여 넣어도 로그인한 드라이브에서 찾는다
+  const inDrive =
+    IS_ANDROID && drive.isConnected() && text.match(/^(?:[a-z]:)?[\\/]*내 드라이브([\\/].*)?$/i);
+  if (inDrive) return walkNames(drive.DRIVE_ROOT, inDrive[1] || "");
+
+  const home = await homeDir().catch(() => "");
+  const readings = readPathInput(text, home);
+  if (remoteOf(root) && !readings.some((reading) => reading.absolute)) return walkNames(root, text);
+
+  const paths = readings.map(({ path, absolute }) => (absolute ? path : joinPath(root, path)));
+  for (const path of paths) {
+    const kind = await api.pathKind(path).catch(() => null);
+    if (kind === "dir") return { target: path, entries: await api.listDir(path) };
+    if (kind === "file") return { entries: [{ name: basename(path), path, dir: false }] };
+  }
+
+  const above = dirname(paths[0]);
+  if (!above || (await api.pathKind(above).catch(() => null)) !== "dir") return missing(paths[0]);
+  const last = basename(paths[0]);
+  const near = (await api.listDir(above)).filter((entry) => startsLike(entry.name, last));
+  return near.length ? { entries: near } : missing(paths[0]);
+}
+
+/** 찾은 것을 화면에 보인다. 그사이 다른 글자를 쳤으면 false */
 async function runSearch(text) {
   query = text.trim();
   const token = ++searchToken;
   if (!query) {
+    pathView = null;
+    answered = "";
     render();
-    return;
+    return false;
   }
-  renderResults(true);
-  const found = await api.searchFiles(root, query);
-  if (token !== searchToken) return;
+  const isPath = looksLikePath(query);
+  if (!isPath || !pathView) renderResults(true);
+  const view = isPath
+    ? await viewPath(query).catch((error) => ({ entries: [], note: errorText(error) }))
+    : null;
+  const found = isPath ? [] : await api.searchFiles(root, query);
+  if (token !== searchToken) return false;
+  pathView = view;
   results = found;
+  answered = query;
   renderResults(false);
+  return true;
+}
+
+function goToPath() {
+  const { target, github: isAddress } = pathView;
+  if (!isAddress) return setRoot(target);
+  return openGithubAddress(target).catch((error) => toast(errorText(error), { tone: "danger" }));
+}
+
+async function submitSearch(text) {
+  if (answered !== text.trim() && !(await runSearch(text))) return;
+  if (pathView?.target) return goToPath();
+  const entries = pathView ? pathView.entries : results;
+  // 치던 경로에 이어지는 것이 여럿이면 어느 것인지 고르게 둔다
+  if (entries.length && (!pathView || entries.length === 1)) onRowClick(entries[0]);
+}
+
+/** 이름으로 찾은 폴더를 나무에서 펼쳐 보인다 */
+async function showFolder(path) {
+  if (!chainTo(path)) return setRoot(path);
+  query = "";
+  pathView = null;
+  searchToken++;
+  await reveal(path);
+  if (!expanded.has(path)) await toggleDir(path);
+  host.querySelector(".ex-row.selected")?.scrollIntoView({ block: "nearest" });
 }
 
 /* ── 행 동작 ── */
@@ -397,13 +503,18 @@ async function toggleDir(path) {
     expanded.delete(path);
   } else {
     expanded.add(path);
+    // 구글 드라이브처럼 느린 곳은 받는 동안에도 눌렸다는 것이 보여야 한다
+    if (!children.has(path)) loading.add(path);
+    render();
     await load(path);
+    loading.delete(path);
   }
   render();
 }
 
 function onRowClick(entry) {
   if (entry.login || entry.denied) return openEntryPlace(entry);
+  if (entry.dir && query) return pathView ? setRoot(entry.path) : showFolder(entry.path);
   selected = entry.path;
   selectedIsDir = entry.dir;
   if (entry.dir) toggleDir(entry.path);
@@ -541,6 +652,13 @@ function rowMenu(entry, x, y) {
       ]
     : [
         { label: "열기", icon: "fileText", action: () => openPath(entry.path) },
+        canViewOffice(entry.path) && !officeInside()
+          ? {
+              label: "코단스에서 보기",
+              icon: "book",
+              action: () => openPath(entry.path, { inside: true }),
+            }
+          : null,
         favoriteItem(entry.path),
         {
           label: "기본 프로그램으로 열기",
@@ -548,6 +666,9 @@ function rowMenu(entry, x, y) {
           desktop: true,
           action: () => api.openDefault(entry.path),
         },
+        isPrintable(entry.name) && !drive.isGoogleDoc(entry.path)
+          ? { label: "인쇄", icon: "printer", action: () => printPath(entry.path) }
+          : null,
         RUNNABLE_EXT.has(extname(entry.name))
           ? {
               label: "터미널에서 실행",
@@ -664,6 +785,9 @@ function treeRows(dir, depth, out) {
   if (failed.has(dir)) {
     const why = `폴더를 읽지 못했어요 — ${failed.get(dir)}`;
     out.push(el("p.ex-note.danger", { style: `--depth:${depth}` }, why));
+  }
+  if (loading.has(dir)) {
+    out.push(el("p.ex-note", { style: `--depth:${depth}` }, "불러오는 중…"));
   }
   let section = null;
   for (const entry of children.get(dir) || []) {
@@ -1015,21 +1139,44 @@ function favoritesBlock() {
 
 function searchBox() {
   const input = el("input.field.search", {
-    placeholder: "파일 이름 찾기 (하위 폴더까지)",
+    placeholder: isPlaces(root) ? "폴더 경로로 이동" : "이름 찾기 · 폴더 경로로 이동",
+    "aria-label": "이름 찾기 또는 폴더 경로로 이동",
+    title: "이름은 하위 폴더까지 찾고, 폴더 경로는 붙여 넣으면 바로 이동",
     value: query,
     spellcheck: false,
+    autocapitalize: "off",
+    enterkeyhint: "go",
   });
   let timer = 0;
   input.addEventListener("input", () => {
     clearTimeout(timer);
     timer = setTimeout(() => runSearch(input.value), 250);
   });
+  input.addEventListener("paste", () => {
+    // 붙여 넣은 글자가 칸에 들어간 다음에 읽는다
+    setTimeout(async () => {
+      if (!looksLikePath(input.value)) return;
+      clearTimeout(timer);
+      if ((await runSearch(input.value)) && pathView?.target) goToPath();
+    });
+  });
   input.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
     if (event.key === "Escape") {
+      clearTimeout(timer);
       input.value = "";
       runSearch("");
     }
-    if (event.key === "Enter" && results[0]) onRowClick(results[0]);
+    if (event.key === "Enter") {
+      clearTimeout(timer);
+      submitSearch(input.value);
+    }
+    const next = pathView?.entries.find((entry) => entry.dir);
+    if (event.key === "Tab" && !event.shiftKey && next && !pathView.target && !remoteOf(next.path)) {
+      event.preventDefault();
+      input.value = joinPath(next.path, "");
+      runSearch(input.value);
+    }
   });
   return input;
 }
@@ -1093,6 +1240,9 @@ function githubEmpty() {
   ]);
 }
 
+/** 지금 목록이 무엇을 보이는지. 같은 목록을 다시 그릴 때만 보던 자리를 지킨다 */
+let shownList = "";
+
 function render() {
   if (root === github.GITHUB_ROOT && !github.isConnected()) {
     setChildren(host, header(), githubGate());
@@ -1101,15 +1251,23 @@ function render() {
   const focused =
     document.activeElement?.classList.contains("search") && host.contains(document.activeElement);
   const list = el("div.ex-tree", {}, githubEmpty() || treeRows(root, 0, []));
-  setChildren(host, header(), favoritesBlock(), isPlaces(root) ? null : searchBox(), list);
+  const key = `${root}\n${query}`;
+  const places = [host, host.querySelector(".ex-tree")].map((node) => node?.scrollTop || 0);
+  setChildren(host, header(), favoritesBlock(), searchBox(), list);
   if (focused) host.querySelector(".search").focus();
   if (query) renderResults(false);
+  if (key === shownList) [host.scrollTop, list.scrollTop] = places;
+  shownList = key;
 }
 
-function renderResults(loading) {
+function renderResults(searching) {
   const list = host.querySelector(".ex-tree");
-  if (loading) {
+  if (searching) {
     list.replaceChildren(el("p.ex-note", {}, "찾는 중…"));
+    return;
+  }
+  if (pathView) {
+    list.replaceChildren(...pathRows());
     return;
   }
   const base = joinPath(root, "");
@@ -1122,6 +1280,20 @@ function renderResults(loading) {
       ? results.map((entry) => row(entry, 0, where(entry)))
       : [el("p.ex-note", {}, "맞는 이름이 없어요")]),
   );
+}
+
+/** 경로를 친 결과: 이동할 폴더가 있으면 맨 위에, 그 아래에 안의 것들 */
+function pathRows() {
+  const { target, github: isAddress, entries, note } = pathView;
+  const move =
+    target &&
+    el("button.ex-move", { type: "button", onclick: goToPath }, [
+      icon("folderInput"),
+      el("span", {}, isAddress ? "깃허브 주소 열기" : "이 폴더로 이동"),
+      IS_ANDROID ? null : el("kbd", {}, "Enter"),
+    ]);
+  const rows = entries.map((entry) => row(entry, 0));
+  return [move, ...rows, note ? el("p.ex-note", {}, note) : null].filter(Boolean);
 }
 
 /** 최근 목록 한 줄(탐색기 줄 모양). 권한이 사라진 항목은 흐리게 「다시 골라 주세요」 */

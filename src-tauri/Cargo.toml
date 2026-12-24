@@ -1,6 +1,6 @@
 [package]
 name = "hanseditor-c"
-version = "0.92.1"
+version = "0.93.0"
 edition = "2021"
 
 [build-dependencies]
@@ -44,6 +44,12 @@ notify = { version = "8", default-features = false }
 # 작업실 창을 작업 표시줄에서 따로 보이게 하기, 작업실 메모리 재기, 기록 파일 날짜(이 PC 시각),
 # 작업실이 켠 개발 서버를 자식 프로세스까지 묶어 끄기(job)
 windows = { version = "0.62", features = [
+  "Foundation",
+  "Globalization",
+  "Graphics_Imaging",
+  "Media_Ocr",
+  "Storage_Streams",
+  "Win32_System_WinRT",
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Security",

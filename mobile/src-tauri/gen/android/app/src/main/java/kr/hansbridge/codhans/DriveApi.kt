@@ -3,6 +3,7 @@ package kr.hansbridge.codhans
 
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -24,13 +25,7 @@ object DriveApi {
 
   /* ── 요청 ── */
 
-  private fun call(
-    token: String,
-    method: String,
-    url: String,
-    body: ByteArray? = null,
-    contentType: String = "application/json; charset=UTF-8",
-  ): ByteArray {
+  private fun open(token: String, method: String, url: String): HttpURLConnection {
     val connection = URL(url).openConnection() as HttpURLConnection
     // 안드로이드의 HttpURLConnection은 PATCH를 못 보낸다. 구글 API는 POST + 덮어쓰기 머리글을 받아 준다
     connection.requestMethod = if (method == "PATCH") "POST" else method
@@ -38,11 +33,26 @@ object DriveApi {
     connection.setRequestProperty("Authorization", "Bearer $token")
     connection.connectTimeout = 15_000
     connection.readTimeout = 60_000
+    return connection
+  }
+
+  private fun call(
+    token: String,
+    method: String,
+    url: String,
+    body: ByteArray? = null,
+    contentType: String = "application/json; charset=UTF-8",
+  ): ByteArray {
+    val connection = open(token, method, url)
     if (body != null) {
       connection.doOutput = true
       connection.setRequestProperty("Content-Type", contentType)
       connection.outputStream.use { it.write(body) }
     }
+    return answer(connection)
+  }
+
+  private fun answer(connection: HttpURLConnection): ByteArray {
     val status = connection.responseCode
     if (status in 200..299) return connection.inputStream.use { it.readBytes() }
 
@@ -181,6 +191,28 @@ object DriveApi {
     val url = "$UPLOAD/files/${enc(id)}?uploadType=media&fields=modifiedTime&$ALL_DRIVES"
     val result = JSONObject(String(call(token, "PATCH", url, bytes, mime)))
     return millis(result.optString("modifiedTime"))
+  }
+
+  /** 큰 파일은 올릴 자리를 먼저 받아 흘려 보낸다. 한 번에 보내는 방식은 5MB까지만 받아 준다 */
+  fun uploadFile(token: String, id: String, file: File): Long {
+    val mime = meta(token, id).getString("mime").ifEmpty { "application/octet-stream" }
+    val url = "$UPLOAD/files/${enc(id)}?uploadType=resumable&fields=modifiedTime&$ALL_DRIVES"
+    val start = open(token, "PATCH", url)
+    start.setRequestProperty("X-Upload-Content-Type", mime)
+    start.setRequestProperty("X-Upload-Content-Length", file.length().toString())
+    start.doOutput = true
+    start.setFixedLengthStreamingMode(0)
+    start.outputStream.close()
+    answer(start)
+    val place = start.getHeaderField("Location") ?: throw DriveError(0, "올릴 자리를 받지 못했어요")
+
+    val send = open(token, "PUT", place)
+    send.readTimeout = 120_000
+    send.setRequestProperty("Content-Type", mime)
+    send.doOutput = true
+    send.setFixedLengthStreamingMode(file.length())
+    send.outputStream.use { out -> file.inputStream().use { it.copyTo(out) } }
+    return millis(JSONObject(String(answer(send))).optString("modifiedTime"))
   }
 
   fun create(token: String, parent: String, name: String, mime: String): JSObject {

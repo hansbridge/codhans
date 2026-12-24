@@ -52,6 +52,7 @@ import {
   ListTree,
   ListIndentDecrease,
   ListIndentIncrease,
+  LocateFixed,
   ListOrdered,
   Maximize,
   Maximize2,
@@ -72,6 +73,7 @@ import {
   Library,
   Play,
   Plus,
+  Printer,
   Quote,
   Redo2,
   Replace,
@@ -102,6 +104,8 @@ import {
   WandSparkles,
   Workflow,
   WrapText,
+  Usb,
+  Wifi,
   X,
   Zap,
   SendHorizontal,
@@ -110,6 +114,27 @@ import {
   GitBranch,
   EyeOff,
   ChevronUp,
+  MousePointer2,
+  Type,
+  Shapes,
+  Signature,
+  Files,
+  Crop,
+  Download,
+  TextAlignStart,
+  TextAlignCenter,
+  TextAlignEnd,
+  MessageSquareText,
+  TextCursorInput,
+  ArrowUpToLine,
+  ArrowDownToLine,
+  GripVertical,
+  FileInput,
+  FileOutput,
+  ArrowLeftRight,
+  MoveHorizontal,
+  ScanText,
+  ZoomIn,
 } from "lucide";
 
 const ICONS = {
@@ -151,6 +176,7 @@ const ICONS = {
   indent: ListIndentIncrease,
   outdent: ListIndentDecrease,
   whitespace: Pilcrow,
+  cursorMark: LocateFixed,
   wrap: WrapText,
   eraser: Eraser,
   wand: WandSparkles,
@@ -222,6 +248,30 @@ const ICONS = {
   tools: PencilRuler,
   findInFile: FileSearch,
   jumpPage: ArrowDown10,
+  printer: Printer,
+  zoom: ZoomIn,
+  wifi: Wifi,
+  usb: Usb,
+  pointer: MousePointer2,
+  text: Type,
+  shapes: Shapes,
+  signature: Signature,
+  pages: Files,
+  crop: Crop,
+  download: Download,
+  alignLeft: TextAlignStart,
+  alignCenter: TextAlignCenter,
+  alignRight: TextAlignEnd,
+  memo: MessageSquareText,
+  textbox: TextCursorInput,
+  rowAbove: ArrowUpToLine,
+  rowBelow: ArrowDownToLine,
+  grip: GripVertical,
+  filePlus: FileInput,
+  exportFile: FileOutput,
+  swap: ArrowLeftRight,
+  fitWidth: MoveHorizontal,
+  scanText: ScanText,
 };
 
 export function icon(name) {
@@ -280,6 +330,10 @@ let toastHost;
 
 export function toast(message, { action, actionLabel, duration = 3200, tone } = {}) {
   toastHost ||= document.body.appendChild(el("div.toast-host"));
+  // 같은 알림이 잇달아 오면 쌓지 않고 다시 띄운다
+  for (const old of toastHost.children) {
+    if (old.firstChild.textContent === String(message)) old.remove();
+  }
   const item = el(`div.toast${tone ? "." + tone : ""}`, {}, [el("span", {}, message)]);
 
   if (action) {
@@ -305,6 +359,8 @@ export function toast(message, { action, actionLabel, duration = 3200, tone } = 
 /* ── 펼침 메뉴 ── */
 
 let openLayer = null;
+const BARS = ".pe-bar, .preview-bar, .dv-toolbar, #statusbar";
+const LAYER_GAP = 6;
 
 export function closeLayer() {
   openLayer?.remove();
@@ -314,7 +370,9 @@ export function closeLayer() {
 /** 아래로 넘치면 위로 편다. flipY: 위로 펼 때 아랫변이 닿을 자리(단추 윗변) */
 /** 화면 가장자리 여백(휴대폰 상태 표시줄·탐색 버튼). PC는 0 */
 function inset(side) {
-  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--inset-${side}`)) || 0;
+  return (
+    parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--inset-${side}`)) || 0
+  );
 }
 
 /** 펼침 창을 화면 안에 둔다. 휴대폰 탐색 버튼이 있는 가장자리는 비운다 */
@@ -334,8 +392,15 @@ export function popover(anchor, content, { align = "left" } = {}) {
   closeLayer();
   const layer = el("div.layer.popover", {}, [content]);
   const rect = anchor.getBoundingClientRect();
-  placeLayer(layer, align === "right" ? rect.right : rect.left, rect.bottom + 4);
-  if (align === "right") layer.style.left = `${Math.max(8, rect.right - layer.offsetWidth)}px`;
+  // 막대 안의 버튼이면 막대를 덮지 않게 막대의 가장자리에서 편다
+  const edge = anchor.closest(BARS)?.getBoundingClientRect() || rect;
+  placeLayer(layer, rect.left, edge.bottom + LAYER_GAP, edge.top - LAYER_GAP);
+  const width = layer.offsetWidth;
+  const farthest = window.innerWidth - inset("right") - 8 - width;
+  const wanted = { right: rect.right - width, center: (rect.left + rect.right - width) / 2 }[align];
+  if (wanted !== undefined) {
+    layer.style.left = `${Math.max(inset("left") + 8, Math.min(farthest, wanted))}px`;
+  }
   openLayer = layer;
   return layer;
 }
@@ -400,7 +465,8 @@ document.addEventListener("keydown", (event) => {
 /* ── 확인 창 ── */
 
 /** 아무것도 하지 않고 닫는 버튼. 어느 창에서나 맨 끝에 둔다 */
-const isDismiss = ({ value, keep }) => !keep && (value === null || value === false || value === "cancel");
+const isDismiss = ({ value, keep }) =>
+  !keep && (value === null || value === false || value === "cancel");
 
 /** 어느 기기, 어느 창에서나 실행 → 다른 선택 → 취소 */
 const buttonRank = (button) => (isDismiss(button) ? 2 : button.primary ? 0 : 1);
@@ -413,7 +479,16 @@ const buttonRank = (button) => (isDismiss(button) ? 2 : button.primary ? 0 : 1);
  * - safe: 되돌릴 수 없는 일. Enter가 취소를 누르게 한다
  * - bind(close)를 주면 바깥에서 닫을 수 있다(깃허브 로그인처럼 기다리다 저절로 닫히는 창)
  */
-export function dialog({ title, subject, place, body, buttons, wide = false, safe = false, bind = null }) {
+export function dialog({
+  title,
+  subject,
+  place,
+  body,
+  buttons,
+  wide = false,
+  safe = false,
+  bind = null,
+}) {
   return new Promise((resolve) => {
     const cameFrom = document.activeElement;
     const finish = (value) => {
@@ -485,7 +560,8 @@ export function dialog({ title, subject, place, body, buttons, wide = false, saf
   });
 }
 
-const hasField = (body) => body instanceof Element && Boolean(body.querySelector("input, textarea"));
+const hasField = (body) =>
+  body instanceof Element && Boolean(body.querySelector("input, textarea"));
 
 /** options: { danger, safe, subject, place } */
 export function confirmDialog(title, body, okLabel = "확인", { danger = false, ...rest } = {}) {
@@ -501,10 +577,17 @@ export function confirmDialog(title, body, okLabel = "확인", { danger = false,
 }
 
 /** stemOnly: 파일 이름이면 확장자를 뺀 부분만 골라 둔다 */
-export function promptDialog(title, initial = "", placeholder = "", okLabel = "확인", { stemOnly = false } = {}) {
-  const input = el("input.field", { value: initial, placeholder, spellcheck: false });
+export function promptDialog(
+  title,
+  initial = "",
+  placeholder = "",
+  okLabel = "확인",
+  { stemOnly = false, inputMode = "text" } = {},
+) {
+  const input = el("input.field", { value: initial, placeholder, inputMode, spellcheck: false });
   input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.isComposing) input.closest(".dialog").querySelector(".main").click();
+    if (event.key === "Enter" && !event.isComposing)
+      input.closest(".dialog").querySelector(".main").click();
   });
   const dot = stemOnly ? String(initial).lastIndexOf(".") : -1;
   setTimeout(() => (dot > 0 ? input.setSelectionRange(0, dot) : input.select()), 0);

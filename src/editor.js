@@ -44,7 +44,7 @@ import { settings } from "./store.js";
 
 /* ── 색 구분 규칙: 색 값은 styles.css 변수에서 받아 밝은·어두운 화면을 함께 처리한다 ── */
 
-const highlight = HighlightStyle.define([
+export const highlight = HighlightStyle.define([
   {
     tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword],
     color: "var(--syn-keyword)",
@@ -270,7 +270,7 @@ export function findLanguage(fileName) {
 /** 문서 종류를 정하는 이름. 파일 이름은 두고 보기 종류만 바꿨으면(typeExt) 그 종류를 따른다 */
 export const typeName = (doc) => (doc.typeExt ? `종류.${doc.typeExt}` : doc.name);
 
-async function languageSupport(doc) {
+export async function languageSupport(doc) {
   if (doc.kind === "markdown")
     return markdown({ base: markdownLanguage, codeLanguages: languages });
   const description = findLanguage(typeName(doc));

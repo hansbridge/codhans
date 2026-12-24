@@ -2,8 +2,8 @@
 // 칸을 새로 더하면 VERSION을 올린다. 올리면 빠진 칸만 새로 만들고 있던 칸은 그대로 둔다
 
 const DB_NAME = "hanseditor";
-const VERSION = 2;
-const STORES = ["drafts", "keys"];
+const VERSION = 3;
+const STORES = ["drafts", "keys", "pdfs"];
 
 let opening = null;
 

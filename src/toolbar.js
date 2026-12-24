@@ -1,10 +1,5 @@
 // 코단스 — 상단 도구 모음(파일·편집·서식 퀵버튼·공백 정리), 제목 표시줄 보기 단추, 족보 창 (2026-12-04)
-import {
-  indentMore,
-  indentLess,
-  addCursorAbove,
-  addCursorBelow,
-} from "@codemirror/commands";
+import { indentMore, indentLess, addCursorAbove, addCursorBelow } from "@codemirror/commands";
 import { openSearchPanel, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
 import { EditorSelection } from "@codemirror/state";
 import { settings, setSetting } from "./store.js";
@@ -29,6 +24,7 @@ import { sessionsCount } from "./agentsessions.js";
 import { waitingCount } from "./agentdata.js";
 import { api, basename, extname } from "./api.js";
 import { IS_ANDROID, RUNNABLE_EXT } from "./platform.js";
+import { printDoc } from "./print/entry.js";
 import { appMenuButton } from "./appmenu.js";
 import { el, icon, iconButton, menu, menuAt, popover, closeLayer, toast } from "./ui.js";
 
@@ -98,6 +94,8 @@ function fileGroup() {
     iconButton("open", "열기 (Ctrl+O) — 경로가 있으면 위 검색창에 붙여 넣기", openWithDialog),
     iconButton("save", "저장 (Ctrl+S)", () => saveDoc()),
     iconButton("saveAs", "다른 이름으로 저장 (Ctrl+Shift+S)", () => saveDoc(active, { as: true })),
+    // PC는 탭 줄에 인쇄 버튼이 있다
+    IS_ANDROID ? iconButton("printer", "인쇄", () => printDoc()) : null,
     iconButton("history", "최근 파일", (event) => {
       const items = settings.recent.map((path) => ({
         label: basename(path),
@@ -217,6 +215,7 @@ function tidyGroup() {
     ),
     toggle("whitespace", "whitespace", "공백·탭 문자 보기"),
     toggle("wrap", "wrap", "긴 줄 자동 줄바꿈"),
+    toggle("cursorMark", "cursorMark", "보기 화면에 커서 위치 표시"),
     iconButton("eraser", "공백 정리", (event) => tidyMenu(event.currentTarget)),
     el(
       "button.tool.labeled",
@@ -390,7 +389,18 @@ function modeMenu(event) {
 host.addEventListener("contextmenu", modeMenu);
 document.addEventListener("toolbar-mode-changed", () => renderToolbar());
 
+/** PDF를 고치는 동안 도구 모음 자리에 들어갈 버튼들. 아니면 null */
+let pdfRow = () => null;
+export const setPdfRow = (row) => (pdfRow = row);
+
 export function renderToolbar() {
+  const pdfTools = pdfRow();
+  document.body.classList.toggle("pdf-tools", Boolean(pdfTools));
+  if (pdfTools) {
+    host.classList.remove("detail");
+    host.replaceChildren(...pdfTools);
+    return setViewButtons([...viewButtons(), appMenuButton()]);
+  }
   const detail = settings.toolbarMode === "detail";
   const group = (name, children) =>
     el(`div.group.${name}`, {}, [

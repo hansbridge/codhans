@@ -7,3 +7,9 @@ src-tauri/gen/
 # 안드로이드 빌드 부산물
 mobile/src-tauri/gen/android/.kotlin/
 mobile/src-tauri/gen/schemas/
+
+# 판정 시험의 중간 그림
+기획/PDF편집·커서위치/판정모듈/작업/
+
+# 외부 모델에 맡긴 일의 중간 결과
+기획/발주/작업_*/

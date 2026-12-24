@@ -12,7 +12,9 @@ import { showSideTab } from "./sidebar.js";
 import { closeCheatsheet, toggleCheatsheet } from "./toolbar.js";
 import { isTerminalOpen, toggleTerminal } from "./terminal.js";
 import { hide as hideDocsView, isDocsViewOpen } from "./agentdocs.js";
+import { printDoc } from "./print/entry.js";
 import { el, icon, setChildren } from "./ui.js";
+import { openZoomPanel } from "./zoom.js";
 
 const body = document.body;
 const sidebar = document.getElementById("sidebar");
@@ -29,7 +31,7 @@ const SLIDE_PX = 8;
 
 /** Esc·뒤로 가기가 먼저 닫는 것들 */
 const OPEN_ON_TOP =
-  ".backdrop, .layer, .iv, .vault, .jump-box, .goto:focus-within, .goto.open, .cm-panel.cm-search, .pdf-find:not([hidden])";
+  ".backdrop, .print-window, .layer, .iv, .vault, .jump-box, .goto:focus-within, .goto.open, .cm-panel.cm-search, .pdf-find:not([hidden])";
 
 export const isFull = () => body.classList.contains("full");
 
@@ -48,7 +50,7 @@ export function toggleFull(on = !isFull()) {
   }
   preview.keepPlace(() => {
     body.classList.toggle("full", on);
-    if (!on) body.classList.remove("full-left", "full-right", "full-top", "full-tools", "full-pdf-bar");
+    if (!on) body.classList.remove("full-left", "full-right", "full-top", "full-tools");
   });
   setWindow(on);
   if (on) {
@@ -211,10 +213,9 @@ export function layoutFull() {
 let toolsPinned = false;
 
 const canEdit = (doc) =>
-  Boolean(doc) && !isViewOnly(doc) && (!preview.isPreviewable(doc) || modeOf(doc) !== "preview");
-
-/** PC의 PDF 보기에는 찾기·쪽 이동·인쇄 줄이 붙어 있다. 전체보기에서는 감추고 「도구」로 꺼낸다 */
-const hasPdfBar = (doc) => !IS_ANDROID && doc?.kind === "pdf";
+  Boolean(doc) &&
+  (modeOf(doc) === "edit" ||
+    (!isViewOnly(doc) && (!preview.isPreviewable(doc) || modeOf(doc) !== "preview")));
 
 function railItems(doc) {
   const items = [];
@@ -234,11 +235,16 @@ function railItems(doc) {
       { label: "쪽 이동", icon: "jumpPage", close: true, run: pdf.jump },
     );
   }
-  if (canEdit(doc) || hasPdfBar(doc)) items.push({ label: "도구", icon: "tools", on: toolsPinned, run: toggleTools });
+  const zoomer = preview.zoomer(doc);
+  if (zoomer) {
+    items.push({ label: "배율", icon: "zoom", run: (button) => openZoomPanel(button, zoomer) });
+  }
+  if (canEdit(doc)) items.push({ label: "도구", icon: "tools", on: toolsPinned, run: toggleTools });
   items.push(
     { label: "파일", icon: "folder", run: () => openFiles() },
     { label: "검색", icon: "search", close: true, run: () => focusGoto() },
   );
+  if (doc) items.push({ label: "인쇄", icon: "printer", close: true, run: () => printDoc() });
   if (body.classList.contains("turnable")) {
     items.push({ label: "회전", icon: "turn", run: () => api.android.turn() });
   }
@@ -259,9 +265,9 @@ function renderRail() {
         `button${item.on ? ".on" : ""}`,
         {
           type: "button",
-          onclick: () => {
+          onclick: ({ currentTarget }) => {
             if (item.close) closePanels();
-            item.run();
+            item.run(currentTarget);
           },
         },
         [icon(item.icon), item.label],
@@ -282,7 +288,6 @@ function updateTools() {
   const typing =
     isPhone() && body.classList.contains("typing") && Boolean(document.activeElement?.closest(".cm-content"));
   body.classList.toggle("full-tools", isFull() && canEdit(active) && (toolsPinned || typing));
-  body.classList.toggle("full-pdf-bar", isFull() && toolsPinned);
 }
 
 /* ── PC: 위쪽 가장자리에 마우스를 대면 검색창·도구 모음·탭이 문서 위로 나온다 ── */
@@ -387,6 +392,7 @@ function fromFrame(key) {
   if (key === "F11") toggleFull();
   if (key === "Escape") onEscape();
   if (key === "Ctrl+Shift+F") focusGoto();
+  if (key === "Ctrl+P") printDoc();
 }
 
 /* ── 문서를 누르면 펼친 것을 접는다 ── */
@@ -411,12 +417,17 @@ function watchOutside() {
 
 export function initFullscreen() {
   body.append(edge, rail, grips.left, grips.right);
+  const print = el(
+    "button.full-button.print-button",
+    { type: "button", title: "인쇄 (Ctrl+P)", onclick: () => printDoc() },
+    [icon("printer"), "인쇄"],
+  );
   const button = el(
     "button.full-button",
     { type: "button", title: "전체보기 (F11)", onclick: () => toggleFull() },
     [icon("fullscreen"), "전체보기"],
   );
-  document.getElementById("bartail").prepend(button);
+  document.getElementById("bartail").prepend(print, button);
   watchTopEdge();
   watchKeys();
   watchOutside();

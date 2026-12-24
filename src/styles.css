@@ -688,8 +688,32 @@ textarea.field {
 }
 
 .preview-scroll {
+  position: relative;
   flex: 1;
   overflow: auto;
+}
+
+/* 원문의 커서 위치: 문단 배경, 표의 칸, 코드의 줄, 단어 */
+.cursor-block,
+.cursor-cell {
+  position: absolute;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+
+.cursor-block {
+  opacity: 0.75;
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+::highlight(cursor-row) {
+  background: var(--accent-soft);
+}
+
+::highlight(cursor-word) {
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
 }
 
 .preview-bar {
@@ -731,6 +755,11 @@ textarea.field {
   white-space: nowrap;
 }
 
+/* 주소가 아니라 파일 이름이면 화면 글꼴로 쓴다 */
+.preview-address.file-name {
+  font-family: var(--font-ui);
+}
+
 .badge-danger {
   display: inline-flex;
   align-items: center;
@@ -753,15 +782,26 @@ textarea.field {
 .frame-stage {
   flex: 1;
   display: flex;
-  justify-content: center;
+  overflow: auto hidden;
   min-height: 0;
 }
 
+/* 배율(preview.js applyFrameWidth): 틀은 보이는 크기, 안의 페이지는 그 배율로 나눈 크기 */
+.frame-hold {
+  flex: none;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  margin: 0 auto;
+}
+
 .frame-stage iframe {
+  display: block;
   width: 100%;
   height: 100%;
   border: 0;
   background: #fff;
+  transform-origin: 0 0;
 }
 
 .frame-stage.device {
@@ -769,23 +809,28 @@ textarea.field {
   background: var(--stage);
 }
 
-.frame-stage.device iframe {
+.frame-stage.device .frame-hold {
   border-radius: 10px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
 }
 
 .image-stage {
   flex: 1;
-  display: grid;
-  place-items: center;
+  display: flex;
   overflow: auto;
+  min-height: 0;
   padding: 24px;
   background: var(--stage);
 }
 
+/* 가운데 정렬을 여백으로 해야 확대했을 때 왼쪽·위쪽이 잘리지 않는다 */
 .image-stage img {
-  max-width: 100%;
-  image-rendering: auto;
+  flex: none;
+  margin: auto;
+}
+
+.image-stage.dragging {
+  cursor: grabbing;
 }
 
 .preview-empty {
@@ -811,6 +856,7 @@ textarea.field {
 /* ── 마크다운 보기 ── */
 
 .markdown-body {
+  zoom: var(--markdown-zoom, 1);
   max-width: 880px;
   margin: 0 auto;
   padding: 28px 44px 30vh;
@@ -1296,6 +1342,31 @@ textarea.field {
   color: var(--accent);
 }
 
+.ex-move {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ex-move:hover {
+  background: var(--hover);
+}
+
+.ex-move kbd {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .ex-note {
   padding: 8px 14px;
   color: var(--muted);
@@ -1677,6 +1748,14 @@ button.status-item:hover {
   font-weight: 600;
 }
 
+.status-item.place {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  line-height: 22px;
+  text-overflow: ellipsis;
+}
+
 .status-item.ok {
   color: var(--faint);
 }
@@ -1689,6 +1768,186 @@ button.status-item:hover {
 
 .status-zoom .status-item {
   padding: 0 6px;
+}
+
+/* ── 배율(zoom.js) ── */
+
+.zoom-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+}
+
+.zoom-strip[hidden] {
+  display: none;
+}
+
+.zoom-strip .tool {
+  width: 22px;
+  height: 22px;
+}
+
+.zoom-strip .tool .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.zoom-slider {
+  width: 120px;
+  height: 22px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  appearance: none;
+}
+
+/* 가운데 눈금이 100% */
+.zoom-slider::-webkit-slider-runnable-track {
+  height: 10px;
+  background:
+    linear-gradient(var(--muted), var(--muted)) center / 1px 8px no-repeat,
+    linear-gradient(var(--faint), var(--faint)) center / 100% 2px no-repeat;
+}
+
+.zoom-slider::-webkit-slider-thumb {
+  width: 6px;
+  height: 14px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: var(--text);
+  appearance: none;
+}
+
+.zoom-slider:hover::-webkit-slider-thumb,
+.zoom-slider:focus-visible::-webkit-slider-thumb {
+  background: var(--accent);
+}
+
+.zoom-field {
+  width: 50px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: 12px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.zoom-field:hover {
+  border-color: var(--faint);
+}
+
+.zoom-field:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+  outline: none;
+}
+
+.zoom-panel {
+  display: grid;
+  gap: 8px;
+  width: 232px;
+  padding: 10px;
+}
+
+.zoom-panel.full,
+.zoom-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.zoom-panel.full {
+  width: 272px;
+}
+
+.zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.zoom-row .zoom-slider {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+
+/* 양 끝이 아래 버튼 줄과 맞는다: 「−」는 왼쪽 선, 숫자 칸은 넷째 칸 */
+.zoom-row .tool {
+  width: 28px;
+  height: var(--zoom-button, 28px);
+  border-radius: 5px;
+  background: var(--hover);
+}
+
+.zoom-row .zoom-slider {
+  margin: 0 6px;
+}
+
+.zoom-row .zoom-field {
+  flex: none;
+  width: 60px;
+  height: var(--zoom-button, 28px);
+  border-color: var(--faint);
+  font-size: 12.5px;
+}
+
+.zoom-quick {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.zoom-fits {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 4px;
+}
+
+.zoom-panel :is(.zoom-quick, .zoom-fits) button {
+  height: var(--zoom-button, 28px);
+  border: 0;
+  border-radius: 5px;
+  background: var(--hover);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.zoom-panel :is(.zoom-quick, .zoom-fits) button:hover {
+  background: var(--accent-soft);
+}
+
+.zoom-panel .zoom-quick button.on {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* 상태 표시줄이 보이는 화면에서는 그쪽에서 조절한다 */
+.zoom-button {
+  flex: none;
+  min-width: 48px;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font: 12.5px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+body:has(#statusbar) .zoom-button,
+.zoom-button[hidden] {
+  display: none;
 }
 
 /* ── 떠 있는 것: 메뉴·펼침 창·대화상자·알림 ── */
@@ -1832,7 +2091,9 @@ button.status-item:hover {
   padding: 20px;
   border-radius: 10px;
   background: var(--float);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(128, 136, 148, 0.22);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(128, 136, 148, 0.22);
 }
 
 /* 입력 칸이 여럿이거나 읽을 것이 많은 창 */
@@ -4020,6 +4281,15 @@ body.android .sheet-star:not(.on) {
   height: 14px;
 }
 
+.print-button {
+  margin-right: 4px;
+}
+
+.print-button .icon {
+  width: 15px;
+  height: 15px;
+}
+
 .docs-view .full-button,
 .full-grip,
 .full-rail,
@@ -4027,8 +4297,8 @@ body.android .sheet-star:not(.on) {
   display: none;
 }
 
-/* 이미지·PDF는 도구 모음 없이 */
-body.view-only #toolbar {
+/* 이미지와 열람 중인 PDF는 도구 모음 없이 */
+body.view-only:not(.pdf-tools) #toolbar {
   display: none;
 }
 
@@ -4447,7 +4717,8 @@ body.full.full-right .full-rail {
 /* ── 안드로이드판: 화면 가장자리 여백, 폰은 문서 중심 + 아래 단추 넷, 넓은 창(덱스·펼친 폴더블)은 PC 배치 ── */
 
 body.android {
-  padding: var(--inset-top, 0px) var(--inset-right, 0px) var(--inset-bottom, 0px) var(--inset-left, 0px);
+  padding: var(--inset-top, 0px) var(--inset-right, 0px) var(--inset-bottom, 0px)
+    var(--inset-left, 0px);
 }
 
 /* 위에 뜨는 창도 상태 표시줄·휴대폰 탐색 버튼·카메라 자리를 비운다. 아래쪽은 판 안쪽 여백으로 비운다 */
@@ -4491,33 +4762,71 @@ body.turnable .tb-turn {
   display: none;
 }
 
-.pdf-stage .frame-stage iframe {
-  background: var(--stage);
-}
-
-/* PC의 PDF 보기에 붙은 도구 줄(41px)을 화면 위로 밀어 감춘다. 다시 읽지 않아 보던 쪽·확대가 그대로다 */
-body.full:not(.full-pdf-bar) .pdf-stage .frame-stage {
-  overflow: hidden;
-}
-
-body.full:not(.full-pdf-bar) .pdf-stage .frame-stage iframe {
-  height: calc(100% + 41px);
-  margin-top: -41px;
-}
-
 /* pdf.js는 스크롤 칸이 absolute여야 쪽 위치를 바르게 잰다 */
 .pdf-scroll {
   position: absolute;
-  inset: 34px 0 0;
+  inset: var(--bar, 34px) 0 0;
   /* 세로 막대 자리를 늘 비워 둔다. 막대가 나중에 생기면 폭에 맞춘 쪽이 그만큼 넘쳐 가로 막대가 생긴다 */
   overflow: auto scroll;
+  /* 쪽 안의 양식 칸이 목차 위로 올라오지 않게 층을 가둔다 */
+  isolation: isolate;
   background: var(--stage);
   touch-action: pan-x pan-y;
   outline: none;
 }
 
 .pdf-find:not([hidden]) ~ .pdf-scroll {
-  top: 78px;
+  top: calc(var(--bar, 34px) + 44px);
+}
+
+/* 목차: 넓은 화면은 옆에 펴고, 좁은 화면은 쪽 위에 얹는다 */
+.pdf-outline {
+  position: absolute;
+  inset: var(--bar, 34px) auto 0 0;
+  z-index: 2;
+  overflow: auto;
+  width: 260px;
+  padding: 6px 0;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.pdf-outline[hidden] {
+  display: none;
+}
+
+.pdf-outline button {
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pdf-outline button:hover {
+  background: var(--hover);
+}
+
+.pdf-find:not([hidden]) ~ .pdf-outline {
+  top: calc(var(--bar, 34px) + 44px);
+}
+
+@media (min-width: 840px) {
+  .with-outline .pdf-scroll {
+    left: 260px;
+  }
+}
+
+body.full .pdf-outline {
+  top: 0;
 }
 
 .pdf-page {
@@ -4527,7 +4836,8 @@ body.full:not(.full-pdf-bar) .pdf-stage .frame-stage iframe {
   border-radius: 5px;
   background: none;
   color: var(--text);
-  font: 12.5px var(--font-code);
+  font: 12.5px var(--font-ui);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -4628,6 +4938,38 @@ body.full:not(.full-pdf-bar) .pdf-stage .frame-stage iframe {
     padding-bottom: calc(60px + var(--inset-bottom, 0px));
   }
 
+  body.android:has(#statusbar) .zoom-button:not([hidden]) {
+    display: inline-block;
+  }
+
+  body.android :is(.pdf-wide, .preview-bar [data-outline], .dv-toolbar [data-outline]) {
+    display: none;
+  }
+
+  body.android .zoom-panel {
+    --zoom-button: 36px;
+  }
+
+  body.android .pdf-stage {
+    --bar: 44px;
+  }
+
+  body.android .pdf-stage > .preview-bar {
+    height: 44px;
+  }
+
+  body.android.pdf-tools:not(.typing) .toast-host {
+    bottom: calc(130px + var(--inset-bottom, 0px));
+  }
+
+  body.android.pdf-tools:has(.pe-bar:not([hidden])):not(.typing) .toast-host {
+    bottom: calc(178px + var(--inset-bottom, 0px));
+  }
+
+  body.android.typing:has(.pe-bar:not([hidden])) .toast-host {
+    bottom: calc(60px + var(--inset-bottom, 0px));
+  }
+
   body.android #statusbar,
   body.android .tb-explorer,
   body.android #side-tabs,
@@ -4679,11 +5021,15 @@ body.full:not(.full-pdf-bar) .pdf-stage .frame-stage iframe {
     inset: 0;
     z-index: 60;
     display: grid;
-    grid-template: "back input clear" 46px "kinds kinds kinds" auto "list list list" minmax(0, 1fr) / 46px minmax(0, 1fr) 44px;
+    grid-template: "back input clear" 46px "kinds kinds kinds" auto "list list list" minmax(
+        0,
+        1fr
+      ) / 46px minmax(0, 1fr) 44px;
     align-items: stretch;
     gap: 0;
     height: auto;
-    padding: var(--inset-top, 0px) var(--inset-right, 0px) var(--inset-bottom, 0px) var(--inset-left, 0px);
+    padding: var(--inset-top, 0px) var(--inset-right, 0px) var(--inset-bottom, 0px)
+      var(--inset-left, 0px);
     border: 0;
     border-radius: 0;
     background: var(--bg);
@@ -4821,6 +5167,15 @@ body.full:not(.full-pdf-bar) .pdf-stage .frame-stage iframe {
   body.android .goto-none {
     padding: 14px 16px;
     font-size: 14px;
+  }
+
+  /* 손가락으로 잡을 수 없는 스크롤 막대가 쪽을 한쪽으로 밀지 않게 한다. 위치는 쪽 번호로 본다 */
+  body.android :is(.pdf-scroll, .pe-scroll, .dv-stage) {
+    scrollbar-width: none;
+  }
+
+  body.android :is(.pdf-scroll, .pe-scroll, .dv-stage)::-webkit-scrollbar {
+    display: none;
   }
 
   body.android #toolbar {
@@ -5416,7 +5771,10 @@ body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) :is(#toolbar, .ad-he
 
 .vault-row {
   display: grid;
-  grid-template-columns: minmax(220px, 2.2fr) minmax(150px, 1.4fr) minmax(130px, 1.6fr) minmax(150px, 1.6fr) minmax(120px, 1.4fr) 110px;
+  grid-template-columns: minmax(220px, 2.2fr) minmax(150px, 1.4fr) minmax(130px, 1.6fr) minmax(
+      150px,
+      1.6fr
+    ) minmax(120px, 1.4fr) 110px;
   align-items: start;
   gap: 16px;
   padding: 14px 12px;
@@ -6413,7 +6771,6 @@ body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) :is(#toolbar, .ad-he
   font: inherit;
   font-size: 12.5px;
 }
-
 
 .cv-compose-bar .btn {
   display: inline-flex;

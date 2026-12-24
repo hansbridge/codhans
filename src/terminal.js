@@ -56,7 +56,7 @@ const PALETTES = {
 };
 
 // 터미널 안에서도 앱이 받는 단축키(Ctrl+키). 나머지 Ctrl 조합은 셸이 쓴다.
-export const TERMINAL_PASS_KEYS = ["v", "`", "q", "tab"];
+export const TERMINAL_PASS_KEYS = ["v", "`", "q", "p", "tab"];
 
 const sessions = [];
 let current = null;

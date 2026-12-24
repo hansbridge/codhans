@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { EditorState, RangeSet, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, gutterLineClass } from "@codemirror/view";
-import { basename } from "./api.js";
+import { api, basename } from "./api.js";
 import { agentName, timeAgo } from "./agentnames.js";
 import { createState, detectIndent, getView, mountEditor, showDoc } from "./editor.js";
 import * as preview from "./preview.js";
@@ -422,6 +422,19 @@ export function openPath(tabId, path) {
   st.path = path;
   st.pending = null;
   if (shown === st) openFile(st, path, null);
+}
+
+/** 원본 칸의 파일, 없으면 미리보기에 띄운 화면을 인쇄한다 */
+export async function print() {
+  const doc = shown?.source || previewDoc;
+  if (!doc) return toast("인쇄할 문서 없음");
+  if (document.querySelector(".backdrop, .print-window")) return;
+  const { path, name, address } = doc;
+  const { openPrint } = await import("./print/print.js");
+  if (address) return openPrint({ name, address });
+  const text =
+    doc === shown.source ? getView().state.doc.toString() : (await api.readText(path)).text;
+  openPrint({ path, name, kind: previewKind(name) || "code", text, mode: shown.mode });
 }
 
 export function setMode(mode) {

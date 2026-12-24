@@ -411,6 +411,11 @@ async function start() {
       live.setMode(view);
       return;
     }
+    if (event.ctrlKey && !event.shiftKey && !event.altKey && event.code === "KeyP") {
+      event.preventDefault();
+      live.print();
+      return;
+    }
     if (event.key !== "F8") return;
     event.preventDefault();
     if (!event.repeat) toggleHand();

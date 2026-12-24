@@ -1,0 +1,260 @@
+.dv-sheet {
+  --dv-rule: #dce1e6;
+  --dv-mark: color-mix(in srgb, var(--accent, #eb640f), #973703 15%);
+  --dv-head: #f3f5f7;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: white;
+  color: #1d2430;
+  font: 13px/1.35 var(--font-ui, sans-serif);
+  container-type: inline-size;
+}
+
+.dv-sheet * {
+  box-sizing: border-box;
+}
+.dv-sheet button,
+.dv-sheet input {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dv-sheet input {
+  cursor: text;
+}
+.dv-bar,
+.dv-sheet-bottom,
+.dv-tabs {
+  display: flex;
+  align-items: center;
+}
+.dv-bar,
+.dv-sheet-bottom {
+  flex: none;
+  background: var(--dv-head);
+  min-height: 34px;
+}
+.dv-bar {
+  border-bottom: 1px solid var(--dv-rule);
+}
+.dv-bar button,
+.dv-tabs button {
+  min-height: 34px;
+  padding: 0 12px;
+}
+.dv-bar button:hover,
+.dv-tabs button:hover {
+  background: #e4e9ef;
+}
+.dv-bar i {
+  margin: 0 10px;
+  color: #677382;
+}
+.dv-bar .dv-address {
+  width: 86px;
+  text-align: center;
+  font-weight: 600;
+  border-right: 1px solid #c9cdd2;
+}
+.dv-formula {
+  flex: 1;
+  min-width: 0;
+  padding: 5px;
+  overflow: auto;
+  scrollbar-width: thin;
+  font: 12px var(--font-code, monospace);
+  white-space: pre;
+  user-select: text;
+}
+.dv-grid {
+  position: relative;
+  overflow: auto;
+  flex: 1 1 0;
+  min-height: 0;
+  outline: none;
+  user-select: none;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+  -webkit-touch-callout: none;
+}
+.dv-plane {
+  position: relative;
+  isolation: isolate;
+  cursor: cell;
+}
+.dv-cell {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  overflow: hidden;
+  border-right: 1px solid var(--dv-rule);
+  border-bottom: 1px solid var(--dv-rule);
+  background: white;
+  white-space: pre;
+  line-height: 1.15;
+}
+.dv-cell span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* 화면보다 넓은 병합 제목은 가로로 넘기는 동안에도 읽을 수 있게 둔다. */
+.dv-cell.wide-title {
+  overflow: clip;
+}
+.dv-cell.wide-title span {
+  position: sticky;
+  left: 50px;
+  min-width: max-content;
+  max-width: calc(100cqw - 56px);
+}
+.dv-cell.tinted::after {
+  position: absolute;
+  inset: 0;
+  background: var(--accent-soft, #f077221f);
+  pointer-events: none;
+  content: "";
+}
+.dv-label {
+  justify-content: center;
+  background: var(--dv-head);
+  color: #667283;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0;
+}
+.dv-label.marked {
+  font-weight: 700;
+  color: #bd4a00;
+}
+.dv-sheet .dv-arrow {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 100%;
+  padding: 0 2px 0 0;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1;
+  color: #5e6873;
+}
+.dv-sheet .dv-arrow[aria-pressed="true"],
+.dv-sheet .dv-arrow:hover {
+  background: #ffd9bc;
+  color: #9b3100;
+}
+.dv-grip {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  touch-action: none;
+  z-index: 13;
+}
+.dv-grip::after {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: 5px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--dv-mark);
+}
+.dv-sheet-bottom {
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid #d2d7dd;
+}
+.dv-tabs {
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.dv-tabs button {
+  border-bottom: 2px solid transparent;
+  color: #5a6676;
+}
+.dv-tabs button[aria-pressed="true"] {
+  border-color: var(--dv-mark);
+  color: #1d2430;
+  background: white;
+  font-weight: 600;
+}
+.dv-stats {
+  color: #505d6d;
+  padding-right: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  max-width: 60%;
+  overflow: auto;
+}
+.dv-sheet-menu {
+  position: absolute;
+  z-index: 30;
+  display: grid;
+  max-width: 100%;
+  max-height: 100%;
+  min-width: min(100%, 200px);
+  overflow: auto;
+  border-radius: var(--radius, 6px);
+  box-shadow: var(--shadow, 0 4px 16px #1115);
+  background: var(--float, #fff);
+  color: var(--text, #1d2430);
+  padding: 6px;
+}
+.dv-sheet-menu[hidden] {
+  display: none;
+}
+.dv-sheet-menu button,
+.dv-sheet-menu strong,
+.dv-sheet-menu input {
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: var(--radius, 6px);
+}
+.dv-sheet-menu strong {
+  overflow-wrap: anywhere;
+}
+.dv-sheet-menu input {
+  border: 1px solid var(--line, #aaa);
+  margin: 4px;
+}
+.dv-sheet-menu button:hover {
+  background: var(--hover, #f3f5f7);
+}
+@container (max-width:560px) {
+  .dv-sheet-bottom {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .dv-stats {
+    min-width: 100%;
+    text-align: right;
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+  .dv-tabs button,
+  .dv-bar button {
+    min-height: 38px;
+  }
+  .dv-bar .dv-address {
+    width: 65px;
+  }
+  .dv-bar i {
+    margin: 0 4px;
+  }
+  .dv-sheet .dv-arrow {
+    width: 21px;
+  }
+}

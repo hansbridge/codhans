@@ -9,6 +9,7 @@ const DEFAULTS = {
   wrap: true,
   whitespace: false,
   guides: true,
+  cursorMark: true,
   explorerOpen: true,
   explorerWidth: 270,
   explorerRoot: "",
@@ -26,7 +27,12 @@ const DEFAULTS = {
   sheetView: "mine",
   sheetPicks: {},
   splitRatio: 0.5,
+  markdownZoom: 1,
   manualShown: false,
+  printerPick: "",
+  printerChoice: {},
+  printerKnown: {},
+  printerAdded: [],
 };
 
 const listeners = new Map();

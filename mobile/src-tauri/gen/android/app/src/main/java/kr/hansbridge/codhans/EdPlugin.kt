@@ -272,6 +272,26 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  /** 화면이 나눠 담아 둔 임시 파일(printjob.rs) */
+  private fun spoolArg(invoke: Invoke): File {
+    val id = invoke.getArgs().getString("file") ?: ""
+    require(id.isNotEmpty() && id.all { it.isLetterOrDigit() || it == '-' }) { "저장할 내용이 없어요" }
+    return File(activity.cacheDir, "print/$id")
+  }
+
+  /** PDF처럼 글자가 아닌 파일을 통째로 바꿔 쓴다 */
+  @Command
+  fun writeUriFile(invoke: Invoke) {
+    val uri = uriArg(invoke)
+    background(invoke, "저장하지 못했어요") {
+      val file = spoolArg(invoke)
+      val stream = runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull()
+        ?: resolver.openOutputStream(uri, "w")!!
+      stream.use { out -> file.inputStream().use { it.copyTo(out) } }
+      JSObject().put("mtime", DocFiles.meta(resolver, uri).optLong("mtime", 0))
+    }
+  }
+
   private fun encode(text: String, encoding: String): ByteArray = when (encoding) {
     "UTF-8 BOM" -> byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) +
       text.toByteArray(Charsets.UTF_8)
@@ -590,6 +610,14 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     val id = args.getString("id") ?: ""
     val bytes = encode(args.getString("text") ?: "", args.getString("encoding") ?: "UTF-8")
     drive(invoke) { token -> JSObject().put("mtime", DriveApi.upload(token, id, bytes)) }
+  }
+
+  @Command
+  fun driveWriteFile(invoke: Invoke) {
+    val id = invoke.getArgs().getString("id") ?: ""
+    drive(invoke) { token ->
+      JSObject().put("mtime", DriveApi.uploadFile(token, id, spoolArg(invoke)))
+    }
   }
 
   @Command

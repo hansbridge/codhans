@@ -76,6 +76,7 @@ async function freeLabel() {
 /** 새 창을 띄운다. 탭은 먼저 보관함에 넣고 새 창이 거기서 꺼낸다. atCursor: 끌어서 떼어 냈을 때 */
 export async function moveToNewWindow(doc, pane, atCursor = false) {
   const label = await freeLabel();
+  await hooks.keepPdfs(doc);
   await storeDrafts({ active: 0, tabs: [packTab(doc, pane)] }, label);
   try {
     await invoke("editor_window_open", { label, atCursor });
@@ -88,6 +89,7 @@ export async function moveToNewWindow(doc, pane, atCursor = false) {
 
 /** 다른 코단스 창에 탭을 놓는다. 받은 것을 확인한 뒤에만 이 창에서 뺀다 */
 export async function moveToWindow(label, doc, pane, point) {
+  await hooks.keepPdfs(doc);
   const taken = await ask(label, "tab-drop", { tab: packTab(doc, pane), point });
   if (!taken) throw "그 창이 응답하지 않아요";
   await giveAway(doc, pane);
@@ -108,6 +110,7 @@ export const hoverOther = (label, point) => emitTo(label, "tab-hover", { point }
 
 /** 떼어 낸 창을 닫는다. 저장하지 않은 글은 첫 창으로 돌려보낸다 */
 export async function closeExtraWindow() {
+  await hooks.keepPdfs();
   const tabs = packUnsaved();
   if (tabs.length && !(await ask(FIRST, "take-tabs", { tabs }))) {
     toast("저장하지 않은 글을 옮기지 못해 창을 닫지 않았어요", { tone: "danger" });

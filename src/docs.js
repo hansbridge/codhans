@@ -42,6 +42,14 @@ const KIND_BY_EXT = {
   bmp: "image",
   ico: "image",
   pdf: "pdf",
+  doc: "office",
+  docx: "office",
+  xls: "office",
+  xlsx: "office",
+  ppt: "office",
+  pptx: "office",
+  hwp: "office",
+  hwpx: "office",
   txt: "text",
   log: "text",
 };
@@ -57,11 +65,6 @@ const SYSTEM_OPEN_EXT = new Set([
   "mkv",
   "mp3",
   "wav",
-  "docx",
-  "xlsx",
-  "pptx",
-  "hwp",
-  "hwpx",
   "psd",
   "ai",
   "iso",
@@ -93,6 +96,13 @@ export const hooks = {
   /** 이 파일이 다른 코단스 창에 열려 있으면 그 창을 앞으로 가져오고 true */
   shownElsewhere: async () => false,
   onEditorScroll: () => {},
+  print: () => {},
+  /** PDF 저장. 저장했으면 { path, mtime, dirty }, 그만뒀으면 null */
+  savePdf: async () => null,
+  /** 치던 글자와 열린 메모까지 PDF에 넣는다. 수정 여부는 그 뒤에 본다 */
+  settlePdf: async () => {},
+  /** 저장하지 않은 PDF 수정을 보관한다. 문서를 주면 그것만 */
+  keepPdfs: async () => {},
 };
 
 function emit(type, detail) {
@@ -325,6 +335,7 @@ function tabMenu(doc, pane, x, y) {
         action: reopenClosed,
       },
       "-",
+      { label: "인쇄", icon: "printer", hint: "Ctrl+P", action: () => hooks.print(doc) },
       IS_ANDROID
         ? null
         : {
@@ -483,6 +494,14 @@ async function readDoc(path, encoding = null) {
   return makeDoc({ path, name: basename(path), ...file });
 }
 
+/** 워드·엑셀·한글 파일을 누르면 코단스에서 볼지. PC는 하던 대로 그 프로그램을, 휴대폰은 코단스를 기본으로 */
+export const officeInside = () => settings.officeInside ?? IS_ANDROID;
+
+/** 휴대폰에는 구형 오피스 문서를 바꿔 줄 프로그램이 없어 다른 앱으로 넘긴다 */
+const isOldOffice = (path) => ["doc", "xls", "ppt"].includes(extname(path));
+export const canViewOffice = (path) =>
+  kindOf(path) === "office" && !(isOldOffice(path) && (IS_ANDROID || isRemote(path)));
+
 /** 코단스가 다루지 않는 형식(워드·압축 파일 등)을 다른 프로그램·앱으로 연다 */
 export async function openOutside(path) {
   try {
@@ -492,13 +511,18 @@ export async function openOutside(path) {
   }
 }
 
-export async function openPath(path, { encoding = null } = {}) {
+/** inside: 워드·엑셀·한글 파일을 설정과 관계없이 코단스에서 본다 */
+export async function openPath(
+  path,
+  { encoding = null, inside = officeInside(), recent = true } = {},
+) {
   const existing = docs.find((doc) => doc.path?.toLowerCase() === path.toLowerCase());
   if (existing && !encoding) return activate(existing);
   if (!existing && (await hooks.shownElsewhere(path))) return;
 
   const ext = extname(path);
-  if (SYSTEM_OPEN_EXT.has(ext) || isGoogleDoc(path)) {
+  const elsewhere = kindOf(path) === "office" && !(inside && canViewOffice(path));
+  if (SYSTEM_OPEN_EXT.has(ext) || elsewhere || isGoogleDoc(path)) {
     await openOutside(path);
     return;
   }
@@ -509,7 +533,7 @@ export async function openPath(path, { encoding = null } = {}) {
     const emptyTab = active && !active.path && !active.dirty && docText(active) === "";
     if (existing) swapDoc(existing, doc);
     else if (emptyTab) swapDoc(active, doc);
-    pushRecent(path);
+    if (recent) pushRecent(path);
     await activate(doc);
   } catch (error) {
     if (connectionLost(path, error)) lostToast(path, (next) => openPath(next, { encoding }));
@@ -563,7 +587,46 @@ async function pickSaveUri(name) {
   return picked.uri;
 }
 
+/** 저장한 파일이 새 자리면 탭을 그 파일로 바꾸고, 저장됐다고 알린다 */
+async function finishSave(doc, path, dirty = false) {
+  const renamed = path !== doc.path;
+  doc.path = path;
+  doc.dirty = dirty;
+  doc.externalChange = null;
+
+  if (renamed) {
+    doc.name = basename(path);
+    doc.typeExt = null;
+    doc.kind = kindOf(doc.name);
+    doc.languageLoaded = false;
+    pushRecent(path);
+    for (const pane of showing(doc)) await show(pane, doc);
+  }
+
+  renderTabs();
+  emit("saved", doc);
+  saveSession();
+  return true;
+}
+
+async function savePdfDoc(doc, options) {
+  try {
+    await hooks.settlePdf(doc);
+    if (!doc.dirty && !options.as) return true;
+    const saved = await hooks.savePdf(doc, options);
+    if (!saved) return false;
+    doc.mtime = saved.mtime;
+    return finishSave(doc, saved.path, saved.dirty);
+  } catch (error) {
+    if (!error.quiet) {
+      toast(`저장하지 못했어요 — ${errorText(error)}`, { tone: "danger", duration: 6000 });
+    }
+    return false;
+  }
+}
+
 export async function saveDoc(doc = active, { as = false } = {}) {
+  if (doc?.kind === "pdf") return savePdfDoc(doc, { as });
   if (!doc || isViewOnly(doc)) return false;
 
   // 깃허브 파일은 읽기 전용이라 저장하면 내 컴퓨터·휴대폰에 새로 남긴다
@@ -600,29 +663,13 @@ export async function saveDoc(doc = active, { as = false } = {}) {
     return false;
   }
 
-  const renamed = path !== doc.path;
-  doc.path = path;
-  doc.dirty = false;
   doc.savedText = text;
   doc.saved = { eol: doc.eol, encoding: doc.encoding };
-  doc.externalChange = null;
-
-  if (renamed) {
-    doc.name = basename(path);
-    doc.typeExt = null;
-    doc.kind = kindOf(doc.name);
-    doc.languageLoaded = false;
-    pushRecent(path);
-    for (const pane of showing(doc)) await show(pane, doc);
-  }
-
-  renderTabs();
-  emit("saved", doc);
-  saveSession();
-  return true;
+  return finishSave(doc, path);
 }
 
 export async function saveAll() {
+  for (const doc of docs) if (doc.kind === "pdf") await hooks.settlePdf(doc);
   for (const doc of docs.filter((item) => item.dirty)) {
     if (!(await saveDoc(doc))) return false;
   }
@@ -679,6 +726,7 @@ export async function reopenClosed() {
 /** 닫았으면 true. 저장 여부를 묻는 창에서 취소하면 false. 옆 칸에도 열려 있으면 묻지 않고 이 칸에서만 닫는다 */
 export async function closeDoc(doc = active, pane = doc && paneOf(doc)) {
   if (!doc) return false;
+  if (doc.kind === "pdf") await hooks.settlePdf(doc);
   const last = holders(doc).length < 2;
   if (last && doc.dirty && !(await askDiscard(doc))) return false;
 
@@ -713,6 +761,16 @@ export function markChanged(doc) {
   const dirty = metaChanged || text.length !== doc.savedText.length || text !== doc.savedText;
   if (dirty !== doc.dirty) {
     doc.dirty = dirty;
+    renderTabs();
+  }
+  saveSession();
+}
+
+/** 글이 아닌 문서(PDF)를 고쳤거나 되돌렸다 */
+export function setDirty(doc, on) {
+  doc.revision = (doc.revision || 0) + 1;
+  if (doc.dirty !== on) {
+    doc.dirty = on;
     renderTabs();
   }
   saveSession();
@@ -806,6 +864,7 @@ function tabRecord(doc, pane = paneOf(doc)) {
   const { path, name, mtime, encoding, eol, page } = doc;
   const tab = { path, name, mode: modeOf(doc, pane), mtime, encoding, eol };
   if (page) tab.page = page;
+  if (isViewOnly(doc)) return doc.draft ? { ...tab, draft: doc.draft } : tab;
   if (!path || doc.dirty) Object.assign(tab, { text: docText(doc), savedText: doc.savedText });
   return tab;
 }
@@ -883,6 +942,7 @@ function saveSession() {
 
 /** 창을 닫기 직전에 부른다. 기다리던 보관을 바로 끝낸다. */
 export async function flushSession() {
+  await hooks.keepPdfs();
   clearTimeout(sessionTimer);
   await storeDrafts(snapshot());
 }
@@ -904,7 +964,12 @@ async function restoreTab(tab) {
   }
 
   const kind = await api.pathKind(tab.path);
-  if (kind !== "file" && tab.text === undefined) return null;
+  if (kind !== "file" && tab.text === undefined && !tab.draft) return null;
+
+  if (tab.draft) {
+    const doc = makeDoc({ path: tab.path, name: tab.name, mtime: tab.mtime });
+    return Object.assign(doc, { draft: tab.draft, dirty: true });
+  }
 
   // 그사이 에이전트가 파일을 고쳤거나 지웠으면, 맨 위 알림 줄에서 어느 쪽을 쓸지 고르게 한다
   let doc;

@@ -3,6 +3,11 @@
   --scale-factor: 1;
 }
 
+/* 막대와 첫 쪽 사이. 편집 화면과 같은 간격 */
+.pdf-stage .pdfViewer {
+  padding-top: 14px;
+}
+
 .pdf-stage .page {
   --user-unit: 1;
   --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
@@ -118,4 +123,69 @@
 .pdf-stage .annotationLayer a {
   position: absolute;
   inset: 0;
+}
+
+/* 두 쪽 보기 */
+.pdf-stage .spread {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pdf-stage .spread .page {
+  margin: 0 0 8px;
+}
+
+/* 양식 입력 칸 */
+.pdf-stage .annotationLayer {
+  color-scheme: only light;
+}
+
+.pdf-stage .annotationLayer :is(input, textarea, select) {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 1px solid transparent;
+  /* 바탕색은 pdf.js가 문서에 적힌 값으로 직접 넣는다. 그 위에 얹는다 */
+  background-image: linear-gradient(rgb(0 84 255 / 10%), rgb(0 84 255 / 10%));
+  font: calc(9px * var(--total-scale-factor)) sans-serif;
+  vertical-align: top;
+}
+
+.pdf-stage .annotationLayer textarea {
+  resize: none;
+}
+
+.pdf-stage .annotationLayer :is(input, textarea, select):is(:hover, :focus) {
+  border-color: #1f6feb;
+  outline: none;
+}
+
+.pdf-stage .annotationLayer :is(input, textarea, select)[disabled] {
+  background-image: none;
+}
+
+.pdf-stage .annotationLayer canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.pdf-stage .annotationLayer .hasOwnCanvas:not(.sandboxModified) :is(input, textarea) {
+  display: none;
+}
+
+.pdf-stage .annotationLayer .buttonWidgetAnnotation [data-canvas-name="checked"]:has(~ input:not(:checked)),
+.pdf-stage .annotationLayer .buttonWidgetAnnotation [data-canvas-name="unchecked"]:has(~ input:checked) {
+  display: none;
+}
+
+.pdf-stage .annotationLayer :is(.checkBox, .radioButton) input {
+  appearance: none;
+}
+
+.pdf-stage .annotationLayer .popupAnnotation {
+  display: none;
 }

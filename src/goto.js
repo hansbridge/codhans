@@ -7,6 +7,7 @@ import { favoritePaths } from "./favorites.js";
 import { docs, active, openPath, openPaths } from "./docs.js";
 import { getView, goToLine } from "./editor.js";
 import * as github from "./github.js";
+import { isGithubAddress, looksLikePath, readPathInput } from "./pathinput.js";
 import { rowKey, runPlace, searchPlaces } from "./searchplaces.js";
 import { el, icon, iconButton, pathText, setChildren, toast } from "./ui.js";
 
@@ -49,36 +50,6 @@ let timer = 0;
 let home = "";
 let kind = null;
 
-/* ── 경로 다듬기 ── */
-
-/**
- * 에이전트·탐색기·터미널에서 복사한 여러 모양의 경로를 다듬는다. PC는 윈도우 경로로 바꾼다.
- * "D:/a/b.md", 'D:\a\b.md', file:///D:/a, /d/a/b.md(깃 배시), ~/a, b.md:42(줄 번호)
- */
-export function parsePathInput(text) {
-  let value = text.trim().replace(/^["'`<(]+|["'`>),.]+$/g, "");
-  if (/^file:\/\//i.test(value)) {
-    value = decodeURI(value.replace(IS_ANDROID ? /^file:\/\//i : /^file:\/\/\/?/i, ""));
-  }
-  if (!IS_ANDROID) value = value.replace(/^\/([a-zA-Z])\//, "$1:/");
-  if (/^~[\\/]/.test(value) && home) value = joinPath(home, value.slice(2));
-
-  const lineMatch = value.match(/:(\d+)(?::\d+)?$/);
-  if (lineMatch) value = value.slice(0, lineMatch.index);
-  if (!IS_ANDROID) value = value.replace(/\//g, "\\");
-
-  return {
-    path: value,
-    line: lineMatch ? Number(lineMatch[1]) : null,
-    absolute: IS_ANDROID
-      ? value.startsWith("/")
-      : /^[a-zA-Z]:\\/.test(value) || value.startsWith("\\\\"),
-  };
-}
-
-const isGithubAddress = (text) => /^(https?:\/\/)?(www\.)?github\.com\/[^/\s]+\/[^/\s]+/i.test(text);
-const looksLikePath = (text) => /[\\/]|^[a-zA-Z]:|^~|^file:/i.test(text.trim());
-
 /* ── 결과 만들기 ── */
 
 function baseFolders() {
@@ -91,18 +62,19 @@ async function pathGroup(text) {
     const row = { github: text, path: text, note: "열기" };
     return { title: "깃허브 주소", rows: [row] };
   }
-  const parsed = parsePathInput(text);
-  const candidates = parsed.absolute
-    ? [parsed.path]
-    : baseFolders().map((folder) => joinPath(folder, parsed.path));
+  const candidates = readPathInput(text, home).flatMap(({ path, line, absolute }) =>
+    absolute
+      ? [{ path, line }]
+      : baseFolders().map((folder) => ({ path: joinPath(folder, path), line })),
+  );
 
-  for (const path of candidates) {
+  for (const { path, line } of candidates) {
     const found = await api.pathKind(path).catch(() => null);
-    const row = { path, line: parsed.line, dir: found === "dir" };
+    const row = { path, line, dir: found === "dir" };
     if (found === "file") return { title: "경로", rows: [{ ...row, note: "열기" }] };
     if (found === "dir") return { title: "경로", rows: [{ ...row, note: "탐색기에서 열기" }] };
   }
-  return { title: "경로", rows: [], note: `찾을 수 없는 경로 — ${candidates[0] || parsed.path}` };
+  return { title: "경로", rows: [], note: `찾을 수 없는 경로 — ${candidates[0]?.path || text.trim()}` };
 }
 
 const termsOf = (text) => text.toLowerCase().split(/\s+/).filter(Boolean);

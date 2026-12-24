@@ -8,12 +8,15 @@ mod agentlive;
 mod agentlink;
 mod control;
 mod editorwins;
+mod filebytes;
 mod files;
 mod focusguard;
+mod fontlist;
 mod framekeys;
 mod github;
 mod googleauth;
 mod inherit;
+mod ipp;
 mod keyrefresh;
 mod keyrun;
 mod keyvault;
@@ -22,13 +25,19 @@ mod live;
 mod localhttp;
 mod mcp;
 mod memory;
+mod ocr;
+mod office;
 mod preview;
+mod printers;
+mod printjob;
 mod pty;
 mod relay;
 mod shell;
+mod topdf;
 mod tray;
 mod vault;
 mod winprefs;
+mod winprint;
 mod workroom;
 
 use std::path::{Path, PathBuf};
@@ -117,6 +126,7 @@ fn main() {
       .plugin(
         tauri_plugin_window_state::Builder::new()
           .with_state_flags(editorwins::state_flags())
+          .with_denylist(&[topdf::LABEL])
           .build(),
       )
       // 시험 창은 설치된 앱을 바꾸면 안 되므로 업데이트를 붙이지 않는다
@@ -147,6 +157,8 @@ fn main() {
     .plugin(tauri_plugin_opener::init())
     .manage(pty::PtyState::default())
     .manage(preview::PreviewState::default())
+    .manage(printjob::PrintState::default())
+    .manage(printers::Chosen::default())
     .invoke_handler(tauri::generate_handler![
       startup_paths,
       manual_path,
@@ -178,7 +190,14 @@ fn main() {
       agentchat::agentchat_summary,
       agentchat::agentchat_guide_draft,
       files::read_text,
+      files::read_file_bytes,
       files::write_text,
+      filebytes::write_file_bytes,
+      filebytes::keep_original,
+      filebytes::kept_originals,
+      filebytes::read_kept,
+      filebytes::open_kept,
+      fontlist::installed_fonts,
       files::list_dir,
       files::list_drives,
       files::search_files,
@@ -200,6 +219,21 @@ fn main() {
       preview::preview_url,
       preview::preview_set_overlay,
       preview::preview_clear_overlay,
+      office::office_pdf,
+      ocr::ocr_page,
+      topdf::page_pdf,
+      printjob::print_spool_new,
+      printjob::print_spool_add,
+      printjob::print_spool_drop,
+      printjob::printer_ask,
+      printjob::print_send,
+      printjob::print_status,
+      printjob::print_cancel,
+      printjob::print_leave,
+      printers::printers_list,
+      printers::printer_abilities,
+      printers::printers_dialog,
+      printers::printers_send,
       github::github_request,
       workroom::open_workroom,
       workroom::workroom_state,

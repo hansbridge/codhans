@@ -98,6 +98,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     // 구글 드라이브 로그인 — 구글 동의 화면과 토큰 받기 (2026-12-23)
     implementation("com.google.android.gms:play-services-auth:21.6.0")
+    // 스캔 PDF 글자 인식 — 한국어 모델이 앱에 들어 있어 인터넷 없이 돈다 (2026-12-24)
+    implementation("com.google.mlkit:text-recognition-korean:16.0.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")

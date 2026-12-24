@@ -21,7 +21,7 @@ export const DRIVE_COMPUTERS = `${PREFIX}computers`;
 
 export const isDrive = (path) => typeof path === "string" && path.startsWith(PREFIX);
 
-const idOf = (path) => path.slice(PREFIX.length);
+export const idOf = (path) => path.slice(PREFIX.length);
 const pathOf = (id) => PREFIX + id;
 
 /* ── 이름·부모 폴더 기억: 앱을 다시 켜도 탭·최근 목록에 이름이 보이게 ── */

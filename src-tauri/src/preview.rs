@@ -47,18 +47,15 @@ const HELPER_SCRIPT: &str = r#"<script data-hanseditor>
     if (event.data === "hb-reload") location.reload();
     if (event.data?.hb === "heading") showHeading(findHeading(event.data));
   });
-  // 페이지 안을 누른 뒤에도 전체보기(F11·Esc)·통합검색 키가 앱에 닿게 넘긴다. 페이지가 직접 쓰는 키는 넘기지 않는다
+  // 페이지 안을 누른 뒤에도 전체보기(F11·Esc)·통합검색·인쇄 키가 앱에 닿게 넘긴다. 페이지가 직접 쓰는 키는 넘기지 않는다
   addEventListener("keydown", (event) => {
     if (event.defaultPrevented) return;
     const letter = event.ctrlKey && !event.altKey && event.code;
+    let key = event.key;
+    if (letter === "KeyF" && event.shiftKey) key = "Ctrl+Shift+F";
     // 그냥 두면 이 페이지가 아니라 앱 화면 전체가 인쇄된다
-    if (letter === "KeyP" && !event.shiftKey) {
-      event.preventDefault();
-      print();
-      return;
-    }
-    const key = letter === "KeyF" && event.shiftKey ? "Ctrl+Shift+F" : event.key;
-    if (!["F11", "Escape", "Ctrl+Shift+F"].includes(key)) return;
+    if (letter === "KeyP" && !event.shiftKey) key = "Ctrl+P";
+    if (!["F11", "Escape", "Ctrl+Shift+F", "Ctrl+P"].includes(key)) return;
     if (key !== "Escape") event.preventDefault();
     parent.postMessage({ hb: "key", key }, "*");
   });
@@ -83,6 +80,9 @@ const HELPER_SCRIPT: &str = r#"<script data-hanseditor>
   };
 })();
 </script>"#;
+
+/// 원문 커서 위치를 페이지에 표시하는 스크립트. 저장 전 문서를 그리는 preview.js도 같은 파일을 쓴다
+const CURSOR_SCRIPT: &str = include_str!("../../src/framemark.js");
 
 #[derive(Default)]
 struct Inner {
@@ -126,7 +126,7 @@ pub struct PreviewState {
   inner: Mutex<Inner>,
 }
 
-fn percent_decode(text: &str) -> String {
+pub(crate) fn percent_decode(text: &str) -> String {
   let bytes = text.as_bytes();
   let mut out = Vec::with_capacity(bytes.len());
   let mut index = 0;
@@ -239,7 +239,8 @@ fn inject_helper(html: &str) -> String {
     lower[start..].find('>').map(|end| start + end + 1)
   };
   let position = after_tag("<head").or_else(|| after_tag("<html")).unwrap_or(0);
-  format!("{}{}{}", &html[..position], HELPER_SCRIPT, &html[position..])
+  let (before, after) = html.split_at(position);
+  format!("{before}{HELPER_SCRIPT}<script data-hanseditor>{CURSOR_SCRIPT}</script>{after}")
 }
 
 /// 미리보기 주소의 호스트. 휴대폰은 다른 앱도 이 기기의 127.0.0.1에 붙을 수 있어, 켤 때마다 새로 정하는
@@ -303,7 +304,7 @@ fn handle(request: Request, source: &dyn Source, port: u16, overlays: &Overlays)
   for header in headers {
     response.add_header(header);
   }
-  // 휴대폰의 PDF 보기(pdfview.js)는 앱 화면이 직접 내용을 받아 그린다. 앱 화면 주소에만 읽기를 허락한다
+  // 휴대폰의 PDF 열람(pdfview.js)은 앱 화면이 직접 내용을 받아 그린다. 앱 화면 주소에만 읽기를 허락한다
   if cfg!(target_os = "android") && mime == "application/pdf" {
     let app = Header::from_bytes("Access-Control-Allow-Origin", "http://tauri.localhost").unwrap();
     response.add_header(app);

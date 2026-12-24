@@ -13,6 +13,7 @@ const ED: &[&str] = &[
   "releaseUri",
   "readUri",
   "writeUri",
+  "writeUriFile",
   "readUriData",
   "readNear",
   "listDocs",
@@ -41,6 +42,7 @@ const ED: &[&str] = &[
   "driveRead",
   "driveReadData",
   "driveWrite",
+  "driveWriteFile",
   "driveCreate",
   "driveRename",
   "driveTrash",
@@ -48,14 +50,37 @@ const ED: &[&str] = &[
   "openLink",
 ];
 
+/// 인쇄 창구(PrintPlugin.kt). notice는 Rust에서만 부른다
+const PRINT: &[&str] = &[
+  "registerListener",
+  "remove_listener",
+  "search",
+  "searchStop",
+  "usbOpen",
+  "usbSend",
+  "usbStatus",
+  "usbCancel",
+  "usbLeave",
+  "pagePdf",
+  "service",
+  "begin",
+  "end",
+];
+
+/// 스캔 PDF 글자 인식 창구(OcrPlugin.kt)
+const OCR: &[&str] = &["recognize"];
+
 fn main() {
+  let open = |commands| {
+    InlinedPlugin::new()
+      .commands(commands)
+      .default_permission(DefaultPermissionRule::AllowAllCommands)
+  };
   tauri_build::try_build(
-    Attributes::new().plugin(
-      "ed",
-      InlinedPlugin::new()
-        .commands(ED)
-        .default_permission(DefaultPermissionRule::AllowAllCommands),
-    ),
+    Attributes::new()
+      .plugin("ed", open(ED))
+      .plugin("print", open(PRINT))
+      .plugin("ocr", open(OCR)),
   )
   .expect("빌드 설정 실패");
 }

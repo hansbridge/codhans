@@ -1,4 +1,5 @@
 // 코단스 — 일반 설정 메뉴(제목 표시줄 맨 오른쪽 톱니바퀴): 도구 모음 모양, 작업실·에이전트 연결, 기본 프로그램, 단축키, 만든 사람 (2026-12-05)
+import { officeInside } from "./docs.js";
 import { settings, setSetting } from "./store.js";
 import { api } from "./api.js";
 import { el, iconButton, menuAt, dialog, toast } from "./ui.js";
@@ -17,9 +18,10 @@ const SHORTCUTS = [
     [
       ["Ctrl+N", "새 문서"],
       ["Ctrl+O", "열기"],
-      ["Ctrl+Shift+F · Ctrl+P", "통합검색"],
+      ["Ctrl+Shift+F", "통합검색"],
       ["Ctrl+S", "저장"],
       ["Ctrl+Shift+S", "다른 이름으로 저장"],
+      ["Ctrl+P", "인쇄"],
       ["Ctrl+W", "탭 닫기"],
       ["Ctrl+Shift+T", "닫은 탭 다시 열기"],
       ["Ctrl+Tab", "다음 탭"],
@@ -104,6 +106,12 @@ export function appMenuButton() {
         label: "도구 모음: 자세히 보기 — 이름까지 두 줄",
         checked: mode === "detail",
         action: () => setToolbarMode("detail"),
+      },
+      "-",
+      {
+        label: "워드·엑셀·파워포인트·한글 파일을 코단스에서 보기",
+        checked: officeInside(),
+        action: () => setSetting("officeInside", !officeInside()),
       },
       "-",
       { label: "작업실 열기", icon: "monitor", desktop: true, action: openWorkroom },

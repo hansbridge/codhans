@@ -2,18 +2,12 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
-import { api, listen, dirname } from "./api.js";
+import { api, dirname, extname, listen } from "./api.js";
 import { IS_ANDROID } from "./platform.js";
 import { isViewOnly } from "./kinds.js";
 import { initAndroid } from "./android.js";
-import { settings, setSetting, inheritSettings, onOtherWindow } from "./store.js";
-import {
-  applyGlobalSlots,
-  findLanguage,
-  getView,
-  setEditorHandlers,
-  typeName,
-} from "./editor.js";
+import { settings, setSetting, inheritSettings, onOtherWindow, onSetting } from "./store.js";
+import { applyGlobalSlots, findLanguage, getView, setEditorHandlers, typeName } from "./editor.js";
 import { applyPaneRatio, focused, paneAt, panes, setPaneRatio } from "./panes.js";
 import { guessType } from "./sniff.js";
 import * as docsModule from "./docs.js";
@@ -62,6 +56,7 @@ import {
   runActiveFile,
   followDocSheet,
   cursorsAtLineEnds,
+  setPdfRow,
 } from "./toolbar.js";
 import { initTitlebar, setTitleText } from "./titlebar.js";
 import { focusGoto } from "./goto.js";
@@ -109,6 +104,8 @@ import { el, icon, menuAt, setChildren, toast } from "./ui.js";
 import { startUpdater, installOnClose } from "./updater.js";
 import { initVault } from "./keyvault.js";
 import { openManualOnFirstRun } from "./manual.js";
+import { mayCloseNow, printDoc } from "./print/entry.js";
+import { makeZoomStrip, stepZoom } from "./zoom.js";
 import { initSidebar, syncHandle, showSideTab } from "./sidebar.js";
 import { onEditorScroll, openJump, renderOutline, scheduleOutline } from "./outline.js";
 
@@ -122,6 +119,9 @@ preview.connect({
   text: docsModule.docText,
   open: docsModule.openPath,
   onPage: docsModule.setPage,
+  print: printDoc,
+  save: saveDoc,
+  setDirty: docsModule.setDirty,
   modeOf,
   setModeOf,
 });
@@ -138,6 +138,7 @@ const KIND_LABELS = {
 /* ── 상태 표시줄 ── */
 
 let guideTimer = 0;
+const zoomStrip = makeZoomStrip(() => preview.zoomer(current()));
 let guideIssues = [];
 
 function scheduleGuide() {
@@ -186,8 +187,12 @@ const TYPES = [
 
 const typeExtOf = (doc) => typeName(doc).split(".").pop().toLowerCase();
 
+/** 확장자 앞 세 글자로 가린다(doc·docx) */
+const OFFICE_LABELS = { doc: "워드", xls: "엑셀", ppt: "파워포인트", hwp: "한글" };
+
 function typeLabel(doc) {
   return (
+    (doc.kind === "office" && OFFICE_LABELS[extname(doc.name).slice(0, 3)]) ||
     TYPES.find((type) => type[0] === typeExtOf(doc))?.[1] ||
     findLanguage(typeName(doc))?.name ||
     KIND_LABELS[doc.kind] ||
@@ -241,7 +246,13 @@ function renderStatus() {
   if (!doc) return;
   // 이미지·PDF는 줄·인코딩이 없어 종류만 보인다
   if (isViewOnly(doc)) {
-    return setChildren(statusHost, el("div.spacer"), el("span.status-item", {}, typeLabel(doc)));
+    setChildren(
+      statusHost,
+      el("div.spacer"),
+      el("span.status-item", {}, typeLabel(doc)),
+      zoomStrip.strip,
+    );
+    return zoomStrip.update();
   }
   const state = getView().state;
   const head = state.selection.main.head;
@@ -273,6 +284,7 @@ function renderStatus() {
         "공백 정리됨",
       );
 
+  const cursorPlace = preview.cursorNote();
   const encodingMenu = (event) =>
     menuAt(event.currentTarget, [
       {
@@ -306,6 +318,7 @@ function renderStatus() {
       : null,
     selected ? el("span.status-item", {}, `${selected}자 선택`) : null,
     guide,
+    cursorPlace ? el("span.status-item.place", { title: cursorPlace }, cursorPlace) : null,
     el("div.spacer"),
     el("span.status-item", {}, `${state.doc.lines.toLocaleString()}줄`),
     statusButton(
@@ -322,12 +335,28 @@ function renderStatus() {
     statusButton(language, "문서 종류 — 눌러서 바꾸기", (event) =>
       menuAt(event.currentTarget, typeMenu(doc)),
     ),
-    el("span.status-zoom", {}, [
-      statusButton("−", "글자 작게 (Ctrl+-)", () => setFontSize(settings.fontSize - 1)),
-      el("span", {}, `${settings.fontSize}`),
-      statusButton("+", "글자 크게 (Ctrl+=)", () => setFontSize(settings.fontSize + 1)),
-    ]),
+    !preview.isPreviewable(doc) || modeOf(doc) !== "preview" ? fontSizeButtons() : null,
+    zoomStrip.strip,
   );
+  zoomStrip.update();
+}
+
+const fontSizeButtons = () =>
+  el("span.status-zoom", {}, [
+    statusButton("−", "글자 작게 (Ctrl+-)", () => setFontSize(settings.fontSize - 1)),
+    el("span", { title: "원문 글자 크기" }, `${settings.fontSize}`),
+    statusButton("+", "글자 크게 (Ctrl+=)", () => setFontSize(settings.fontSize + 1)),
+  ]);
+
+/** 배율 단축키: 보기 화면을 보고 있으면 그 배율을, 원문을 고치는 중이면 글자 크기를 바꾼다 */
+function zoomKey(step) {
+  const doc = current();
+  const zoomer = preview.zoomer(doc);
+  const watching = modeOf(doc) === "preview" || document.activeElement?.closest(".preview-pane");
+  if (zoomer && (watching || isViewOnly(doc))) {
+    if (step) stepZoom(zoomer, step);
+    else zoomer.set(1);
+  } else if (!isViewOnly(doc)) setFontSize(step ? settings.fontSize + step : 14);
 }
 
 function setFontSize(size) {
@@ -452,6 +481,7 @@ const SHORTCUTS = {
   "ctrl+o": () => openWithDialog(),
   "ctrl+s": () => saveDoc(),
   "ctrl+shift+s": () => saveDoc(current(), { as: true }),
+  "ctrl+p": () => printDoc(),
   "ctrl+w": () => closeDoc(),
   "ctrl+shift+t": () => reopenClosed(),
   "ctrl+\\": () => openBeside(),
@@ -461,7 +491,6 @@ const SHORTCUTS = {
   "ctrl+`": () => toggleTerminal(),
   "ctrl+q": () => openQuick(),
   "ctrl+shift+f": () => focusGoto(),
-  "ctrl+p": () => focusGoto(),
   "ctrl+shift+d": () => IS_FIRST && toggleDocsView(),
   "ctrl+shift+o": () => current() && openJump(),
   "shift+alt+i": () => cursorsAtLineEnds(getView()),
@@ -472,9 +501,9 @@ const SHORTCUTS = {
   "ctrl+1": () => preview.setMode("source"),
   "ctrl+2": () => preview.setMode("split"),
   "ctrl+3": () => preview.setMode("preview"),
-  "ctrl+=": () => setFontSize(settings.fontSize + 1),
-  "ctrl+-": () => setFontSize(settings.fontSize - 1),
-  "ctrl+0": () => setFontSize(14),
+  "ctrl+=": () => zoomKey(1),
+  "ctrl+-": () => zoomKey(-1),
+  "ctrl+0": () => zoomKey(0),
 };
 
 // 마크다운·HTML 문서일 때만 서식 단축키로 쓴다
@@ -497,6 +526,32 @@ window.addEventListener(
     const passes =
       event.ctrlKey && TERMINAL_PASS_KEYS.includes(combo.split("+").pop()) && combo !== "ctrl+v";
     if (inTerminal && !passes) return;
+
+    // 인쇄 창이 떠 있는 동안 뒤의 문서를 바꾸는 단축키는 쉰다
+    if (document.querySelector(".print-window")) {
+      if (SHORTCUTS[combo]) event.preventDefault();
+      return;
+    }
+
+    const pdfScreen = preview.pdfScreen(current());
+    if (pdfScreen && !document.querySelector(".backdrop") && pdfScreen.shortcut(combo, event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+
+    // PDF·오피스 열람 화면의 찾기
+    const viewer = combo === "ctrl+f" && preview.pdfControls(current());
+    if (
+      viewer?.find &&
+      !document.querySelector(".backdrop") &&
+      !event.target.closest?.("#sidebar")
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      viewer.find(true);
+      return;
+    }
 
     const markupAction = MARKUP_SHORTCUTS[combo];
     if (
@@ -523,8 +578,10 @@ window.addEventListener(
 window.addEventListener(
   "wheel",
   (event) => {
-    if (!event.ctrlKey) return;
+    // 보기 화면이 제 배율을 바꿨으면 글자 크기는 그대로 둔다
+    if (!event.ctrlKey || event.defaultPrevented) return;
     event.preventDefault();
+    if (isViewOnly(current())) return;
     setFontSize(settings.fontSize + (event.deltaY < 0 ? 1 : -1));
   },
   { passive: false },
@@ -544,6 +601,8 @@ function onEditorUpdate(update) {
     scheduleGuide();
     scheduleOutline();
   }
+  // 고친 뒤의 표시는 보기 화면을 다시 그리면서 함께 옮긴다
+  if (update.selectionSet && !update.docChanged) preview.onCursor(doc);
   if (update.docChanged || update.selectionSet) renderStatus();
 }
 
@@ -554,7 +613,10 @@ docEvents.addEventListener("shown", ({ detail: { doc, pane } }) => {
 docEvents.addEventListener("active", ({ detail: doc }) => {
   if (isDocsViewOpen()) hideDocsView();
   // 이미지·PDF만 보고 있으면 편집 도구가 필요 없어 도구 모음을 접는다
-  document.body.classList.toggle("view-only", panes.every((pane) => isViewOnly(pane.active)));
+  document.body.classList.toggle(
+    "view-only",
+    panes.every((pane) => isViewOnly(pane.active)),
+  );
   renderOutline();
   followDocSheet();
   renderToolbar();
@@ -567,7 +629,11 @@ docEvents.addEventListener("saved", ({ detail: doc }) => {
   renderNotices();
   renderStatus();
 });
-docEvents.addEventListener("closed", ({ detail: doc }) => preview.onClosed(doc));
+docEvents.addEventListener("closed", async ({ detail: doc }) => {
+  preview.onClosed(doc);
+  if (doc.kind === "pdf") (await import("./pdfscreen/view.js")).closeDesk(doc);
+});
+document.addEventListener("mode-changed", renderStatus);
 docEvents.addEventListener("external", renderNotices);
 docEvents.addEventListener("reloaded", ({ detail: doc }) => {
   renderNotices();
@@ -578,6 +644,10 @@ document.addEventListener("doc-meta-changed", () => {
   markChanged(current());
   renderStatus();
 });
+document.addEventListener("cursor-place-changed", renderStatus);
+setPdfRow(() => preview.pdfScreen(current())?.toolRow());
+document.addEventListener("pdf-tools-changed", () => renderToolbar());
+onSetting("cursorMark", () => panes.forEach((pane) => preview.onCursor(pane.active)));
 document.addEventListener("terminal-toggled", () => renderToolbar());
 document.addEventListener("docs-view-toggled", () => renderToolbar());
 document.addEventListener("theme-changed", () => {
@@ -632,6 +702,14 @@ async function start() {
   initTitlebar();
   setEditorHandlers({ onUpdate: onEditorUpdate, ownerOf: historyOwner });
   hooks.onEditorScroll = onEditorScroll;
+  hooks.print = printDoc;
+  // PDF 편집은 처음 쓸 때 불러온다
+  const pdfParts = () => import("./pdfscreen/view.js");
+  hooks.savePdf = async (doc, options) => (await pdfParts()).savePdf(doc, options);
+  hooks.settlePdf = async (doc) => (await pdfParts()).settlePdf(doc);
+  hooks.keepPdfs = async (doc) => {
+    if (docs.some((item) => item.kind === "pdf")) await (await pdfParts()).keepUnsaved(doc);
+  };
   openPane();
   watchFrames();
   initSidebar(() => toggleExplorer());
@@ -639,6 +717,7 @@ async function start() {
   applyLayout();
   applyPaneRatio();
   applyFontSize();
+  preview.applyTextZoom();
   document.addEventListener("pointerdown", startResize);
 
   hooks.beforeSave = async (doc) => {
@@ -698,9 +777,9 @@ async function start() {
     if (payload[0]) checkDefaultApp(payload[0]);
   });
   if (!IS_FIRST) {
-    appWindow.onCloseRequested((event) => {
+    appWindow.onCloseRequested(async (event) => {
       event.preventDefault();
-      closeExtraWindow();
+      if (await mayCloseNow()) closeExtraWindow();
     });
     return;
   }
@@ -709,7 +788,9 @@ async function start() {
   // 에이전트가 깨워 숨어 뜬 때는 열지 않는다 — 사람이 처음 켠 때 열린다
   if (shown) await openManualOnFirstRun();
 
-  listen("show-agent-links", () => import("./agentlink.js").then((links) => links.showAgentLinks()));
+  listen("show-agent-links", () =>
+    import("./agentlink.js").then((links) => links.showAgentLinks()),
+  );
   startBackgroundRefresh();
   startAlerts(refreshChats);
   startSideChat();
@@ -731,7 +812,7 @@ async function start() {
     await flushSession();
     if (await closeToTray()) return;
     if (await hideBehindOthers()) return;
-    await finish();
+    if (await mayCloseNow()) await finish();
   });
 }
 

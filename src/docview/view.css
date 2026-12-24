@@ -1,0 +1,337 @@
+﻿.dv-view {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  color: var(--text);
+  background: var(--stage);
+  font: 13px/1.4 var(--font-ui);
+  outline: none;
+}
+.dv-view [hidden] {
+  display: none !important;
+}
+.dv-toolbar,
+.dv-search,
+.dv-wide {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.dv-toolbar,
+.dv-search {
+  min-height: 42px;
+  padding: 4px 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+}
+.dv-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--muted);
+}
+.dv-read {
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--muted);
+  margin: 0 auto 0 4px;
+}
+.dv-toolbar button,
+.dv-search button,
+.dv-menu button,
+.dv-list button,
+.dv-status button {
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  min-height: 32px;
+  padding: 0 8px;
+  white-space: nowrap;
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+.dv-view .tool .icon {
+  width: 16px;
+  height: 16px;
+}
+.dv-view button:disabled {
+  opacity: 0.35;
+}
+.dv-toolbar button:hover,
+.dv-search button:hover,
+.dv-list button:hover,
+.dv-menu button:hover,
+.dv-status button {
+  background: var(--hover);
+}
+.dv-toolbar input,
+.dv-search input {
+  background: var(--hover);
+  border: 1px solid var(--line);
+  color: inherit;
+  font: inherit;
+  padding: 4px;
+  border-radius: var(--radius);
+  min-width: 0;
+}
+.dv-number {
+  width: 4ch;
+  text-align: center;
+}
+.dv-search {
+  justify-content: flex-end;
+}
+.dv-search input {
+  width: min(320px, 44%);
+}
+.dv-search span {
+  font-variant-numeric: tabular-nums;
+}
+.dv-menu,
+.dv-toast {
+  position: absolute;
+  top: 42px;
+  right: 8px;
+  z-index: 4;
+  background: var(--float);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 6px;
+  max-height: 80%;
+  overflow: auto;
+}
+.dv-menu button,
+.dv-list button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  white-space: normal;
+  text-align: left;
+  padding: 8px 12px;
+}
+.dv-toast {
+  top: auto;
+  bottom: 50px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  width: max-content;
+  max-width: 95%;
+  pointer-events: none;
+}
+.dv-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.dv-list {
+  position: relative;
+  flex: 0 0 210px;
+  overflow: auto;
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+  padding: 8px 0;
+}
+.dv-list button[aria-current="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.dv-thumb {
+  width: 100%;
+  background: white;
+}
+.dv-list button[aria-current="true"] .dv-thumb {
+  outline: 2px solid var(--accent);
+}
+.dv-stage {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  outline: none;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+  overflow-anchor: none;
+}
+.dv-table {
+  overflow: hidden;
+}
+.dv-book {
+  min-width: 100%;
+  width: max-content;
+  margin: 12px auto;
+  color-scheme: light;
+  color: black;
+  user-select: text;
+  -webkit-user-select: text;
+  letter-spacing: normal;
+  font:
+    16px "Noto Sans KR",
+    sans-serif;
+  line-height: normal;
+  text-size-adjust: none;
+}
+.dv-table .dv-book {
+  display: none;
+}
+.dv-status {
+  position: absolute;
+  inset: 42px 0 0;
+  background: var(--stage);
+  text-align: center;
+  align-content: center;
+  padding: 20px;
+  z-index: 2;
+}
+.dv-status button {
+  margin: 6px;
+}
+.dv-pdf canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dv-pdf .textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+}
+.dv-pdf .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  user-select: text;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1))
+    scale(calc(1 / var(--min-font-size)));
+}
+.dv-pdf .textLayer span::selection {
+  color: transparent;
+  background: #3884eb55;
+}
+@container (max-width:960px) {
+  .dv-wide {
+    display: none;
+  }
+  .dv-list {
+    position: absolute;
+    top: 42px;
+    bottom: 0;
+    left: 0;
+    z-index: 3;
+    width: min(80%, 260px);
+    box-shadow: var(--shadow);
+  }
+}
+@container (max-width:600px) {
+  .dv-toolbar,
+  .dv-search {
+    padding: 2px 6px 2px 14px;
+    gap: 1px;
+  }
+  .dv-toolbar button,
+  .dv-search button {
+    padding: 0 7px;
+    min-height: 36px;
+    min-width: 30px;
+  }
+  .dv-read {
+    display: none;
+  }
+  .dv-name {
+    flex: 1;
+  }
+  .dv-book {
+    margin: 4px auto;
+  }
+}
+
+.dv-main {
+  position: relative;
+}
+.dv-selection {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  overflow: hidden;
+}
+.dv-selection button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  border: 0;
+  padding: 0;
+}
+.dv-grip {
+  width: 32px;
+  height: 32px;
+  background: transparent;
+}
+.dv-grip:before {
+  content: "";
+  background: var(--accent);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid white;
+}
+.dv-copy {
+  font: 13px var(--font-ui);
+  color: var(--text);
+  background: var(--float);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  width: 58px;
+  height: 34px;
+}
+@container (max-width:960px) {
+  .dv-main .dv-list {
+    top: 0;
+  }
+}
+
+/* 인쇄용으로 화면 밖에 그리는 자리 */
+.dv-draft {
+  position: fixed;
+  top: 0;
+  left: -100000px;
+  color: black;
+  font:
+    16px "Noto Sans KR",
+    sans-serif;
+  line-height: normal;
+}
+
+/* 줄인 표의 머리글: 이웃 칸으로 넘쳐도 읽히게 한다 */
+.dv-cell.dv-label.tight {
+  overflow: visible;
+  border-color: transparent;
+  line-height: 1;
+  white-space: nowrap;
+}

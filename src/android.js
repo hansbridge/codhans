@@ -39,11 +39,19 @@ function setMode(mode) {
   renderNav();
 }
 
+/** PDF·오피스·한글 문서는 그 보기 화면이 목차를 갖고 있다. 아래 「목차」가 그 버튼을 대신 누른다 */
+const viewerOutline = () =>
+  [...document.querySelectorAll("[data-outline]:not([hidden])")].find(
+    (node) => node.closest(".preview-bar, .dv-toolbar")?.getClientRects().length,
+  );
+
 function renderNav() {
   const panel = document.body.classList.contains("phone-panel");
   const tab = panel ? settings.sideTab || "files" : null;
   const mode = modeOf(active);
   const viewOnly = isViewOnly(active);
+  const outline = viewOnly ? viewerOutline() : null;
+  const editable = !viewOnly || active?.kind === "pdf";
   const button = (iconName, label, on, onclick, disabled = false) =>
     el(`button${on ? ".on" : ""}`, { type: "button", onclick, disabled }, [icon(iconName), label]);
 
@@ -52,12 +60,16 @@ function renderNav() {
     button(
       "outline",
       "목차",
-      panel && tab === "outline",
-      () => setPanel(panel && tab === "outline" ? null : "outline"),
-      viewOnly,
+      panel ? tab === "outline" : Boolean(outline?.classList.contains("on")),
+      () => {
+        if (!viewOnly) return setPanel(panel && tab === "outline" ? null : "outline");
+        setPanel(null);
+        outline.click();
+      },
+      viewOnly && !outline,
     ),
     button("book", "보기", !panel && mode === "preview", () => setMode("preview")),
-    button("pencil", "편집", !panel && mode !== "preview", () => setMode("source"), viewOnly),
+    button("pencil", "편집", !panel && mode !== "preview", () => setMode("source"), !editable),
     button("fullscreen", "전체보기", false, () => toggleFull(true)),
   );
 }
@@ -108,15 +120,20 @@ async function applyInsets() {
 
 /** Esc로 닫히는 것들. 위에 뜬 것부터 */
 const ESCAPABLE =
-  ".backdrop, .iv, .layer, .vault, .goto.open .goto-input, .jump-box input, .pdf-find:not([hidden]) input";
+  ".backdrop, .print-window, .iv, .layer, .vault, .goto.open .goto-input, .jump-box input, .pdf-find:not([hidden]) input, .dv-menu:not([hidden]), .dv-search:not([hidden]) input";
 
 /** 안드로이드 「뒤로 가기」: 맨 위에 열린 것 하나를 닫고, 닫을 것이 없으면 앱을 뒤로 보낸다 */
 function goBack({ canGoBack }) {
   const open = document.querySelector(ESCAPABLE);
   if (open) {
-    open.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    open.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
     return;
   }
+  // PDF 편집: 치던 글자, 고른 것, 숫자 확인 창을 차례로 닫는다
+  const screen = preview.pdfScreen(active);
+  if (screen?.shortcut("escape", { target: document.body })) return;
   const view = EditorView.findFromDOM(document.querySelector(".cm-editor"));
   if (view && closeSearchPanel(view)) return;
   if (!document.getElementById("cheatsheet").hidden) return closeCheatsheet();
@@ -131,7 +148,9 @@ function goBack({ canGoBack }) {
 /** 상태 표시줄 글자가 앱 배경에 묻히지 않게 앱 테마를 따라가게 한다 */
 function followTheme() {
   const apply = () => api.android.barStyle(settings.theme === "dark").catch(() => {});
-  new MutationObserver(apply).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  new MutationObserver(apply).observe(document.documentElement, {
+    attributeFilter: ["data-theme"],
+  });
   apply();
 }
 
@@ -147,6 +166,7 @@ export async function initAndroid({ openPaths }) {
   docEvents.addEventListener("active", (event) => onActive(event.detail));
   document.addEventListener("cheatsheet-open", () => setPanel(null));
   document.addEventListener("mode-changed", renderNav);
+  document.addEventListener("outline-changed", renderNav);
   document.addEventListener("full-toggled", ({ detail: on }) => {
     if (on) setPanel(null);
     else onActive(active);

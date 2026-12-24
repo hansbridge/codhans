@@ -37,11 +37,11 @@ pub struct Entry {
   hidden: bool,
 }
 
-fn to_err(error: impl std::fmt::Display) -> String {
+pub(crate) fn to_err(error: impl std::fmt::Display) -> String {
   error.to_string()
 }
 
-fn mtime_of(meta: &fs::Metadata) -> f64 {
+pub(crate) fn mtime_of(meta: &fs::Metadata) -> f64 {
   meta
     .modified()
     .ok()
@@ -131,6 +131,12 @@ fn encode(text: &str, encoding: &str) -> Result<Vec<u8>, String> {
     }
     _ => text.as_bytes().to_vec(),
   })
+}
+
+/// 글자가 아닌 파일의 내용을 통째로 준다(PDF 인쇄)
+#[tauri::command(async)]
+pub fn read_file_bytes(path: PathBuf) -> Result<tauri::ipc::Response, String> {
+  fs::read(path).map(tauri::ipc::Response::new).map_err(to_err)
 }
 
 #[tauri::command]

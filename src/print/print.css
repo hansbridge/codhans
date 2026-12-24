@@ -1,0 +1,864 @@
+/* 코단스 — 인쇄 창, 휴대폰 인쇄 화면, 진행 카드 (2026-12-24) */
+
+.print-window {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: rgb(8 10 13 / 58%);
+}
+
+.print-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 348px;
+  width: min(1180px, calc(100vw - 40px));
+  height: min(840px, calc(100vh - 40px));
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--float);
+  box-shadow:
+    0 24px 64px rgb(0 0 0 / 45%),
+    0 0 0 1px rgb(128 136 148 / 22%);
+  color: var(--text);
+  font-size: 13.5px;
+}
+
+:where(.print-window, .print-jobs) :where(button:not(.btn, .tool)) {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.print-top {
+  display: none;
+}
+
+/* ── 용지 미리보기 ── */
+
+.print-preview {
+  --page: 520px;
+  position: relative;
+  overflow: auto;
+  padding: 26px 16px 4px;
+  background: var(--stage);
+  outline: none;
+}
+
+.print-preview.duplex {
+  --page: 372px;
+}
+
+.print-preview.busy .print-page {
+  opacity: 0.45;
+}
+
+.print-faces,
+.print-caption {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+}
+
+.print-page {
+  flex: 0 1 var(--page);
+  aspect-ratio: var(--ratio);
+  background: #fff;
+  transition: opacity 0.12s;
+}
+
+.print-preview:not(.duplex) .print-page.wide {
+  --page: 720px;
+}
+
+.print-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.print-preview.gray canvas {
+  filter: grayscale(1);
+}
+
+.print-caption {
+  margin: 8px 0 22px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.print-caption span {
+  flex: 0 1 var(--page);
+  text-align: center;
+}
+
+.print-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 100%;
+  padding: 0 40px 30px;
+  color: var(--muted);
+  text-align: center;
+  word-break: keep-all;
+}
+
+.print-message b {
+  color: var(--strong);
+  font-size: 15px;
+}
+
+.print-message p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.print-message .btn {
+  margin-top: 12px;
+}
+
+.print-spin {
+  width: 20px;
+  height: 20px;
+  margin-bottom: 6px;
+  border: 2px solid var(--btn);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: print-spin 0.9s linear infinite;
+}
+
+@keyframes print-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* ── 설정 ── */
+
+.print-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.print-panel > h2 {
+  margin: 0;
+  color: var(--strong);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.print-doc {
+  flex: none;
+  margin-top: 5px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.print-printer {
+  position: relative;
+  margin-top: 18px;
+}
+
+.print-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--btn);
+  text-align: left;
+}
+
+.print-pick:hover {
+  background: var(--hover);
+}
+
+.print-pick > .icon:first-child {
+  width: 18px;
+  height: 18px;
+}
+
+.print-pick > .icon:last-child {
+  width: 15px;
+  height: 15px;
+}
+
+.print-pick > span,
+.print-list button > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.print-pick b,
+.print-list b {
+  display: block;
+  overflow: hidden;
+  color: var(--strong);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.print-pick small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 16px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.print-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.print-dot.ok {
+  background: #4cc38a;
+}
+
+.print-dot.warn {
+  background: #e6b450;
+}
+
+.print-dot.bad {
+  background: var(--danger);
+}
+
+.print-ink {
+  margin: 8px 0 0;
+  color: #e6b450;
+  font-size: 12px;
+}
+
+:root[data-theme="light"] .print-ink {
+  color: #96690a;
+}
+
+.print-list {
+  position: absolute;
+  top: 60px;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--float);
+  box-shadow: var(--shadow);
+}
+
+.print-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 5px;
+  color: var(--text);
+  text-align: left;
+}
+
+.print-list button.on,
+.print-list button:hover {
+  background: var(--btn);
+}
+
+.print-list .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* 직접 추가한 프린터. 삭제 버튼은 줄 끝에 따로 둔다 */
+.print-added {
+  display: flex;
+  align-items: center;
+}
+
+.print-added > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.print-added > .tool {
+  flex: none;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: 4px;
+  padding: 0;
+  color: var(--muted);
+}
+
+.print-added > .tool:hover {
+  color: var(--danger);
+}
+
+.print-list small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.print-rows {
+  margin: 14px 0;
+}
+
+.print-row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  min-height: 46px;
+}
+
+.print-row > span:first-child {
+  color: var(--muted);
+}
+
+.print-segments {
+  display: flex;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.print-segments button {
+  flex: 1;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+.print-segments button:hover {
+  color: var(--text);
+}
+
+.print-segments button.on {
+  background: var(--btn);
+  color: var(--strong);
+  font-weight: 600;
+}
+
+.print-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.print-stepper .tool {
+  width: 32px;
+  height: 32px;
+}
+
+.print-fixed {
+  color: var(--text);
+}
+
+.print-stepper .tool:disabled {
+  opacity: 0.35;
+}
+
+.print-stepper input {
+  width: 48px;
+  height: 28px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--strong);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+}
+
+.print-stepper input:hover,
+.print-stepper input:focus {
+  background: var(--btn);
+  outline: none;
+}
+
+.print-range.wrong {
+  border-color: var(--danger);
+}
+
+.print-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  min-height: 24px;
+  margin-top: auto;
+  color: var(--muted);
+}
+
+.print-total b {
+  color: var(--strong);
+  font-size: 17px;
+}
+
+.print-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.print-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 6px;
+  background: var(--btn);
+  color: var(--strong);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.print-actions button:hover {
+  background: var(--hover);
+}
+
+.print-actions button.main {
+  background: var(--accent);
+  color: #121417;
+}
+
+.print-actions button.main:hover {
+  filter: brightness(1.08);
+}
+
+.print-actions button:disabled {
+  opacity: 0.5;
+}
+
+.print-actions kbd {
+  border: 0;
+  background: none;
+  font: 11px var(--font-code);
+  opacity: 0.8;
+}
+
+.print-actions button.print-link {
+  margin-right: auto;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.print-actions button.print-link:hover:not(:disabled) {
+  color: var(--strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ── 진행 카드 ── */
+
+.print-jobs {
+  position: fixed;
+  right: 18px;
+  bottom: 40px;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(348px, calc(100vw - 24px));
+}
+
+/* 새 인쇄 창의 설정을 앞 인쇄의 진행 카드가 가리지 않게 뒤로 보낸다 */
+body:has(.print-window) .print-jobs {
+  z-index: 190;
+}
+
+.print-job {
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--float);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.print-job b {
+  display: block;
+  color: var(--strong);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.print-job p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  line-height: 1.55;
+  white-space: pre-line;
+  word-break: keep-all;
+}
+
+.print-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.print-head > div {
+  flex: 1;
+}
+
+.print-head .tool {
+  flex: none;
+  margin: -5px -6px 0 0;
+}
+
+.print-head .print-dot {
+  margin-top: 7px;
+}
+
+.print-bar {
+  height: 4px;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--btn);
+}
+
+.print-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+.print-job .print-actions button {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+/* 알림이 진행 카드에 가려지지 않게 한다 */
+body:has(.print-jobs) .toast-host {
+  right: 384px;
+}
+
+/* 마크다운을 인쇄용으로 만드는 동안 다이어그램의 크기를 재는 자리 */
+.print-draft {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 660px;
+}
+
+/* ── 휴대폰 ── */
+
+@media (max-width: 839px), (max-height: 500px) {
+  body.android .print-box {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    padding: var(--inset-top, 0) var(--inset-right, 0) var(--inset-bottom, 0) var(--inset-left, 0);
+    border-radius: 0;
+    background: var(--bg);
+    box-shadow: none;
+    font-size: 14px;
+  }
+
+  body.android .print-top {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 50px;
+    padding: 0 16px 0 6px;
+  }
+
+  body.android .print-top button {
+    width: 44px;
+    height: 44px;
+  }
+
+  body.android .print-top b {
+    flex: none;
+    color: var(--strong);
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  body.android .print-top span {
+    flex: 1;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  body.android .print-preview {
+    --page: 176px;
+    display: flex;
+    flex: 1;
+    min-height: 150px;
+    container-type: size;
+    padding: 0;
+    overflow: auto hidden;
+    background: #0b0d0f;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  :root[data-theme="light"] body.android .print-preview {
+    background: var(--stage);
+  }
+
+  body.android .print-preview .print-page.wide {
+    --page: 250px;
+  }
+
+  body.android .print-preview.duplex .print-page.wide {
+    --page: 184px;
+  }
+
+  body.android .print-sheet {
+    display: flex;
+    flex: 0 0 100%;
+    flex-direction: column;
+    justify-content: center;
+    scroll-snap-align: center;
+  }
+
+  body.android .print-faces {
+    gap: 3px;
+  }
+
+  /* 미리보기가 낮아지면 용지 비율을 지키며 줄인다 */
+  body.android .print-page {
+    flex-basis: min(var(--page), calc((100cqh - 56px) * var(--ratio)));
+  }
+
+  body.android .print-caption {
+    gap: 14px;
+    margin: 12px 0 0;
+    font-size: 12.5px;
+  }
+
+  body.android .print-caption span {
+    flex: none;
+  }
+
+  body.android .print-message {
+    flex: 1;
+    padding-bottom: 0;
+  }
+
+  body.android .print-panel {
+    flex: none;
+    max-height: 66%;
+    padding: 12px 16px 14px;
+  }
+
+  body.android .print-panel > h2,
+  body.android .print-doc,
+  body.android .print-total {
+    display: none;
+  }
+
+  body.android .print-printer {
+    margin-top: 0;
+  }
+
+  body.android .print-pick {
+    gap: 12px;
+    padding: 11px 13px;
+    border-radius: 8px;
+  }
+
+  body.android .print-pick b {
+    font-size: 14.5px;
+  }
+
+  body.android .print-pick small {
+    font-size: 12.5px;
+  }
+
+  body.android .print-rows {
+    margin: 4px 0 0;
+  }
+
+  body.android .print-row {
+    grid-template-columns: 66px minmax(0, 1fr);
+    min-height: 50px;
+  }
+
+  body.android .print-segments {
+    height: 38px;
+    border-radius: 8px;
+    background: var(--stage);
+  }
+
+  body.android .print-segments button {
+    border-radius: 8px;
+  }
+
+  /* 밝은 테마에서는 --stage와 고른 칸(--btn)이 거의 같은 색이라 바탕을 깔지 않는다 */
+  [data-theme="light"] body.android .print-segments {
+    background: none;
+  }
+
+  body.android .print-stepper {
+    border-radius: 8px;
+    background: var(--stage);
+  }
+
+  [data-theme="light"] body.android .print-stepper {
+    background: none;
+  }
+
+  body.android .print-stepper button {
+    width: 40px;
+    height: 40px;
+  }
+
+  body.android .print-box .print-actions {
+    margin-top: 12px;
+  }
+
+  body.android .print-box .print-actions button {
+    flex: 1;
+    height: 50px;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  /* 「프린터 선택」은 화면 하나를 다 쓴다 */
+  body.android .print-list {
+    position: fixed;
+    inset: 0;
+    max-height: none;
+    padding: var(--inset-top, 0) 0 var(--inset-bottom, 0);
+    border-radius: 0;
+    background: var(--bg);
+    box-shadow: none;
+  }
+
+  body.android .print-list > div {
+    padding: 0 16px;
+  }
+
+  body.android .print-list h3 {
+    margin: 22px 0 2px;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  body.android .print-list p {
+    margin: 12px 0;
+    color: var(--muted);
+  }
+
+  body.android .print-list > div button {
+    gap: 14px;
+    min-height: 62px;
+    padding: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
+  }
+
+  body.android .print-added {
+    border-bottom: 1px solid var(--line);
+  }
+
+  body.android .print-list > div .print-added > button {
+    border-bottom: 0;
+  }
+
+  body.android .print-list > div .print-added > .tool {
+    width: 48px;
+  }
+
+  body.android .print-list > div .icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  body.android .print-list > div button.on > .icon:last-child {
+    color: var(--accent);
+  }
+
+  body.android .print-list b {
+    font-size: 14.5px;
+  }
+
+  body.android .print-list small {
+    font-size: 12.5px;
+  }
+
+  body.android .print-jobs {
+    right: 12px;
+    bottom: calc(76px + var(--inset-bottom, 0px));
+    left: 12px;
+    width: auto;
+  }
+
+  body.android .print-job {
+    border-radius: 10px;
+  }
+
+  body.android .print-job .print-actions button {
+    height: 38px;
+    padding: 0 14px;
+    font-size: 13.5px;
+  }
+
+  body.android .print-job .print-actions button:not(.main) {
+    background: none;
+  }
+
+  body:has(.print-jobs) .toast-host {
+    right: 18px;
+  }
+}
+
+/* 가로로 든 휴대폰은 미리보기와 설정을 나란히 둔다 */
+@media (max-height: 500px) and (orientation: landscape) {
+  body.android .print-box {
+    display: grid;
+    grid-template: 50px minmax(0, 1fr) / minmax(0, 1fr) 340px;
+  }
+
+  body.android .print-box > .print-top {
+    grid-column: 1 / -1;
+  }
+
+  body.android .print-panel {
+    max-height: none;
+  }
+
+  body.android .print-preview {
+    --page: 150px;
+  }
+}
