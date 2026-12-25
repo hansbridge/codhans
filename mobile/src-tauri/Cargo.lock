@@ -1201,7 +1201,7 @@ dependencies = [
 
 [[package]]
 name = "hanseditor-mobile"
-version = "0.93.2"
+version = "0.93.3"
 dependencies = [
  "base64 0.22.1",
  "encoding_rs",

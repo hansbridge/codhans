@@ -546,13 +546,16 @@ async function createIn(dir, isDir) {
   }
 }
 
+// 휴대폰의 드라이브·고른 폴더는 지우거나 이름을 바꾸고 나면 옛 주소의 윗폴더를 알 수 없다.
+// 그래서 다시 읽을 폴더를 먼저 적어 둔다
 async function renameEntry(entry) {
   const name = await promptDialog("이름 변경", entry.name, "", "변경", {
     stemOnly: !entry.dir,
   });
   if (!name || name === entry.name) return;
+  const folder = dirname(entry.path);
   try {
-    const target = await api.renamePath(entry.path, joinPath(dirname(entry.path), name));
+    const target = await api.renamePath(entry.path, joinPath(folder, name));
     renameFavorite(entry.path, target);
     for (const doc of docs.filter(
       (item) => item.path?.toLowerCase() === entry.path.toLowerCase(),
@@ -561,7 +564,7 @@ async function renameEntry(entry) {
       doc.name = name;
     }
     renderTabs();
-    await load(dirname(entry.path));
+    await load(folder);
     selected = target;
     render();
   } catch (error) {
@@ -576,9 +579,10 @@ async function trashEntry(entry) {
     place: "휴지통으로 이동",
   });
   if (!ok) return;
+  const folder = dirname(entry.path);
   try {
     await api.trashPath(entry.path);
-    await load(dirname(entry.path));
+    await load(folder);
     render();
   } catch (error) {
     toast(`옮기지 못했어요 — ${errorText(error)}`, { tone: "danger" });
