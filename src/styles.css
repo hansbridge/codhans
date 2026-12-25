@@ -4779,23 +4779,139 @@ body.turnable .tb-turn {
   top: calc(var(--bar, 34px) + 44px);
 }
 
-/* 목차: 넓은 화면은 옆에 펴고, 좁은 화면은 쪽 위에 얹는다 */
-.pdf-outline {
+/* 쪽 목록: 넓은 칸은 문서 옆에 펴고, 좁은 칸은 문서 위에 겹친다. 휴대폰은 아래에서 올라오는 판 */
+.pdf-stage {
+  --pages: 196px;
+}
+
+.page-list {
   position: absolute;
   inset: var(--bar, 34px) auto 0 0;
-  z-index: 2;
-  overflow: auto;
-  width: 260px;
-  padding: 6px 0;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  width: var(--pages);
   border-right: 1px solid var(--line);
   background: var(--bg);
 }
 
-.pdf-outline[hidden] {
+.page-list[hidden],
+.page-grid[hidden],
+.page-outline[hidden],
+.page-shade[hidden],
+.page-tabs :is(.pager-number, .tool) {
   display: none;
 }
 
-.pdf-outline button {
+.with-pages > .pdf-scroll {
+  left: var(--pages);
+}
+
+.pdf-edit.with-pages > :is(.pe-scroll, .pe-notice, .pdf-find) {
+  margin-left: var(--pages);
+}
+
+.page-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 8px;
+}
+
+.page-tabs > button:not(.tool) {
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  font: 12.5px var(--font-ui);
+  cursor: pointer;
+}
+
+.page-tabs > button:not(.tool, :disabled):hover {
+  background: var(--hover);
+}
+
+.page-tabs > button.on {
+  color: var(--strong);
+  font-weight: 700;
+}
+
+.page-tabs > button:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.page-tabs .spacer {
+  flex: 1;
+}
+
+.page-grid,
+.page-outline {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.page-grid {
+  position: relative;
+  padding-bottom: 12px;
+}
+
+.page-card {
+  --tall: 220px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 20px 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 12px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* 길쭉한 쪽(영수증, 도면)이 목록을 다 차지하지 않게 높이를 막는다 */
+.page-paper {
+  display: block;
+  overflow: hidden;
+  width: min(100%, calc(var(--tall) * var(--ratio, 0.707)));
+  aspect-ratio: var(--ratio, 0.707);
+  outline: 1px solid var(--line);
+  background: #fff;
+}
+
+.page-paper canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.page-card:hover .page-paper {
+  outline: 2px solid var(--faint);
+}
+
+.page-card.on {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.page-card.on .page-paper {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.page-outline {
+  padding: 4px 0;
+}
+
+.page-outline button {
   display: block;
   overflow: hidden;
   width: 100%;
@@ -4811,34 +4927,105 @@ body.turnable .tb-turn {
   cursor: pointer;
 }
 
-.pdf-outline button:hover {
+.page-outline button:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.page-outline button:not(:disabled):hover {
   background: var(--hover);
 }
 
-.pdf-find:not([hidden]) ~ .pdf-outline {
+.pdf-find:not([hidden]) ~ .page-list {
   top: calc(var(--bar, 34px) + 44px);
 }
 
-@media (min-width: 840px) {
-  .with-outline .pdf-scroll {
-    left: 260px;
-  }
-}
-
-body.full .pdf-outline {
+body.full .page-list {
   top: 0;
 }
 
-.pdf-page {
-  height: 26px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: var(--text);
+/* ── PDF 막대: 쪽 이동 ── */
+
+.pdf-bar {
+  padding-left: 6px;
+}
+
+.pdf-bar .preview-address {
+  margin-left: 6px;
+}
+
+.bar-line {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: var(--line);
+}
+
+.pdf-stage.tight .pdf-wide,
+.pdf-stage.tight .bar-line {
+  display: none;
+}
+
+.pager {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.pager .tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pager-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 3px;
+  color: var(--muted);
   font: 12.5px var(--font-ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.pager-field {
+  width: calc(var(--digits, 2) * 1ch + 20px);
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--faint);
+  border-radius: 5px;
+  outline: none;
+  background: var(--hover);
+  color: var(--strong);
+  font: inherit;
+  text-align: center;
+}
+
+.pager-field:focus {
+  border-color: var(--accent);
+}
+
+/* 전체보기에서 잠시 나타나는 쪽 이동 막대 */
+.page-float {
+  position: fixed;
+  bottom: calc(24px + var(--above, 0px) + var(--inset-bottom, 0px));
+  left: 50%;
+  z-index: 68;
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--float);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.page-float[hidden] {
+  display: none;
 }
 
 .pdf-find {
@@ -4956,6 +5143,120 @@ body.full .pdf-outline {
 
   body.android .pdf-stage > .preview-bar {
     height: 44px;
+  }
+
+  /* 파일 이름은 바로 위 탭에 있어 그 자리를 쪽 이동에 쓴다 */
+  body.android .pdf-bar > :is(.file-name, .bar-line) {
+    display: none;
+  }
+
+  body.android .pdf-bar {
+    padding-left: 2px;
+  }
+
+  body.android .pdf-bar .pager {
+    margin-right: auto;
+  }
+
+  body.android .pager .tool {
+    width: 44px;
+    height: 44px;
+  }
+
+  body.android .pager-number {
+    padding: 0;
+    font-size: 14px;
+  }
+
+  body.android .pager-field {
+    height: 32px;
+  }
+
+  body.android .page-float {
+    height: 52px;
+    padding: 0 6px;
+    border-radius: 14px;
+  }
+
+  body.android .page-float .tool {
+    width: 44px;
+    height: 44px;
+  }
+
+  body.android .page-shade {
+    position: fixed;
+    inset: 0;
+    z-index: 44;
+    background: rgb(0 0 0 / 50%);
+  }
+
+  body.android .page-list {
+    position: fixed;
+    inset: auto 0 calc(60px + var(--inset-bottom, 0px));
+    z-index: 45;
+    width: auto;
+    height: min(560px, 100vh - var(--inset-top, 0px) - var(--inset-bottom, 0px) - 130px);
+    border: 0;
+    border-radius: 14px 14px 0 0;
+    background: var(--float);
+  }
+
+  /* 전체보기의 손잡이와 이동 막대보다 위 */
+  body.android.full .page-shade {
+    z-index: 69;
+  }
+
+  body.android.full .page-list {
+    z-index: 70;
+  }
+
+  /* 아래 메뉴가 없을 때(전체보기, 자판이 올라왔을 때)는 화면 끝까지 */
+  body.android:is(.full, .typing) .page-list {
+    bottom: 0;
+    padding-bottom: var(--inset-bottom, 0px);
+  }
+
+  body.android .page-tabs {
+    height: 52px;
+    padding: 0 6px 0 10px;
+  }
+
+  body.android .page-tabs > button:not(.tool) {
+    height: 40px;
+    padding: 0 12px;
+    font-size: 14.5px;
+  }
+
+  body.android .page-tabs .pager-number {
+    display: inline-flex;
+  }
+
+  body.android .page-tabs .tool {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+  }
+
+  body.android .page-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    align-content: start;
+    padding: 6px 8px 16px;
+  }
+
+  body.android .page-grid[hidden] {
+    display: none;
+  }
+
+  body.android .page-card {
+    padding: 8px 10px 6px;
+    align-content: end;
+    font-size: 13px;
+  }
+
+  body.android .page-outline button {
+    padding: 12px 18px;
+    font-size: 14px;
   }
 
   body.android.pdf-tools:not(.typing) .toast-host {
@@ -5363,6 +5664,15 @@ body.full .pdf-outline {
     padding: var(--inset-top, 0px) var(--inset-right, 0px) var(--inset-bottom, 0px) 0;
     border-top: 0;
     border-left: 1px solid var(--line);
+  }
+
+  body.android:not(.full) .page-list {
+    right: calc(64px + var(--inset-right, 0px));
+    bottom: var(--inset-bottom, 0px);
+  }
+
+  body.android .page-list {
+    height: calc(100vh - var(--inset-top, 0px) - var(--inset-bottom, 0px) - 44px);
   }
 
   body.android #cheatsheet:not([hidden]) {

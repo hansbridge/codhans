@@ -30,6 +30,29 @@ const textLook = ({ size, font = "", bold = false, align = "left", border = null
 });
 
 export class QuerySession extends SessionCore {
+  /** 문서의 목차. page는 이동할 쪽의 id(info의 pages와 같다) */
+  outline() {
+    const { api } = this.engine;
+    const { handle } = this.sources[0].doc;
+    const items = [];
+    const seen = new Set();
+    const visit = (parent, depth) => {
+      let mark = api.FPDFBookmark_GetFirstChild(handle, parent);
+      while (mark && !seen.has(mark)) {
+        seen.add(mark);
+        const dest = api.FPDFBookmark_GetDest(handle, mark);
+        const index = dest ? api.FPDFDest_GetDestPageIndex(handle, dest) : -1;
+        const target = this.state.pages.find((page) => page.src === 0 && page.index === index);
+        const title = this.engine.text((p, size) => api.FPDFBookmark_GetTitle(mark, p, size));
+        items.push({ title, depth, page: target?.uid ?? null });
+        visit(mark, depth + 1);
+        mark = api.FPDFBookmark_GetNextSibling(handle, mark);
+      }
+    };
+    visit(0, 0);
+    return items;
+  }
+
   /** 문단과 줄. auto가 false인 줄은 reason에 문단으로 묶지 않은 까닭이 있다 */
   blocks(index) {
     const live = this.page(index);

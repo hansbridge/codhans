@@ -1040,7 +1040,7 @@
 }
 
 /* 쪽 그림을 늘어놓은 화면에는 배율과 보던 쪽이 뜻이 없다 */
-.pdf-edit[data-tool="organize"] .pdf-page {
+.pdf-edit[data-tool="organize"] :is(.pager, .page-tool, .page-list) {
   display: none;
 }
 

@@ -61,6 +61,7 @@ import {
 import { initTitlebar, setTitleText } from "./titlebar.js";
 import { focusGoto } from "./goto.js";
 import { initFullscreen, toggleFull } from "./fullscreen.js";
+import { focusPageNumber } from "./pagefloat.js";
 import { applyAccent } from "./accent.js";
 import {
   toggleDocsView,
@@ -540,8 +541,24 @@ window.addEventListener(
       return;
     }
 
+    const pdf = preview.pdfControls(current());
+    if (pdf?.nav && !document.querySelector(".backdrop, .layer")) {
+      const typing = event.target.closest?.("input, textarea, select, [contenteditable]");
+      const onPdf =
+        event.target === document.body || event.target.closest?.(".pdf-stage, .page-float");
+      const moved =
+        combo === "ctrl+alt+g"
+          ? focusPageNumber()
+          : onPdf && !typing && !event.isComposing && pdf.keys?.(combo, event);
+      if (moved) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+    }
+
     // PDF·오피스 열람 화면의 찾기
-    const viewer = combo === "ctrl+f" && preview.pdfControls(current());
+    const viewer = combo === "ctrl+f" && pdf;
     if (
       viewer?.find &&
       !document.querySelector(".backdrop") &&

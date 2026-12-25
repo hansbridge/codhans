@@ -49,6 +49,19 @@
   transform-origin: 0 0;
 }
 
+/* 회전한 쪽: 글자와 링크·양식 칸을 그림과 같은 방향으로 돌린다 */
+.pdf-stage :is(.textLayer, .annotationLayer)[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.pdf-stage :is(.textLayer, .annotationLayer)[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.pdf-stage :is(.textLayer, .annotationLayer)[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
 .pdf-stage .textLayer :is(span, br) {
   position: absolute;
   color: transparent;
@@ -129,11 +142,15 @@
 .pdf-stage .spread {
   display: flex;
   justify-content: center;
-  gap: 8px;
 }
 
 .pdf-stage .spread .page {
   margin: 0 0 8px;
+}
+
+/* 폭에 맞춰도 옆으로 넘치지 않게 틈 대신 가는 선으로 두 쪽을 나눈다 */
+.pdf-stage .spread .page + .page {
+  box-shadow: -1px 0 0 rgb(0 0 0 / 18%);
 }
 
 /* 양식 입력 칸 */
@@ -177,8 +194,14 @@
   display: none;
 }
 
-.pdf-stage .annotationLayer .buttonWidgetAnnotation [data-canvas-name="checked"]:has(~ input:not(:checked)),
-.pdf-stage .annotationLayer .buttonWidgetAnnotation [data-canvas-name="unchecked"]:has(~ input:checked) {
+.pdf-stage
+  .annotationLayer
+  .buttonWidgetAnnotation
+  [data-canvas-name="checked"]:has(~ input:not(:checked)),
+.pdf-stage
+  .annotationLayer
+  .buttonWidgetAnnotation
+  [data-canvas-name="unchecked"]:has(~ input:checked) {
   display: none;
 }
 

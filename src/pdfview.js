@@ -1,10 +1,11 @@
-// 코단스 — PDF 열람: 배율, 글자 찾기, 목차, 쪽 이동, 회전, 두 쪽 보기, 양식 입력, 암호 문서 (2026-12-14, PC도 같은 화면으로 2026-12-24)
+// 코단스 — PDF 열람: 배율, 글자 찾기, 쪽 목록·목차, 쪽 이동, 회전, 두 쪽 보기, 양식 입력, 암호 문서 (2026-12-14, PC도 같은 화면으로 2026-12-24)
 // PDF를 처음 열 때만 불러온다
 import "./pdfview.css";
 import { openPdfTask, pdfErrorText, pdfjs } from "./pdfengine.js";
 import { IS_ANDROID, openLink } from "./platform.js";
-import { el, iconButton, promptDialog, setChildren } from "./ui.js";
-import { makeZoomButton, tellZoom, wheelZoom } from "./zoom.js";
+import { createPageNav } from "./pagenav.js";
+import { el, iconButton, setChildren } from "./ui.js";
+import { makeFitButton, makeZoomButton, tellZoom, wheelZoom } from "./zoom.js";
 
 const viewerParts = import("pdfjs-dist/legacy/web/pdf_viewer.mjs");
 
@@ -21,7 +22,7 @@ const middle = ([a, b]) => [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY)
  * stage 안에 PDF를 그린다. source는 { url } 또는 { data }, place는 앞서 보던 쪽, zoom은 앞서 보던 배율(없으면 폭에 맞춘다).
  * onPlace는 쪽이 바뀔 때마다, onForm은 양식 칸을 채우기 시작할 때 부르고, keepForm(바이트)에 채운 PDF를 넘긴다.
  * onForm·keepForm이 없으면 양식 칸을 채울 수 없다. print·reload·openOutside는 있는 것만 단추로 놓는다.
- * 돌려주는 것: close, controls(찾기·쪽 이동), zoomer(zoom.js), flush(채우던 양식을 바로 보관)
+ * 돌려주는 것: close, controls(찾기·쪽 이동·키), zoomer(zoom.js), flush(채우던 양식을 바로 보관)
  */
 export async function openPdf(stage, options) {
   const { source, name, place, zoom: firstZoom, onPlace, print, reload, openOutside } = options;
@@ -45,41 +46,50 @@ export async function openPdf(stage, options) {
 
   /* ── 윗줄 ── */
 
-  const tellOutline = () => document.dispatchEvent(new CustomEvent("outline-changed"));
-
-  async function jump() {
-    const wanted = Number(await promptDialog("쪽 이동", viewer.currentPageNumber, "", "이동"));
-    if (wanted) viewer.currentPageNumber = Math.max(1, Math.min(viewer.pagesCount, wanted));
-  }
-
-  const pageButton = el("button.pdf-page", { type: "button", title: "쪽 이동", onclick: jump });
-  const findBar = el("div.preview-bar.pdf-find", { hidden: true });
-  const outline = el("nav.pdf-outline", { hidden: true });
-  const outlineButton = iconButton("outline", "목차", () => {
-    outline.hidden = !outline.hidden;
-    outlineButton.classList.toggle("on", !outline.hidden);
-    tellOutline();
-    stage.classList.toggle("with-outline", !outline.hidden);
+  const nav = createPageNav(stage, {
+    scroller: container,
+    get count() {
+      return viewer.pagesCount;
+    },
+    get current() {
+      return viewer.currentPageNumber;
+    },
+    // 두 쪽 보기에서는 두 쪽씩 넘어간다
+    step: (direction) => (direction > 0 ? viewer.nextPage() : viewer.previousPage()),
+    goTo: (page) => (viewer.currentPageNumber = page),
+    size: (page) => viewer.getPageView(page - 1).viewport,
+    stamp: () => `${viewer.pagesRotation}`,
+    paint: paintPage,
   });
-  outlineButton.dataset.outline = "";
-  outlineButton.hidden = true;
+  const listButton = nav.makeToggle();
+  listButton.dataset.outline = "";
+  const pager = nav.makePager();
+  const findBar = el("div.preview-bar.pdf-find", { hidden: true });
   const spreadButton = iconButton("book", "두 쪽 보기", () => {
     viewer.spreadMode = viewer.spreadMode ? 0 : 1;
     spreadButton.classList.toggle("on", Boolean(viewer.spreadMode));
-    if (fitted) viewer.currentScaleValue = fitted;
+    if (fitted) fit(fitted);
   });
   const turnButton = iconButton("turn", "시계 방향 회전", () => {
     viewer.pagesRotation = (viewer.pagesRotation + 90) % 360;
+    if (fitted) fit(fitted);
+    nav.refresh();
   });
-  for (const button of [turnButton, spreadButton]) button.classList.add("pdf-wide");
   const zoomButton = makeZoomButton(() => zoomer);
-  const bar = el("div.preview-bar", {}, [
-    outlineButton,
+  const fitButton = makeFitButton(() => zoomer);
+  for (const button of [fitButton.button, turnButton, spreadButton]) {
+    button.classList.add("pdf-wide");
+  }
+  const bar = el("div.preview-bar.pdf-bar", {}, [
+    listButton,
     el("span.preview-address.file-name", {}, name),
-    pageButton,
+    pager.node,
     zoomButton.button,
+    el("i.bar-line"),
+    fitButton.button,
     turnButton,
     spreadButton,
+    el("i.bar-line"),
     iconButton("search", "PDF에서 찾기 (Ctrl+F)", () => toggleFind()),
     print && iconButton("printer", "인쇄", print),
     reload && iconButton("refresh", "새로고침", reload),
@@ -88,8 +98,16 @@ export async function openPdf(stage, options) {
   const loading = el("p.preview-empty", {}, "PDF를 여는 중…");
   stage.replaceChildren(bar, findBar, loading);
 
-  const showPage = () =>
-    (pageButton.textContent = `${viewer.currentPageNumber} / ${viewer.pagesCount}`);
+  /** 쪽 목록의 작은 그림 */
+  async function paintPage(number, width) {
+    const page = await pdf.getPage(number);
+    const rotation = (page.rotate + viewer.pagesRotation) % 360;
+    const scale = width / page.getViewport({ scale: 1, rotation }).width;
+    const viewport = page.getViewport({ scale, rotation });
+    const canvas = el("canvas", { width, height: Math.round(viewport.height) });
+    await page.render({ canvas, viewport }).promise;
+    return canvas;
+  }
 
   /* ── 찾기 ── */
 
@@ -140,14 +158,18 @@ export async function openPdf(stage, options) {
 
   /* ── 배율 ── */
 
-  /** 폭이나 쪽에 맞춰 둔 상태면 그 이름. 창 크기가 바뀌면 다시 맞춘다 */
-  let fitted = "page-width";
+  /**
+   * 맞춰 둔 상태의 이름. 창이나 목록 때문에 폭이 바뀌면 다시 맞춘다.
+   * auto는 손대지 않은 처음 배율로, 폭에 맞추되 PC에서는 100%를 넘기지 않는다
+   */
+  let fitted = "auto";
   let pinch = null;
   let lastTap = 0;
 
   const fit = (how = "page-width") => {
     fitted = how;
-    viewer.currentScaleValue = how;
+    viewer.currentScaleValue = how === "auto" ? "page-width" : how;
+    if (how === "auto" && !IS_ANDROID && viewer.currentScale > 1) viewer.currentScale = 1;
   };
 
   const zoomer = {
@@ -168,6 +190,9 @@ export async function openPdf(stage, options) {
       { label: "폭에 맞춤", run: () => fit() },
       { label: "쪽에 맞춤", run: () => fit("page-fit") },
     ],
+    get fitsWidth() {
+      return fitted === "page-width" || (fitted === "auto" && zoomer.value !== 1);
+    },
     /** 다시 열 때 이어 갈 배율 */
     get kept() {
       return fitted || viewer.currentScale;
@@ -175,6 +200,7 @@ export async function openPdf(stage, options) {
   };
   eventBus.on("scalechanging", () => {
     zoomButton.update();
+    fitButton.update();
     tellZoom();
   });
   container.addEventListener(
@@ -228,8 +254,13 @@ export async function openPdf(stage, options) {
 
   // 화면을 돌리거나 폴더블을 펴면 폭을 다시 맞추고 보던 쪽을 지킨다
   let width = 0;
+  let begun = false;
   const resized = new ResizeObserver(() => {
     if (!viewer.pagesCount || !container.clientWidth || container.clientWidth === width) return;
+    if (!begun) {
+      begin();
+      return;
+    }
     width = container.clientWidth;
     // 폭을 맞추면 pdf.js가 보던 자리(쪽 안의 높이까지)를 지킨다
     if (fitted) fit(fitted);
@@ -270,25 +301,16 @@ export async function openPdf(stage, options) {
   /* ── 목차 ── */
 
   async function fillOutline() {
-    const items = await pdf.getOutline();
-    if (!items?.length) return;
-    const rows = [];
-    const add = (list, depth) => {
-      for (const item of list) {
-        const row = el("button", { type: "button", title: item.title }, item.title);
-        row.style.paddingLeft = `${26 + depth * 14}px`;
-        row.addEventListener("click", () => {
-          if (item.dest) linkService.goToDestination(item.dest);
-          else if (item.url) openLink(item.url);
-        });
-        rows.push(row);
-        add(item.items, depth + 1);
-      }
-    };
-    add(items, 0);
-    outline.replaceChildren(...rows);
-    outlineButton.hidden = false;
-    tellOutline();
+    const flat = (list, depth) =>
+      list.flatMap(({ title, dest, url, items }) => [
+        {
+          title,
+          depth,
+          go: () => (dest ? linkService.goToDestination(dest) : url && openLink(url)),
+        },
+        ...flat(items, depth + 1),
+      ]);
+    nav.setOutline(flat((await pdf.getOutline()) ?? [], 0));
   }
 
   /* ── 열기 ── */
@@ -297,6 +319,7 @@ export async function openPdf(stage, options) {
   const close = () => {
     clearTimeout(formTimer);
     resized.disconnect();
+    nav.close();
     viewer.setDocument(null);
     task.destroy();
   };
@@ -309,27 +332,30 @@ export async function openPdf(stage, options) {
     throw new Error(pdfErrorText(error));
   }
 
-  stage.replaceChildren(bar, findBar, outline, container);
-  eventBus.on("pagesinit", () => {
+  /** 처음 배율과 자리. 읽는 동안 다른 탭으로 갔으면 폭을 알 수 없어, 돌아와 보일 때 정한다 */
+  function begin() {
+    if (!container.clientWidth) return;
+    begun = true;
+    nav.start();
     width = container.clientWidth;
     if (typeof firstZoom === "number") {
       fitted = null;
       viewer.currentScale = firstZoom;
     } else {
-      fit(firstZoom);
-      // 넓은 화면에서는 100%보다 크게 벌리지 않는다
-      if (!firstZoom && !IS_ANDROID && viewer.currentScale > 1) {
-        fitted = null;
-        viewer.currentScale = 1;
-      }
+      fit(firstZoom || "auto");
     }
     if (place > 1 && place <= pdf.numPages) viewer.currentPageNumber = place;
     // pdf.js는 첫 쪽의 윗변에 맞춰 두어 그 위 여백이 가려진다
     else requestAnimationFrame(() => (container.scrollTop = 0));
-    showPage();
-  });
+    nav.refresh();
+  }
+
+  stage.replaceChildren(bar, findBar, ...nav.parts, container);
+  eventBus.on("pagesinit", begin);
+  // 쪽마다 크기가 다른 문서는 다 읽은 뒤에야 비율을 안다
+  eventBus.on("pagesloaded", nav.refresh);
   eventBus.on("pagechanging", ({ pageNumber }) => {
-    showPage();
+    nav.update();
     onPlace(pageNumber);
   });
   viewer.setDocument(pdf);
@@ -337,5 +363,5 @@ export async function openPdf(stage, options) {
   resized.observe(container);
   watchForm();
   fillOutline().catch(() => {});
-  return { close, flush, zoomer, controls: { find: toggleFind, jump } };
+  return { close, flush, zoomer, controls: { find: toggleFind, nav, pager, keys: nav.keys } };
 }

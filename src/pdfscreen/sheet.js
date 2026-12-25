@@ -26,8 +26,11 @@ export function createSheet(
   const byId = new Map();
   let pages = [];
   let zoom = 1;
-  let fitted = false;
+  /** 맞춰 둔 상태(page-width, auto). auto는 손대지 않은 처음 배율로, 100%를 넘기지 않는다 */
+  let fitted = null;
   let current = 0;
+  /** 골라서 간 쪽. 한 화면에 여러 쪽이 보여도 이 쪽을 보고 있는 쪽으로 친다 */
+  let chosen = null;
   let settleTimer = 0;
 
   /* ── 쪽 늘어놓기 ── */
@@ -99,6 +102,12 @@ export function createSheet(
     const canvas = el("canvas", { width, height });
     canvas.getContext("2d").putImageData(new ImageData(rgba, width, height), 0, 0);
     return canvas;
+  }
+
+  /** 쪽 목록의 작은 그림 */
+  function thumb(index, width) {
+    const page = pages[index];
+    return paint(page, { scale: width / page.width });
   }
 
   async function drawPage(page) {
@@ -173,12 +182,22 @@ export function createSheet(
     settleTimer = setTimeout(() => {
       for (let index = first; index <= last; index++) if (pages[index]) drawDetail(pages[index]);
     }, 140);
-    const middle = scroller.scrollTop + scroller.clientHeight / 2;
-    const seen = pages.findLastIndex(({ node }) => node.offsetTop <= middle);
+    const seen = seenPage();
     if (seen !== current && seen >= 0) {
       current = seen;
       onPage(seen);
     }
+  }
+
+  function seenPage() {
+    const top = scroller.scrollTop;
+    const bottom = top + scroller.clientHeight;
+    const middle = pages.findLastIndex(({ node }) => node.offsetTop <= (top + bottom) / 2);
+    const node = pages[chosen]?.node;
+    const whole = node && node.offsetTop >= top && node.offsetTop + node.offsetHeight <= bottom;
+    if (whole || middle === chosen) return chosen;
+    chosen = null;
+    return middle;
   }
 
   /* ── 자리와 좌표 ── */
@@ -214,7 +233,10 @@ export function createSheet(
 
   function goTo(index) {
     const page = pages[Math.max(0, Math.min(pages.length - 1, index))];
-    if (page) scroller.scrollTop = page.node.offsetTop - 12;
+    if (!page) return;
+    scroller.scrollTop = page.node.offsetTop - 12;
+    chosen = page.index;
+    draw();
   }
 
   /** 그 자리가 보이지 않으면 보이게 한다 */
@@ -253,16 +275,16 @@ export function createSheet(
   }
 
   function setZoom(next, origin) {
-    fitted = false;
+    fitted = null;
     applyZoom(next, origin);
   }
 
-  function fitWidth() {
+  function fitWidth(how = "page-width") {
     const widest = Math.max(...pages.map(({ width }) => width));
     if (!scroller.clientWidth || !Number.isFinite(widest)) return;
     const room = scroller.clientWidth - (scroller.clientWidth < 700 ? 16 : 64);
+    fitted = how;
     applyZoom(room / (widest * PX_PER_PT));
-    fitted = true;
   }
 
   function fitPage() {
@@ -282,11 +304,14 @@ export function createSheet(
     },
     set: setZoom,
     fits: [
-      { label: "폭에 맞춤", run: fitWidth },
+      { label: "폭에 맞춤", run: () => fitWidth() },
       { label: "쪽에 맞춤", run: fitPage },
     ],
     get kept() {
-      return fitted ? "page-width" : zoom;
+      return fitted || zoom;
+    },
+    get fitsWidth() {
+      return fitted === "page-width" || (fitted === "auto" && zoom !== 1);
     },
   };
 
@@ -294,9 +319,14 @@ export function createSheet(
   function startZoom(kept) {
     if (typeof kept === "number") return applyZoom(kept);
     if (kept === "page-width") return fitWidth();
+    fitAuto();
+  }
+
+  function fitAuto() {
     const widest = Math.max(...pages.map(({ width }) => width)) * PX_PER_PT;
-    if (widest + 40 > scroller.clientWidth) fitWidth();
-    else applyZoom(1);
+    if (widest + 40 > scroller.clientWidth) return fitWidth("auto");
+    fitted = "auto";
+    applyZoom(1);
   }
 
   /* ── 두 손가락 확대와 Ctrl+휠 ── */
@@ -317,7 +347,7 @@ export function createSheet(
   let width = 0;
   const resized = new ResizeObserver(() => {
     if (!scroller.clientWidth) return;
-    if (fitted && scroller.clientWidth !== width) fitWidth();
+    if (fitted && scroller.clientWidth !== width) startZoom(fitted);
     width = scroller.clientWidth;
     draw();
   });
@@ -348,6 +378,7 @@ export function createSheet(
     page: (index) => pages[index],
     canvas: (index) => pages[index]?.canvas,
     pinching,
+    thumb,
     get scale() {
       return scaleNow();
     },

@@ -29,6 +29,8 @@ const DEFAULTS = {
   splitRatio: 0.5,
   markdownZoom: 1,
   manualShown: false,
+  pageList: false,
+  pageListTab: "pages",
   printerPick: "",
   printerChoice: {},
   printerKnown: {},

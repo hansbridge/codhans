@@ -213,6 +213,7 @@ async function openFolderPicker(near) {
     }
     return null;
   }
+  favGranted = await docfiles.grantedSet().catch(() => favGranted);
   if (!isPhoneRoot(picked)) pushRecentFolder(picked);
   // 구글 드라이브 폴더는 「구글 드라이브」 묶음에 모아 드라이브 맨 위처럼 쓰게 한다
   if (drive.isDriveFolder(picked)) addToGroup(picked, DRIVE_GROUP, "구글 드라이브");
@@ -1063,6 +1064,7 @@ function favRow(spec, target, props, children) {
 /** 즐겨찾기 줄 옆의 「어디에 있는지」. 휴대폰 맨 위는 내부 이름이 「0」이라 「휴대폰」으로 쓴다 */
 function parentLabel(path) {
   const parent = dirname(path);
+  if (!parent && isUri(path)) return docfiles.providerName(path);
   return isPhoneRoot(parent) ? "휴대폰" : basename(parent);
 }
 

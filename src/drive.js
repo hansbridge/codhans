@@ -10,8 +10,8 @@ const ACCOUNT_KEY = "hb-drive-account";
 const KEEP_ITEMS = 3000;
 
 /**
- * 드라이브 로그인을 보여 줄 판인가. 구글 심사를 마치기 전에는 등록한 시험 계정만 로그인할 수 있어,
- * 도구/안드로이드빌드.mjs에 --drive를 준 판에서만 켠다
+ * 드라이브 로그인을 보여 줄 판인가. 구글에 등록한 서명이 플레이판 것이라,
+ * 도구/안드로이드빌드.mjs에 --drive를 준 플레이판에서만 켠다
  */
 export const LOGIN_READY = typeof __DRIVE_LOGIN__ !== "undefined" && __DRIVE_LOGIN__;
 
@@ -29,6 +29,10 @@ const pathOf = (id) => PREFIX + id;
 const items = new Map(Object.entries(JSON.parse(localStorage.getItem(STORE_KEY) || "{}")));
 let rootId = localStorage.getItem(ROOT_KEY) || "";
 let saveTimer = null;
+
+// 드라이브는 휴지통으로 옮긴 직후 목록을 물으면 그 파일을 잠시 더 준다. 그동안 목록에서 뺀다
+const TRASHED_MS = 60 * 1000;
+const trashed = new Set();
 
 function persist() {
   clearTimeout(saveTimer);
@@ -141,7 +145,10 @@ export async function listDir(path) {
   const folder = idOf(path);
   const { entries } = await ed("driveList", { folder });
   if (folder === "computers") return listComputers(entries);
-  return entries.map((entry) => remember(entry, folder)).sort(byFolderThenName);
+  return entries
+    .filter((entry) => !trashed.has(entry.id))
+    .map((entry) => remember(entry, folder))
+    .sort(byFolderThenName);
 }
 
 /* ── 컴퓨터: 흔한 이름은 바로 찾고, 이름을 바꾼 컴퓨터는 일주일에 한 번 뒤에서 전체를 훑어 기억한다 ── */
@@ -172,7 +179,7 @@ async function scanComputers() {
 
 export async function search(query, limit) {
   const { entries } = await ed("driveSearch", { query, limit });
-  return entries.map((entry) => remember(entry));
+  return entries.filter((entry) => !trashed.has(entry.id)).map((entry) => remember(entry));
 }
 
 /** 이름을 모르는 윗폴더를 위로 차례로 물어 채운다. 찾은 파일의 위치(폴더 › 폴더)와 옆 파일 찾기에 쓴다 */
@@ -299,7 +306,10 @@ export async function rename(from, target) {
 }
 
 export async function trash(path) {
-  await ed("driveTrash", { id: idOf(path) });
-  items.delete(idOf(path));
+  const id = idOf(path);
+  await ed("driveTrash", { id });
+  trashed.add(id);
+  setTimeout(() => trashed.delete(id), TRASHED_MS);
+  items.delete(id);
   persist();
 }

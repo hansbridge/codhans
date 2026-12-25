@@ -2,7 +2,7 @@
 import { PdfEditError } from "./errors.js";
 
 const METHODS = [
-  ...["info", "render", "blocks", "objects", "tables", "annotations", "hit"],
+  ...["info", "outline", "render", "blocks", "objects", "tables", "annotations", "hit"],
   ...["editText", "deleteText", "addText", "mergeText", "splitText"],
   ...["move", "resize", "rotate", "transform", "remove", "addShape", "styleShape"],
   ...["addImage", "replaceImage", "cropImage", "exportImage"],

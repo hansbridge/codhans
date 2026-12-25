@@ -12,6 +12,7 @@ import { showSideTab } from "./sidebar.js";
 import { closeCheatsheet, toggleCheatsheet } from "./toolbar.js";
 import { isTerminalOpen, toggleTerminal } from "./terminal.js";
 import { hide as hideDocsView, isDocsViewOpen } from "./agentdocs.js";
+import { initPageFloat, showPageFloat } from "./pagefloat.js";
 import { printDoc } from "./print/entry.js";
 import { el, icon, setChildren } from "./ui.js";
 import { openZoomPanel } from "./zoom.js";
@@ -31,7 +32,7 @@ const SLIDE_PX = 8;
 
 /** Esc·뒤로 가기가 먼저 닫는 것들 */
 const OPEN_ON_TOP =
-  ".backdrop, .print-window, .layer, .iv, .vault, .jump-box, .goto:focus-within, .goto.open, .cm-panel.cm-search, .pdf-find:not([hidden])";
+  ".backdrop, .print-window, .layer, .iv, .vault, .jump-box, .goto:focus-within, .goto.open, .cm-panel.cm-search, .pdf-find:not([hidden]), .page-shade:not([hidden])";
 
 export const isFull = () => body.classList.contains("full");
 
@@ -232,7 +233,12 @@ function railItems(doc) {
   if (pdf) {
     items.push(
       { label: "찾기", icon: "findInFile", close: true, run: pdf.find },
-      { label: "쪽 이동", icon: "jumpPage", close: true, run: pdf.jump },
+      {
+        label: "쪽 이동",
+        icon: "jumpPage",
+        close: true,
+        run: () => showPageFloat({ focus: true }) || pdf.jump(),
+      },
     );
   }
   const zoomer = preview.zoomer(doc);
@@ -417,6 +423,7 @@ function watchOutside() {
 
 export function initFullscreen() {
   body.append(edge, rail, grips.left, grips.right);
+  initPageFloat(() => toggleFull(false));
   const print = el(
     "button.full-button.print-button",
     { type: "button", title: "인쇄 (Ctrl+P)", onclick: () => printDoc() },

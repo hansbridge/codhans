@@ -3,7 +3,8 @@ import "./pdfscreen.css";
 import { errorText } from "../api.js";
 import { toBlob } from "./picture.js";
 import { isPhone } from "../platform.js";
-import { closeLayer, el, icon, iconButton, menu, menuAt, promptDialog, toast } from "../ui.js";
+import { createPageNav } from "../pagenav.js";
+import { closeLayer, el, icon, iconButton, menu, menuAt, toast } from "../ui.js";
 import {
   barButton,
   colorButton,
@@ -24,7 +25,7 @@ import { createScan } from "./scan.js";
 import { createSelection } from "./select.js";
 import { createSheet } from "./sheet.js";
 import { openSigns } from "./sign.js";
-import { makeZoomButton, openZoomPanel, stepZoom, tellZoom } from "../zoom.js";
+import { makeFitButton, makeZoomButton, openZoomPanel, stepZoom, tellZoom } from "../zoom.js";
 
 const TOOLS = {
   select: { label: "선택", icon: "pointer" },
@@ -85,20 +86,21 @@ export function createScreen(stage, desk, host) {
   /** 페이지 정리는 쪽을 작은 그림으로 늘어놓은 화면이라 배율이 없다 */
   const zoomerNow = () => (tool === "organize" ? null : sheet.zoomer);
   const zoomButton = makeZoomButton(zoomerNow);
-  const pageText = el("button.pdf-page", { type: "button", title: "쪽 이동", onclick: jump });
+  const fitButton = makeFitButton(() => sheet.zoomer);
+  fitButton.button.classList.add("pdf-wide", "page-tool");
   const phoneTools = el("div.pe-phone-tools", {}, [
     iconButton("undo", "실행 취소", undo),
     iconButton("redo", "다시 실행", redo),
     iconButton("save", "저장", () => host.save()),
     iconButton("more", "더 보기", (event) => menuAt(event.currentTarget, moreItems())),
   ]);
-  const status = el("div.preview-bar.pe-status", {}, [
+  const status = el("div.preview-bar.pdf-bar.pe-status", {}, [
     el("span.preview-address.file-name", {}, doc.name),
     counts,
     options,
     el("span.spacer"),
-    pageText,
     zoomButton.button,
+    fitButton.button,
     phoneTools,
   ]);
   const notice = el("div.notice.pe-notice", { hidden: true });
@@ -106,17 +108,38 @@ export function createScreen(stage, desk, host) {
 
   const sheet = createSheet(pdf, {
     onPage(index) {
-      showPlace();
+      nav.update();
       host.onPage(index + 1);
       showCounts();
     },
     onZoom: () => {
       zoomButton.update();
+      fitButton.update();
       tellZoom();
       bar.follow();
     },
     onDrawn: (index) => outline(index),
   });
+  const nav = createPageNav(stage, {
+    scroller: sheet.scroller,
+    get count() {
+      return sheet.count;
+    },
+    get current() {
+      return sheet.current + 1;
+    },
+    step: (direction) => sheet.goTo(sheet.current + direction),
+    goTo: (page) => sheet.goTo(page - 1),
+    size: (page) => sheet.page(page - 1),
+    stamp: (page) => `${sheet.page(page - 1)?.id}:${sheet.page(page - 1)?.stamp}`,
+    paint: (page, width) => sheet.thumb(page - 1, width),
+  });
+  const listButton = nav.makeToggle();
+  listButton.classList.add("page-tool");
+  listButton.dataset.outline = "";
+  const pager = nav.makePager();
+  status.prepend(listButton);
+  status.insertBefore(pager.node, zoomButton.button);
   const bar = createBar(stage, sheet);
   sheet.scroller.addEventListener("scroll", bar.follow, { passive: true });
 
@@ -153,11 +176,9 @@ export function createScreen(stage, desk, host) {
 
   const scan = createScan({ stage, pdf, sheet, attempt, tell, checks: host.checks });
 
-  stage.prepend(status, notice, find.node, sheet.scroller, organizer.node, strip);
+  stage.prepend(status, notice, find.node, ...nav.parts, sheet.scroller, organizer.node, strip);
 
   /* ── 상태 줄 ── */
-
-  const showPlace = () => (pageText.textContent = `${sheet.current + 1} / ${sheet.count}`);
 
   async function showCounts(total, picked) {
     if (tool === "organize") {
@@ -177,11 +198,6 @@ export function createScreen(stage, desk, host) {
       .map((part) => part.join(" "))
       .join(" · ");
     offerRecognition(index, blocks, objects);
-  }
-
-  async function jump() {
-    const wanted = Number(await promptDialog("쪽 이동", sheet.current + 1, "", "이동"));
-    if (wanted) sheet.goTo(wanted - 1);
   }
 
   let noticeTimer = 0;
@@ -388,6 +404,7 @@ export function createScreen(stage, desk, host) {
     if (organizing !== (tool === "organize")) {
       scan.close();
       if (organizing) find.close();
+      listButton.hidden = organizing;
       organizer.show(organizing, info, sheet.current);
       sheet.scroller.hidden = organizing;
     }
@@ -399,6 +416,7 @@ export function createScreen(stage, desk, host) {
     if (!organizing) sheet.draw();
     showTools();
     showCounts(info.pages.length, 1);
+    document.dispatchEvent(new CustomEvent("outline-changed"));
   }
 
   const toolButton = (name) => {
@@ -1291,7 +1309,8 @@ export function createScreen(stage, desk, host) {
       SELECTION_KEYS[combo]();
       return true;
     }
-    return false;
+    if (typing || selection.current || tool === "organize") return false;
+    return nav.keys(combo, event);
   }
 
   /* ── 연결 ── */
@@ -1316,7 +1335,8 @@ export function createScreen(stage, desk, host) {
     info = next;
     sheet.layout(next);
     organizer.layout(next);
-    showPlace();
+    nav.refresh();
+    showOutline();
     find.refresh();
     scan.draw();
     showTools();
@@ -1325,15 +1345,36 @@ export function createScreen(stage, desk, host) {
     }
   });
 
+  let bookmarks = [];
+  /** 목차 줄을 지금의 쪽 순서에 잇는다. 삭제한 쪽을 가리키는 줄은 누르지 못한다 */
+  function showOutline() {
+    const places = new Map(info.pages.map(({ id }, index) => [id, index]));
+    nav.setOutline(
+      bookmarks.map(({ title, depth, page }) => ({
+        title,
+        depth,
+        go: places.has(page) ? () => sheet.goTo(places.get(page)) : null,
+      })),
+    );
+  }
+
+  async function readOutline() {
+    bookmarks = await pdf.outline();
+    showOutline();
+  }
+
   function start() {
     if (started) return sheet.draw();
     started = true;
+    nav.start();
     sheet.layout(info);
     sheet.startZoom(host.zoom);
     sheet.goTo((host.page || 1) - 1);
-    showPlace();
+    nav.refresh();
     useTool(isAllowed("text") ? "text" : "select");
     scan.recall();
+    // 목차를 못 읽어도 쪽 목록은 쓸 수 있다
+    readOutline().catch(() => {});
   }
 
   const api = {
@@ -1351,7 +1392,14 @@ export function createScreen(stage, desk, host) {
     get zoomer() {
       return zoomerNow();
     },
-    controls: { find: openFind, jump },
+    controls: {
+      find: openFind,
+      pager,
+      // 페이지 정리는 쪽을 모두 펼친 화면이라 쪽 이동을 쉰다
+      get nav() {
+        return tool === "organize" ? null : nav;
+      },
+    },
     get page() {
       return sheet.current + 1;
     },
@@ -1373,6 +1421,7 @@ export function createScreen(stage, desk, host) {
       find.close();
       scan.close();
       organizer.close();
+      nav.close();
       sheet.close();
     },
   };

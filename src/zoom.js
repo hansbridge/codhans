@@ -155,6 +155,19 @@ function makeField(find, { onDone = () => {} } = {}) {
   return { field, show };
 }
 
+/* ── 한 번에 폭에 맞추기. 이미 맞춰져 있으면 쪽에 맞춘다 ── */
+
+export function makeFitButton(find) {
+  const fitted = () => Boolean(find()?.fitsWidth);
+  const button = iconButton("fitWidth", "폭에 맞춤", () => {
+    const [toWidth, toPage] = find().fits;
+    (fitted() ? toPage : toWidth).run();
+    update();
+  });
+  const update = () => (button.title = fitted() ? "쪽에 맞춤" : "폭에 맞춤");
+  return { button, update };
+}
+
 /* ── 자주 쓰는 배율과 맞춤 ── */
 
 function quickButtons(find, after) {

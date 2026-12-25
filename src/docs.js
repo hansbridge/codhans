@@ -780,6 +780,9 @@ export function setDirty(doc, on) {
 
 function replaceDocText(doc, text) {
   const normalized = text.replace(/\r\n?/g, "\n");
+  // 드라이브는 이름만 바꿔도 수정 시각이 달라진다. 글이 그대로면 건드리지 않는다
+  if (!doc.dirty && normalized === doc.savedText) return false;
+
   if (doc.home) {
     const places = showing(doc).map(({ view }) => ({
       view,
@@ -803,20 +806,24 @@ function replaceDocText(doc, text) {
   }
   doc.savedText = normalized;
   doc.dirty = false;
+  return true;
 }
 
+/** 다시 읽어 글이 달라졌으면 true */
 export async function reloadFromDisk(doc) {
   try {
     const file = await api.readText(doc.path, doc.encoding === "EUC-KR" ? "EUC-KR" : null);
-    replaceDocText(doc, file.text);
+    const changed = replaceDocText(doc, file.text);
     doc.mtime = file.mtime;
     doc.encoding = file.encoding;
     doc.saved = { ...doc.saved, encoding: file.encoding };
     doc.externalChange = null;
     renderTabs();
     emit("reloaded", doc);
+    return changed;
   } catch (error) {
     toast(`다시 읽지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    return false;
   }
 }
 
@@ -833,8 +840,8 @@ async function checkExternalChanges() {
       doc.externalChange = 0;
       emit("external", doc);
     } else if (!doc.dirty) {
-      await reloadFromDisk(doc);
-      if (doc === active)
+      const changed = await reloadFromDisk(doc);
+      if (changed && doc === active)
         toast("외부에서 변경된 내용을 다시 불러왔어요", {
           action: () => undo(getView()),
           actionLabel: "실행 취소",

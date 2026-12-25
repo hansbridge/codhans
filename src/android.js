@@ -53,7 +53,11 @@ function renderNav() {
   const outline = viewOnly ? viewerOutline() : null;
   const editable = !viewOnly || active?.kind === "pdf";
   const button = (iconName, label, on, onclick, disabled = false) =>
-    el(`button${on ? ".on" : ""}`, { type: "button", onclick, disabled }, [icon(iconName), label]);
+    el(
+      `button${on ? ".on" : ""}`,
+      { type: "button", onclick, disabled, dataset: { nav: iconName } },
+      [icon(iconName), label],
+    );
 
   nav.replaceChildren(
     button("folder", "파일", panel && tab !== "outline", () => setPanel(panel ? null : "files")),
@@ -120,7 +124,7 @@ async function applyInsets() {
 
 /** Esc로 닫히는 것들. 위에 뜬 것부터 */
 const ESCAPABLE =
-  ".backdrop, .print-window, .iv, .layer, .vault, .goto.open .goto-input, .jump-box input, .pdf-find:not([hidden]) input, .dv-menu:not([hidden]), .dv-search:not([hidden]) input";
+  ".backdrop, .print-window, .iv, .layer, .vault, .page-shade:not([hidden]), .goto.open .goto-input, .jump-box input, .pdf-find:not([hidden]) input, .dv-menu:not([hidden]), .dv-search:not([hidden]) input";
 
 /** 안드로이드 「뒤로 가기」: 맨 위에 열린 것 하나를 닫고, 닫을 것이 없으면 앱을 뒤로 보낸다 */
 function goBack({ canGoBack }) {
