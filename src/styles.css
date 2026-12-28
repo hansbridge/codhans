@@ -18,6 +18,8 @@
   --muted: #8b939e;
   --faint: #59606a;
   --line: #252a31;
+  --guide: #2c3137;
+  --guide-on: #4c535c;
   --hover: #1e2228;
   /* 현재 줄 색은 비쳐야 한다 — 편집기는 선택 색을 줄 뒤에 그려서, 불투명하면 그 줄의 선택이 가려진다 */
   --active-line: rgba(255, 255, 255, 0.025);
@@ -59,6 +61,8 @@
   --muted: #646b73;
   --faint: #a2a8ae;
   --line: #e6e4e1;
+  --guide: #d9d6d2;
+  --guide-on: #a9a39c;
   --hover: #f1f0ee;
   --active-line: rgba(0, 0, 0, 0.025);
   --selected-row: #e8f0fb;

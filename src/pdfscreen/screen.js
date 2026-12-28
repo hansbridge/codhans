@@ -748,6 +748,10 @@ export function createScreen(stage, desk, host) {
       event.preventDefault();
       return selection.drag(event);
     }
+    if (caret.onHandle(event)) {
+      event.preventDefault();
+      return caret.widen(event);
+    }
     if (!point) {
       caret.close();
       return selection.clear();
@@ -830,7 +834,7 @@ export function createScreen(stage, desk, host) {
   /** 손가락: 화면을 넘기지 않고 뗐을 때만 click이 온다 */
   function onClick(event) {
     if (event.pointerType !== "touch" || marks.press[tool] || cropping) return;
-    if (event.target.closest(".pe-grip, .pe-select, .pe-textbox")) return;
+    if (event.target.closest(".pe-grip, .pe-select, .pe-handle, .pe-textbox")) return;
     const point = sheet.pointAt(event);
     if (!point) return;
     if (

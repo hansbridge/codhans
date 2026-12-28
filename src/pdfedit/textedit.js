@@ -15,6 +15,8 @@ import {
 const IMAGE = 3;
 const isSpace = (char) => /\s/.test(char);
 const isBreak = (char) => char === "\n" || char === "\r";
+/** 글자 없이 띄우기만 한 자리가 띄어쓰기로 읽히는 최소 폭(em) */
+const LEAST_GAP = 0.22;
 const PLAIN = { face: undefined, code: undefined, thin: false, marked: false };
 const anchor = (c) => c.x ?? c.x0;
 
@@ -164,7 +166,10 @@ export class TextTool {
     const width = this.codeWidth(style, font, code, source);
     // 글꼴의 글자표와 다르게 읽히던 글자는 표식을 달아야 저장한 뒤에도 같은 글자로 읽힌다
     const marked = font.charOf(code.code) !== char;
-    if (marked && isSpace(char)) return { blank: true, width };
+    // 원본에서 공백으로 읽히던 코드는 글자표에 없어도 다시 공백으로 읽힌다
+    if (marked && isSpace(char)) {
+      return same ? { code: code.code, length: code.length, width } : { blank: true, width };
+    }
     return { code: code.code, length: code.length, width, marked };
   }
 
@@ -204,7 +209,10 @@ export class TextTool {
         continue;
       }
       const glyph = c.replaced ? null : this.ownGlyph(c.char, c.style, c.slot?.source);
-      if (glyph) Object.assign(c, PLAIN, glyph);
+      const missing = isSpace(c.char) && !c.replaced && !c.style.wanted && (glyph?.blank ?? true);
+      const lent = missing && this.lendSpace(c, block);
+      if (lent) Object.assign(c, PLAIN, lent);
+      else if (glyph) Object.assign(c, PLAIN, glyph);
       else if (isSpace(c.char) && !c.style.wanted && !c.replaced) {
         Object.assign(c, { blank: true, face: undefined, width: 280 });
       } else {
@@ -254,10 +262,28 @@ export class TextTool {
     return rest;
   }
 
+  /**
+   * 글꼴에 공백이 없으면 문단이나 쪽의 다른 공백을 빌려 쓴다. 자리만 띄우면 저장한 파일에서
+   * 띄어쓰기가 검색·복사되지 않는다
+   */
+  lendSpace(c, block) {
+    const isReal = (item) => item.char === " " && this.reading.glyphOf(item);
+    const own = block?.lines.flatMap((line) => line.chars).find(isReal);
+    const source = own ?? (this.pageSpace ??= this.reading.input.chars.find(isReal) ?? null);
+    if (!source) return null;
+    const lender = this.styleOf(source);
+    const glyph = this.ownGlyph(" ", lender, source);
+    if (!glyph || glyph.blank) return null;
+    const { after, color, rgba, size, linear } = c.style;
+    c.style = this.share({ ...lender, after, color, rgba, size, linear });
+    return glyph;
+  }
+
   measure(c, { tracking, space }, block) {
     const size = visibleSize(c.style);
     const own = (c.width * this.runSize(c.style)) / 1000;
     c.natural = isSpace(c.char) && space != null ? space * size : own + tracking * size;
+    if (c.blank) c.natural = Math.max(c.natural, (LEAST_GAP - Math.min(0, tracking)) * size);
     const measured = c.changed ? null : block?.widths?.[c.from];
     c.advance = measured ?? c.natural;
   }
@@ -299,7 +325,10 @@ export class TextTool {
     const fresh = lines.filter((l) => !kept.has(l.row)).flatMap((l) => l.chars);
     const removed = this.clearLines(draft, block, kept);
     const members = new Set();
-    for (const item of buildItems(fresh, block.frame)) members.add(draft.add(item));
+    const after = this.placeOf(fresh);
+    for (const item of buildItems(fresh, block.frame)) {
+      members.add(draft.add(after === undefined ? item : { ...item, after }));
+    }
     for (const row of kept) {
       for (const c of block.lines[row].chars) members.add(this.reading.ownerOf(c));
     }
@@ -324,6 +353,18 @@ export class TextTool {
     const absent = others.filter((c) => !c.matched && !isSpace(c.char));
     const missing = [...new Set(absent.map((c) => c.char))].join("");
     return { members, substitutes, missing, lines: lines.length };
+  }
+
+  /**
+   * 다시 쓴 글이 쪽의 개체 순서에서 들어갈 자리. 글자마다 흩어 놓으면 저장한 파일에서 글이 다른
+   * 순서로 읽혀 검색·복사가 어긋난다
+   */
+  placeOf(chars) {
+    const first = chars.find((c) => c.slot?.source);
+    if (!first) return undefined;
+    const owner = this.reading.ownerOf(first.slot.source);
+    const item = this.items.get(owner);
+    return item ? item.after : owner;
   }
 
   /** 문단이 아닌 줄은 칸이나 쪽의 오른쪽 끝에 닿을 때만 줄을 나눈다 */

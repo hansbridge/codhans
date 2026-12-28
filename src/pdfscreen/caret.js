@@ -1,5 +1,6 @@
 // 코단스 — PDF 본문 글자를 그 자리에서 고치기: 커서·선택 영역·한글 조합. 글 모양은 엔진이 그린 쪽을 그대로 보인다 (2026-12-24)
 import { el } from "../ui.js";
+import { canWiden, dragWidth, setWidth, widthHandles, wrapBox } from "./textwidth.js";
 
 /** 이만큼 쉬었다 치면 실행 취소가 새로 나뉜다 */
 const TYPING_BREAK_MS = 1200;
@@ -106,7 +107,8 @@ export function createCaret({ pdf, sheet, attempt, onState, onSubstitute, onOver
     "aria-label": "본문 글자",
   });
   const mark = el("div.pe-caret");
-  const frame = el("div.pe-editing");
+  const handles = widthHandles();
+  const frame = el("div.pe-editing", {}, handles);
   const shades = el("div.pe-shades");
 
   /* ── 선택 범위 ── */
@@ -156,7 +158,8 @@ export function createCaret({ pdf, sheet, attempt, onState, onSubstitute, onOver
     mark.style.rotate = `${box.angle}deg`;
     sheet.place(input, { x: box.x, y: box.y, height: box.height });
     frame.hidden = !block;
-    if (block) sheet.place(frame, padded(block));
+    if (block) sheet.place(frame, padded(canWiden(block) ? wrapBox(block) : block));
+    for (const handle of handles) handle.hidden = !canWiden(block);
     const [from, to] = range();
     const boxes = block && from < to ? rangeBoxes(block, from, to) : [];
     shades.replaceChildren(...shadeNodes(sheet, boxes));
@@ -183,7 +186,11 @@ export function createCaret({ pdf, sheet, attempt, onState, onSubstitute, onOver
   const groupKey = () => {
     const idle = performance.now() - typedAt > TYPING_BREAK_MS;
     typedAt = performance.now();
-    if (idle || !now.group) now.group = { key: `type-${++serial}`, id: now.block?.id ?? null };
+    if (idle || !now.group) {
+      const { page, block } = now;
+      now.group = { key: `type-${++serial}`, id: block?.id ?? null };
+      now.redo = block && ((fit) => pdf.editText(page, block.id, { text: text(), fit }));
+    }
     return now.group.key;
   };
 
@@ -258,6 +265,7 @@ export function createCaret({ pdf, sheet, attempt, onState, onSubstitute, onOver
     const part = patch.style && from < to ? { range: [from, to] } : {};
     const { page, block, fit } = now;
     now.group = null;
+    now.redo = (how) => pdf.editText(page, block.id, { ...patch, ...part, fit: how });
     const result = await attempt(() =>
       pdf.editText(page, block.id, { ...patch, ...part, merge, fit }),
     );
@@ -265,15 +273,36 @@ export function createCaret({ pdf, sheet, attempt, onState, onSubstitute, onOver
     select(from, to);
   }
 
+  /** 양옆 손잡이를 끌어 줄이 나뉘는 너비를 바꾼다 */
+  async function widen(event) {
+    const { page, block: shown } = now;
+    const onMove = (to) => sheet.place(frame, padded(to));
+    const to = await dragWidth(event, { sheet, page, block: shown, onMove });
+    await flush();
+    if (!now?.block || !to) return draw();
+    const { block } = now;
+    const run = (fit) => setWidth(pdf, page, block, to, { fit });
+    const keep = range();
+    now.group = null;
+    now.redo = run;
+    await settle(await attempt(() => run()));
+    if (now) select(...keep);
+  }
+
   /** 겹친 글을 정리한다. how는 push(아래 내용 이동)나 shrink(글자 축소) */
   async function resolveOverlap(how) {
     await flush();
-    if (!now?.overlap || !now.group?.id) return;
+    if (!now?.overlap || !now.redo) return;
     const keep = range();
-    const whole = text();
-    const { page, group } = now;
+    const { redo } = now;
     await attempt(() => pdf.undo());
-    const result = await attempt(() => pdf.editText(page, group.id, { text: whole, fit: how }));
+    const result = await attempt(() => redo(how));
+    if (!now) return;
+    if (!result) {
+      // 옮길 자리가 없다. 겹친 채로 되돌리고 다른 방법을 고르게 둔다
+      await attempt(() => pdf.redo());
+      return onOverlap(now?.overlap);
+    }
     now.fit = how;
     now.group = null;
     await settle(result);
@@ -293,7 +322,7 @@ export function createCaret({ pdf, sheet, attempt, onState, onSubstitute, onOver
       (spot && blocks.find((item) => inside(item, spot, 1)));
     if (!found) return close();
     const at = head();
-    Object.assign(now, { block: found, blank: null, group: null, overlap: null });
+    Object.assign(now, { block: found, blank: null, group: null, redo: null, overlap: null });
     input.value = found.text;
     select(Math.min(at, Array.from(found.text).length));
     onOverlap(null);
@@ -304,7 +333,7 @@ export function createCaret({ pdf, sheet, attempt, onState, onSubstitute, onOver
   async function begin(state) {
     await flush();
     close();
-    now = { group: null, fit: undefined, overlap: null, ...state };
+    now = { group: null, redo: null, fit: undefined, overlap: null, ...state };
     typedAt = 0;
     input.value = now.block?.text || "";
     draw();
@@ -430,6 +459,8 @@ export function createCaret({ pdf, sheet, attempt, onState, onSubstitute, onOver
     draw,
     relocate,
     resolveOverlap,
+    widen,
+    onHandle: (event) => Boolean(now?.block) && handles.includes(event.target),
     range,
     select,
     refocus: () => now && input.focus({ preventScroll: true }),

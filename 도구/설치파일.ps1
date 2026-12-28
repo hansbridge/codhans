@@ -1,6 +1,7 @@
 ﻿# 코단스 — 설치 파일 만들기: 빌드 → 배포\CodHans_<번호>_x64-setup.exe (2026-12-05, C 갈래 2026-12-07, 깃허브 릴리스 2026-12-10)
 # -Publish : 배포\에 만들어 둔(시험을 마친) 설치 파일을 그대로 공개 저장소(hansbridge/codhans) 깃허브 릴리스에 올린다. 설치된 코단스가 latest.json을 보고 새 판을 받는다.
-#            안드로이드 새 판 확인도 최신 릴리스의 android.json을 보므로, 앞 릴리스의 apk와 android.json을 이어 붙인다.
+#            같은 번호의 안드로이드 apk와 android.json(배포\android\<번호>)도 늘 함께 올린다(오너 지시 2026-12-28).
+#            아직 만들지 않았으면 그 자리에서 같은 번호로 만들어 올린다.
 #            공개 소스(공개내보내기.mjs)를 먼저 push한 뒤에 쓴다. 릴리스 태그가 그때의 공개 소스 main 끝에 걸린다.
 # -Notes   : 릴리스에 적을 바뀐 점(마크다운 파일 경로). -Publish와 함께 쓴다.
 # -Bridge  : 0.91 전 판(한스에디터 C, 3.0.x)이 보던 옛 업데이트 주소에 「넘어가는 판」을 건다. 그 판들이 이 설치 파일을 받아 코단스로 바뀐다.
@@ -54,6 +55,24 @@ if ($build) {
   if (-not $signature) { throw "v$ver 릴리스에 latest.json이 없습니다" }
 }
 
+# 안드로이드판을 PC판과 같은 번호로 맞춰 만든다
+function New-AndroidApk {
+  foreach ($name in 'tauri.conf.json', 'Cargo.toml') {
+    $path = "$root\mobile\src-tauri\$name"
+    $text = [IO.File]::ReadAllText($path)
+    $same = [regex]::new('(?m)(^\s*"?version"?\s*[:=]\s*")[^"]+').Replace($text, "`${1}$ver", 1)
+    if ($same -ne $text) { [IO.File]::WriteAllText($path, $same, [Text.UTF8Encoding]::new($false)) }
+  }
+  $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+  $env:NDK_HOME = (Get-ChildItem "$env:ANDROID_HOME\ndk" | Sort-Object Name | Select-Object -Last 1).FullName
+  $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+  Push-Location $root
+  cmd /c "node 도구\안드로이드빌드.mjs github 2>&1"
+  $apkExit = $LASTEXITCODE
+  Pop-Location
+  if ($apkExit -ne 0) { throw '안드로이드 빌드 실패' }
+}
+
 function Write-Latest($version, $path) {
   $latest = [ordered]@{
     version   = $version
@@ -75,13 +94,14 @@ if ($Publish) {
   $notesFile = Join-Path $env:TEMP 'codhans-notes.md'
   [IO.File]::WriteAllText($notesFile, $body, [Text.UTF8Encoding]::new($false))
 
-  $android = Join-Path $dir 'android'
-  if (Test-Path $android) { Remove-Item $android -Recurse -Force }
-  cmd /c "gh release download --repo $repo --pattern *.apk --pattern android.json --dir `"$android`" 2>&1"
-  if ($LASTEXITCODE -ne 0) { throw '앞 릴리스의 안드로이드 파일을 받지 못했습니다' }
-  $carried = (Get-ChildItem $android | ForEach-Object { "`"$($_.FullName)`"" }) -join ' '
+  $android = "$root\배포\android\$ver"
+  $mobile = "codhans-android-$ver.apk", 'android.json' | ForEach-Object { Join-Path $android $_ }
+  if (-not (Test-Path $mobile[0])) { New-AndroidApk }
+  cmd /c "node `"$root\도구\안드로이드올리기.mjs`" `"$($mobile[0])`" --notes `"코단스 $label`" 2>&1"
+  if ($LASTEXITCODE -ne 0) { throw '안드로이드 버전 정보를 만들지 못했습니다' }
+  $mobileFiles = ($mobile | ForEach-Object { "`"$_`"" }) -join ' '
 
-  cmd /c "gh release create v$ver `"$out`" `"$json`" $carried --repo $repo --title `"$label`" --notes-file `"$notesFile`" 2>&1"
+  cmd /c "gh release create v$ver `"$out`" `"$json`" $mobileFiles --repo $repo --title `"$label`" --notes-file `"$notesFile`" 2>&1"
   if ($LASTEXITCODE -ne 0) { throw '깃허브 릴리스 올리기 실패' }
   "올림: https://github.com/$repo/releases/tag/v$ver"
 }

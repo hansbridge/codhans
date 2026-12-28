@@ -29,6 +29,42 @@ const textLook = ({ size, font = "", bold = false, align = "left", border = null
   border,
 });
 
+const isBlank = ({ char }) => /[^\S\r\n]/.test(char);
+
+/** 줄마다 글의 몇째 글자부터 어느 글자들이 놓였는지. 줄바꿈 바로 뒤의 공백은 그 줄에 넣는다 */
+function lineSpans(slots) {
+  const spans = [];
+  slots.forEach(({ row }, i) => {
+    if (row < 0) return;
+    spans[row] ??= { start: i, end: i };
+    spans[row].end = i + 1;
+  });
+  return spans.map(({ start, end }) => {
+    let head = start;
+    while (head > 0 && isBlank(slots[head - 1])) head--;
+    // 저절로 나뉜 줄 앞의 공백은 윗줄 끝에 있는 것이다
+    const from = head === 0 || !slots[head - 1].char.trim() ? head : start;
+    return { start: from, slots: slots.slice(from, end) };
+  });
+}
+
+/** 글자마다의 왼쪽 자리. 쪽에 글자가 없는 공백은 앞뒤 글자 사이를 고르게 나눈다 */
+function charPlaces(slots, left) {
+  const places = slots.map(({ source }) => source?.x0 ?? null);
+  for (let i = 0; i < places.length; i++) {
+    if (places[i] !== null) continue;
+    const before = slots[i - 1]?.source;
+    const isSpaceBefore = before && isBlank(slots[i - 1]);
+    const from = isSpaceBefore ? i - 1 : i;
+    const start = isSpaceBefore ? before.x0 : (before?.x1 ?? left);
+    let end = i;
+    while (places[end] === null) end++;
+    const step = (places[end] - start) / (end - from);
+    for (; i < end; i++) places[i] = start + step * (i - from);
+  }
+  return places;
+}
+
 export class QuerySession extends SessionCore {
   /** 문서의 목차. page는 이동할 쪽의 id(info의 pages와 같다) */
   outline() {
@@ -86,18 +122,16 @@ export class QuerySession extends SessionCore {
   }
 
   describeLines(live, block) {
-    const starts = [];
-    block.slots.forEach(({ row }, i) => {
-      if (row >= 0) starts[row] ??= i;
-    });
+    const spans = lineSpans(block.slots);
     return block.lines.map((line, row) => {
       const [first] = line.chars;
       const scale = scaleOf(multiply(block.frame, live.reading.toView));
-      const edges = line.chars.map((c) => (c.x0 - first.x0) * scale);
+      const { start, slots } = spans[row] ?? { start: 0, slots: [] };
+      const edges = charPlaces(slots, block.left).map((x) => (x - first.x0) * scale);
       edges.push((line.chars.at(-1).x1 - first.x0) * scale);
       return {
         text: line.text,
-        start: starts[row] ?? 0,
+        start,
         ...rectOf(live.viewBox(block.frame, lineBox(line))),
         edges: edges.map(round),
       };

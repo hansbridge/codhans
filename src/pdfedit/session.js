@@ -132,7 +132,9 @@ export class PdfEditSession extends QuerySession {
     const touches = (a, b) =>
       a.x0 < b.x1 - 1 && b.x0 < a.x1 - 1 && a.y0 < b.y1 - slack && b.y0 < a.y1 - slack;
     const list = orient(input).objects.filter((o) => {
-      if (members.has(o.id)) return false;
+      // 공백만 있는 개체는 보이는 모양이 없다
+      const isInkless = o.kind === 1 && o.x1 - o.x0 < 0.01 && o.y1 - o.y0 < 0.01;
+      if (members.has(o.id) || isInkless) return false;
       const box = o.kind === 1 ? { ...o, y0: o.y0 + slack, y1: o.y1 - slack } : o;
       return grown.some((g) => touches(g, box)) && !was.some((w) => touches(w, box));
     });

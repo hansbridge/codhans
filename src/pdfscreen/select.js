@@ -1,6 +1,7 @@
 // 코단스 — PDF 편집 화면의 선택: 고른 글·이미지·도형·주석의 테두리와 손잡이, 옮기기, 크기 바꾸기, 문단 너비 (2026-12-24)
 import { el } from "../ui.js";
 import { inside } from "./caret.js";
+import { canWiden, dragWidth, setWidth, wrapBox } from "./textwidth.js";
 
 const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const MIN_SIZE = 6;
@@ -32,13 +33,17 @@ export function createSelection({ pdf, sheet, attempt, onChange }) {
   const handles = HANDLES.map((side) => el(`i.pe-handle.${side}`, { dataset: { side } }));
   frame.append(...handles);
 
-  const box = () => union(now.items.map(({ data }) => data));
   const only = (type) =>
     now?.items.length === 1 && now.items[0].type === type ? now.items[0] : null;
+  /** 너비를 바꿀 수 있는 문단 하나만 골랐으면 그 문단 */
+  const paragraph = () => {
+    const block = only("block")?.data;
+    return canWiden(block) ? block : null;
+  };
+  const box = () => (paragraph() ? wrapBox(paragraph()) : union(now.items.map(({ data }) => data)));
 
   function handleSet() {
-    const block = only("block");
-    if (block) return block.data.kind === "paragraph" && !block.data.angle ? ["e", "w"] : [];
+    if (only("block")) return paragraph() ? ["e", "w"] : [];
     const note = only("annotation");
     if (note && !SIZABLE_NOTES.has(note.data.type)) return [];
     return now.items.some(({ type }) => type === "block") ? [] : HANDLES;
@@ -99,20 +104,21 @@ export function createSelection({ pdf, sheet, attempt, onChange }) {
 
   async function resize(to) {
     const { page } = now;
-    const from = box();
-    const block = only("block");
-    if (block) {
-      const width = Math.max(MIN_SIZE * 4, block.data.wrap + to.width - from.width);
-      const shift = to.x - from.x;
-      const merge = `wrap-${Date.now()}`;
-      const result = await attempt(() => pdf.editText(page, block.id, { width, merge }));
-      if (result?.block && Math.abs(shift) > 0.1) {
-        await attempt(() => pdf.move(page, [result.block], shift, 0, { merge }));
-      }
-      return follow((data) => ({ ...data, x: data.x + shift }));
-    }
-    await attempt(() => pdf.resize(page, ids(), from, to));
+    await attempt(() => pdf.resize(page, ids(), box(), to));
     await follow();
+  }
+
+  async function widen(event) {
+    const { page, items } = now;
+    const block = paragraph();
+    const onMove = (to) => sheet.place(frame, to);
+    const to = await dragWidth(event, { sheet, page, block, onMove });
+    if (now?.items !== items) return;
+    if (to) {
+      await attempt(() => setWidth(pdf, page, block, to));
+      await follow((data) => ({ ...data, x: to.x }));
+    }
+    draw();
   }
 
   async function remove() {
@@ -166,6 +172,7 @@ export function createSelection({ pdf, sheet, attempt, onChange }) {
   /** 고른 것 위에서 누르면 끌기를 시작하고, 움직이지 않고 떼면 onClick을 부른다 */
   function drag(event, { onClick = () => {} } = {}) {
     const side = event.target.dataset?.side || null;
+    if (side && paragraph()) return widen(event);
     const { page } = now;
     const from = box();
     const origin = sheet.pointAt(event, page);

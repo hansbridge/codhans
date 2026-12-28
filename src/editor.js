@@ -215,10 +215,10 @@ function globalSlotValues() {
     guides: settings.guides
       ? indentationMarkers({
           colors: {
-            light: "#d9d6d2",
-            dark: "#2c3137",
-            activeLight: "#a9a39c",
-            activeDark: "#4c535c",
+            light: "var(--guide)",
+            dark: "var(--guide)",
+            activeLight: "var(--guide-on)",
+            activeDark: "var(--guide-on)",
           },
         })
       : [],

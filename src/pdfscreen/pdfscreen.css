@@ -241,6 +241,7 @@
   translate: -50% -50%;
   background: #fff;
   border: 1.5px solid var(--mark);
+  pointer-events: auto;
   touch-action: none;
 }
 
@@ -872,6 +873,10 @@
 .pe-grid.moving,
 .pe-dragging {
   cursor: grabbing;
+}
+
+.pe-widening {
+  cursor: ew-resize;
 }
 
 .pe-strip {

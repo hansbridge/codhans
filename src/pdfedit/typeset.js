@@ -43,16 +43,33 @@ export function dressText(block, text, styleOf) {
 
 const median = (list) => list.sort((a, b) => a - b)[list.length >> 1] ?? 0;
 
+/** 이어진 공백은 하나로 읽힐 때가 있다. 읽힌 공백 하나가 맡은 칸 수를 준다 */
+function countSpaces(slots) {
+  const shares = new Map();
+  let run = [];
+  for (const slot of [...slots, { char: "" }]) {
+    if (isSpace(slot.char) && !isBreak(slot.char)) {
+      run.push(slot);
+      continue;
+    }
+    const read = run.filter(({ source }) => source);
+    for (const { source } of read) shares.set(source, run.length / read.length);
+    run = [];
+  }
+  return shares;
+}
+
 /** 원문의 자간과 띄어쓰기 폭. 글꼴의 원래 폭과 다른 만큼을 새 글자에도 준다 */
 export function measureSpacing(block, styleOf, naturalOf) {
   const letters = [];
   const spaces = [];
+  const shares = countSpaces(block.slots);
   const rows = block.justified ? block.lines.slice(-1) : block.lines;
   for (const { chars } of rows) {
     chars.slice(0, -1).forEach((c, i) => {
       const size = visibleSize(styleOf(c));
       const step = anchor(chars[i + 1]) - anchor(c);
-      if (isSpace(c.char)) spaces.push(step / size);
+      if (isSpace(c.char)) spaces.push(step / size / (shares.get(c) ?? 1));
       else if (!isSpace(chars[i + 1].char)) {
         const natural = naturalOf(c);
         if (natural != null) letters.push((step - natural) / size);
@@ -69,10 +86,17 @@ export function measureSpacing(block, styleOf, naturalOf) {
 /** reflow가 준 줄을 글자 순번 구간으로 되돌린다 */
 function lineRanges(chars, lines) {
   let at = 0;
+  // 공백이 이어진 곳에서 나뉘면 다음 줄이 남은 공백으로 시작한다
+  const startsHere = (letters) =>
+    letters.length > 0 && letters.every((letter, k) => chars[at + k]?.char === letter);
+  const skips = (letters) => {
+    const { char } = chars[at] ?? { char: "" };
+    return isSpace(char) && !isBreak(char) && !startsHere(letters);
+  };
   return lines.map((line, i) => {
     let fresh = !i;
     if (i) {
-      while (at < chars.length && isSpace(chars[at].char) && !isBreak(chars[at].char)) at++;
+      while (skips(Array.from(line))) at++;
       if (isBreak(chars[at]?.char ?? "")) {
         at += chars[at].char === "\r" && chars[at + 1]?.char === "\n" ? 2 : 1;
         fresh = true;
@@ -115,14 +139,19 @@ export function placeLines(block, chars, { width, align, scale = 1, shift = 0 })
     if (!moved && isUntouched(block, line, row)) return { row, y, chars: line, untouched: true };
     const lead = fresh ? indent : 0;
     const last = ranges[row + 1]?.fresh ?? true;
-    const steps = line.map((c) => (block.justified ? c.natural : c.advance));
+    // 줄을 이으며 넣은 공백과 줄 끝에 있던 글자의 advance는 이어 쓴 줄의 간격과 다르다
+    const wasLast = ({ row, index }) => index === block.lines[row].chars.length - 1;
+    const asDrawn = (c) => block.justified || !c.slot?.source || wasLast(c.slot);
+    const steps = line.map((c) => (asDrawn(c) ? c.natural : c.advance));
     if (block.justified && side === "left" && !last) justify(line, steps, width - lead);
     const used = steps.reduce((n, s) => n + s, 0);
     let x = edges.left + lead;
     if (side === "right") x = edges.right - used;
     if (side === "center") x = (edges.left + edges.right - used) / 2;
+    // 줄 첫머리의 공백은 줄로 읽히지 않아, 글자로 쓰면 다시 고칠 때 지워지지 않고 남는다
+    const inkAt = line.findIndex((c) => !isSpace(c.char));
     const placed = line.map((c, i) => {
-      const item = { ...c, x, y };
+      const item = { ...c, x, y, blank: c.blank || i < inkAt };
       x += steps[i];
       return item;
     });

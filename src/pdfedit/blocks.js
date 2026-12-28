@@ -3,6 +3,8 @@ import { layout, orient, readLines } from "./judge.js";
 import { IDENTITY, apply, boxOf, invert, multiply } from "./matrix.js";
 
 const TEXT = 1;
+/** 기준선이 이보다 가까우면 같은 줄이다 */
+const SAME_ROW = 0.6;
 const isInk = (c) => c.char.trim() !== "";
 const anchor = (c) => c.x ?? c.x0;
 
@@ -175,9 +177,34 @@ export function makeBlock(paragraph, frame, around = {}) {
 
 const byPlace = (a, b) => a.y - b.y || a.x0 - b.x0;
 
+/** 공백이 넓어 둘로 읽힌 한 줄을 잇는다. 나뉜 채로 두면 다음 줄이 같은 높이에 놓인다 */
+function joinRows(lines) {
+  const rows = [];
+  for (const line of lines) {
+    const row = rows.at(-1);
+    if (!row || line.y - row.y >= SAME_ROW) {
+      rows.push(line);
+      continue;
+    }
+    const last = row.chars.at(-1);
+    const next = anchor(line.chars[0]);
+    const space = { ...last, char: " ", x: last.x1, x0: last.x1, x1: next };
+    const between = next > last.x1 ? [space] : [];
+    const chars = [...row.chars, ...between, ...line.chars];
+    rows[rows.length - 1] = {
+      ...row,
+      chars,
+      text: chars.map((c) => c.char).join(""),
+      ids: [...new Set([...row.ids, ...line.ids])],
+      x1: Math.max(row.x1, line.x1),
+    };
+  }
+  return rows;
+}
+
 /** 여러 덩이의 줄을 한 문단으로 묶는다 */
 export function mergeBlocks(blocks, shape = {}) {
-  const lines = blocks.flatMap((b) => b.lines).sort(byPlace);
+  const lines = joinRows(blocks.flatMap((b) => b.lines).sort(byPlace));
   const paragraph = { ...layout(lines), auto: false, reason: "직접 묶은 문단", ...shape };
   if (blocks.every((b) => b.cell === blocks[0].cell)) paragraph.cell = blocks[0].cell;
   if (shape.text) paragraph.widths = null;
