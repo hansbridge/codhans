@@ -11,6 +11,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 use tauri::image::Image;
 use tauri::{AppHandle, Emitter, Manager, UserAttentionType};
 
+use crate::chathistory::{claude_cwd, home};
 use crate::live::job;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -160,6 +161,8 @@ pub struct StartOptions {
   fork: Option<bool>,
   session_id: Option<String>,
   model: Option<String>,
+  /// 시작할 때의 권한(--permission-mode 값). 비어 있으면 세션에 저장된 값을 그대로 쓴다
+  mode: Option<String>,
 }
 
 fn claude_command(app: &AppHandle, cwd: &str, options: &StartOptions) -> Result<Command, String> {
@@ -187,6 +190,11 @@ fn claude_command(app: &AppHandle, cwd: &str, options: &StartOptions) -> Result<
   }
   if let Some(model) = options.model.as_deref().filter(|model| !model.is_empty()) {
     command.args(["--model", model]);
+  }
+  // 「모두 허용」은 시작할 때 이 인자가 있어야 대화 중에 고를 수 있다. 인자만으로 켜지지는 않는다
+  command.arg("--allow-dangerously-skip-permissions");
+  if let Some(mode) = options.mode.as_deref().filter(|mode| !mode.is_empty()) {
+    command.args(["--permission-mode", mode]);
   }
   // 코단스 안내·스킬·작업실 도구는 이 대화에만 붙인다(사용자 설정 파일은 그대로)
   if let Some(file) = crate::agentguide::claude_guide_file(app) {
@@ -452,282 +460,6 @@ pub fn agentchat_badge(app: AppHandle, png: Option<Vec<u8>>, flash: bool) -> Res
     let _ = window.request_user_attention(Some(UserAttentionType::Informational));
   }
   Ok(())
-}
-
-/* ── 지난 대화 읽기 ── */
-
-/// 기록 파일 끝에서 읽는 양 — 긴 세션도 화면을 여는 데 오래 걸리지 않게
-const HISTORY_BYTES: u64 = 4 * 1024 * 1024;
-
-#[derive(Serialize)]
-pub struct HistoryItem {
-  /// me(내가 한 말)·agent(에이전트 답)·step(에이전트가 한 일 한 줄)
-  role: &'static str,
-  text: String,
-  time: String,
-  /// 단계가 만들거나 고친 파일, 내 말에 붙인 파일(「이 세션이 만든 것」·첨부 표시)
-  #[serde(skip_serializing_if = "Vec::is_empty")]
-  files: Vec<String>,
-}
-
-/// 대화 칸에서 붙인 파일은 말 끝에 「@경로」 줄로 간다 — 다시 읽을 때 글과 첨부로 나눈다
-fn split_attachments(text: &str) -> (String, Vec<String>) {
-  if let Some((body, tail)) = text.rsplit_once("\n\n") {
-    let lines: Vec<&str> = tail.lines().collect();
-    if !lines.is_empty() && lines.iter().all(|line| line.starts_with('@')) {
-      let files = lines.iter().map(|line| line[1..].to_string()).collect();
-      return (body.to_string(), files);
-    }
-  }
-  (text.to_string(), Vec::new())
-}
-
-fn me_item(text: &str, time: String) -> HistoryItem {
-  let (text, files) = split_attachments(text);
-  HistoryItem { role: "me", text, time, files }
-}
-
-const WRITE_TOOLS: &[&str] = &["Write", "Edit", "MultiEdit", "NotebookEdit"];
-
-fn home() -> PathBuf {
-  std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default()
-}
-
-/// Claude 세션 기록. id가 「세션/agent-…」이면 그 세션이 맡긴 하위 에이전트 기록.
-fn claude_file(id: &str) -> Option<PathBuf> {
-  let (session, sub) = id.split_once('/').map_or((id, None), |(a, b)| (a, Some(b)));
-  let projects = home().join(r".claude\projects");
-  std::fs::read_dir(projects).ok()?.flatten().find_map(|project| {
-    let path = match sub {
-      Some(sub) => project.path().join(session).join("subagents").join(format!("{sub}.jsonl")),
-      None => project.path().join(format!("{session}.jsonl")),
-    };
-    path.is_file().then_some(path)
-  })
-}
-
-/// 기록 첫머리에 남은 작업 폴더
-fn claude_cwd(id: &str) -> Option<String> {
-  let file = std::fs::File::open(claude_file(id)?).ok()?;
-  BufReader::new(file).lines().take(50).flatten().find_map(|line| {
-    let value: serde_json::Value = serde_json::from_str(&line).ok()?;
-    let cwd = value["cwd"].as_str()?;
-    std::path::Path::new(cwd).is_dir().then(|| cwd.to_string())
-  })
-}
-
-fn codex_file(id: &str) -> Option<PathBuf> {
-  let suffix = format!("{id}.jsonl");
-  let mut stack = vec![home().join(r".codex\sessions")];
-  while let Some(dir) = stack.pop() {
-    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-      let path = entry.path();
-      if path.is_dir() {
-        stack.push(path);
-      } else if path.to_string_lossy().ends_with(&suffix) {
-        return Some(path);
-      }
-    }
-  }
-  None
-}
-
-fn tail_lines(path: &PathBuf) -> Vec<serde_json::Value> {
-  use std::io::{Seek, SeekFrom};
-  let Ok(mut file) = std::fs::File::open(path) else {
-    return Vec::new();
-  };
-  let size = file.metadata().map(|meta| meta.len()).unwrap_or(0);
-  let start = size.saturating_sub(HISTORY_BYTES);
-  let _ = file.seek(SeekFrom::Start(start));
-  let mut bytes = Vec::new();
-  let _ = file.read_to_end(&mut bytes);
-  let mut lines = bytes.split(|byte| *byte == b'\n');
-  if start > 0 {
-    lines.next();
-  }
-  lines.filter_map(|line| serde_json::from_slice(line).ok()).collect()
-}
-
-fn str_of<'a>(value: &'a serde_json::Value, key: &str) -> &'a str {
-  value.get(key).and_then(|v| v.as_str()).unwrap_or("")
-}
-
-/// 사람이 쓴 말이 아닌 것(명령 표시·시스템 안내·지침 묶음)
-fn machine_text(text: &str) -> bool {
-  let text = text.trim_start();
-  text.is_empty()
-    || text.starts_with("<command-")
-    || text.starts_with("<local-command")
-    || text.starts_with("<system-reminder")
-    || text.starts_with("<environment_context")
-    || text.starts_with("<user_instructions")
-    || text.starts_with("# AGENTS.md")
-    || text.starts_with("Caveat:")
-}
-
-/// 도구 한 번을 한 줄로: 명령이면 명령, 파일이면 파일 경로
-fn step_line(name: &str, input: &serde_json::Value) -> String {
-  let detail = ["command", "file_path", "path", "pattern", "url", "description", "prompt"]
-    .iter()
-    .map(|key| str_of(input, key))
-    .find(|text| !text.is_empty())
-    .unwrap_or("");
-  let detail: String = detail.lines().next().unwrap_or("").chars().take(200).collect();
-  if detail.is_empty() {
-    name.to_string()
-  } else {
-    format!("{name} · {detail}")
-  }
-}
-
-fn claude_history(lines: &[serde_json::Value]) -> Vec<HistoryItem> {
-  let mut items = Vec::new();
-  for line in lines {
-    let kind = str_of(line, "type");
-    if (kind != "user" && kind != "assistant")
-      || line.get("isMeta").and_then(|v| v.as_bool()) == Some(true)
-      || line.get("isCompactSummary").and_then(|v| v.as_bool()) == Some(true)
-    {
-      continue;
-    }
-    let time = str_of(line, "timestamp").to_string();
-    let content = &line["message"]["content"];
-    let parts: Vec<serde_json::Value> = match content {
-      serde_json::Value::String(text) => vec![json!({ "type": "text", "text": text })],
-      serde_json::Value::Array(parts) => parts.clone(),
-      _ => continue,
-    };
-    for part in parts {
-      match (kind, str_of(&part, "type")) {
-        ("user", "text") if !machine_text(str_of(&part, "text")) => {
-          items.push(me_item(str_of(&part, "text"), time.clone()))
-        }
-        ("assistant", "text") if !str_of(&part, "text").trim().is_empty() => {
-          items.push(HistoryItem {
-            role: "agent",
-            text: str_of(&part, "text").to_string(),
-            time: time.clone(),
-            files: Vec::new(),
-          })
-        }
-        ("assistant", "tool_use") => {
-          let name = str_of(&part, "name");
-          let written = ["file_path", "notebook_path"]
-            .iter()
-            .map(|key| str_of(&part["input"], key))
-            .find(|path| !path.is_empty());
-          items.push(HistoryItem {
-            role: "step",
-            text: step_line(name, &part["input"]),
-            time: time.clone(),
-            files: match written {
-              Some(path) if WRITE_TOOLS.contains(&name) => vec![path.to_string()],
-              _ => Vec::new(),
-            },
-          })
-        }
-        _ => {}
-      }
-    }
-  }
-  items
-}
-
-fn codex_history(lines: &[serde_json::Value]) -> Vec<HistoryItem> {
-  let mut items = Vec::new();
-  for line in lines {
-    let payload = &line["payload"];
-    if str_of(payload, "type") != "item_completed" {
-      continue;
-    }
-    let item = &payload["item"];
-    let time = str_of(line, "timestamp").to_string();
-    let text_of = |item: &serde_json::Value| -> String {
-      item["content"]
-        .as_array()
-        .map(|parts| parts.iter().map(|part| str_of(part, "text")).collect::<Vec<_>>().join(""))
-        .unwrap_or_default()
-    };
-    let mut files = Vec::new();
-    let (role, text) = match str_of(item, "type") {
-      "UserMessage" => ("me", text_of(item)),
-      "AgentMessage" => ("agent", text_of(item)),
-      "CommandExecution" => {
-        let command = item["command"]
-          .as_array()
-          .and_then(|parts| parts.last())
-          .and_then(|last| last.as_str())
-          .unwrap_or("");
-        ("step", format!("명령 · {}", command.lines().next().unwrap_or("")))
-      }
-      "FileChange" => {
-        files = item["changes"]
-          .as_object()
-          .map(|changes| changes.keys().cloned().collect())
-          .unwrap_or_default();
-        ("step", format!("파일 · {}", files.join(", ")))
-      }
-      _ => continue,
-    };
-    if role == "me" && machine_text(&text) {
-      continue;
-    }
-    if text.trim().is_empty() {
-      continue;
-    }
-    if role == "me" {
-      items.push(me_item(&text, time));
-    } else {
-      items.push(HistoryItem { role, text, time, files });
-    }
-  }
-  items
-}
-
-/// 세션의 지난 대화(끝에서 limit개). 이어 말하기 전에 화면에 깔아 둔다.
-#[tauri::command]
-pub async fn agentchat_history(
-  agent: String,
-  id: String,
-  limit: Option<usize>,
-) -> Result<Vec<HistoryItem>, String> {
-  tauri::async_runtime::spawn_blocking(move || {
-    let (file, codex) = if agent == "codex" {
-      (codex_file(&id), true)
-    } else {
-      (claude_file(&id), false)
-    };
-    let file = file.ok_or("이 세션의 기록 파일을 찾지 못했어요")?;
-    let lines = tail_lines(&file);
-    let mut items = if codex {
-      codex_history(&lines)
-    } else {
-      claude_history(&lines)
-    };
-    let keep = limit.unwrap_or(200);
-    if items.len() > keep {
-      items.drain(..items.len() - keep);
-    }
-    Ok(items)
-  })
-  .await
-  .map_err(|err| err.to_string())?
-}
-
-/// 세션 기록 파일을 마지막으로 고친 때(밀리초). 다른 앱이 같은 세션에 말했는지 보려고 쓴다.
-#[tauri::command]
-pub async fn agentchat_touched(agent: String, id: String) -> Result<u64, String> {
-  tauri::async_runtime::spawn_blocking(move || {
-    let file = if agent == "codex" { codex_file(&id) } else { claude_file(&id) };
-    let modified = file
-      .and_then(|path| std::fs::metadata(path).ok())
-      .and_then(|meta| meta.modified().ok())
-      .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok());
-    Ok(modified.map_or(0, |since| since.as_millis() as u64))
-  })
-  .await
-  .map_err(|err| err.to_string())?
 }
 
 /* ── 다른 프로그램(보고함 등)이 보낸 말 ── */

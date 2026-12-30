@@ -48,7 +48,13 @@ export default defineConfig({
     target: "es2022",
     chunkSizeWarningLimit: 4000,
     rollupOptions: {
-      input: { main: "index.html", workroom: "workroom.html", rcdemo: "rcdemo.html" },
+      input: {
+        main: "index.html",
+        chat: "chat.html",
+        art: "art.html",
+        workroom: "workroom.html",
+        rcdemo: "rcdemo.html",
+      },
     },
   },
 });

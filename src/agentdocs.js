@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, dirname, errorText } from "./api.js";
 import { settings, setSetting } from "./store.js";
-import { el, icon, iconButton, setChildren } from "./ui.js";
+import { el, icon, iconButton, setChildren, syncChildren } from "./ui.js";
 import { IS_ANDROID } from "./platform.js";
 import { bundleOn, bundleDialog, bundleFailure, writeBundle, openBundle } from "./agentbundle.js";
 import {
@@ -28,7 +28,8 @@ import {
   showDemo,
 } from "./agentdata.js";
 import { renderQuestions, renderNew, renderSaid, newCount, resetSaidPaging } from "./agentviews.js";
-import { renderSessions, sessionsCount, watchLive, selectChat, side } from "./agentsessions.js";
+import { refreshSessions, renderSessions, sessionsCount, selectChat, side } from "./agentsessions.js";
+import { watchLive } from "./sessionrows.js";
 import { isImage, isShot, thumb, showImages } from "./agentimages.js";
 import { actionName } from "./agentnames.js";
 import { sampleData } from "./agentsample.js";
@@ -582,9 +583,14 @@ function statusText() {
     .join(" · ");
 }
 
+/** PC는 처음 읽는 중이거나 읽지 못했을 때만 글로 보이고, 평소에는 「다시 읽기」 단추 설명에 둔다 */
+const statusLine = () => (IS_ANDROID || failure || (loading && !state.data) ? statusText() : "");
+
 function renderStatus() {
   const node = host.querySelector(".ad-status");
-  if (node) node.textContent = statusText();
+  if (node) node.textContent = statusLine();
+  const button = host.querySelector(".ad-reload");
+  if (button) button.title = reloadTitle();
   host.classList.toggle("busy", loading);
 }
 
@@ -596,6 +602,19 @@ function tabCount(key) {
   if (key === "docs") return state.data.docs.filter((doc) => doc.exists).length;
   return null;
 }
+
+/** 숫자가 할 일을 뜻하는 칸. 「문서」 숫자는 가진 개수라 강조하지 않는다 */
+const isHot = (key) => key === "sessions" || key === "questions" || key === "new";
+
+/** 휴대폰 아래 메뉴가 그리는 칸들 */
+export const agentTabs = () =>
+  Object.keys(TABS).map((key) => ({
+    key,
+    title: TABS[key],
+    on: key === tab,
+    count: (isHot(key) && tabCount(key)) || 0,
+    open: () => switchTab(key),
+  }));
 
 function tabBar() {
   const search = el("input.field.ag-find", {
@@ -623,34 +642,26 @@ function tabBar() {
 
   const tabs = Object.entries(TABS).map(([key, label]) => {
     const count = tabCount(key);
-    const hot = (key === "sessions" || key === "questions" || key === "new") && count;
+    const hot = isHot(key) && count;
     return el(
       `button.ag-tab${key === tab ? ".on" : ""}${hot ? ".hot" : ""}`,
       { type: "button", onclick: () => switchTab(key) },
       [label, count ? el("b", {}, count.toLocaleString()) : null],
     );
   });
-  const folded = Boolean(settings.agentHeadFolded);
-  const fold = iconButton(
-    folded ? "chevronDown" : "chevronUp",
-    folded ? "제목 영역 펼치기" : "제목 영역 접기 — 작업 영역을 넓게",
-    () => {
-      setSetting("agentHeadFolded", !folded);
-      render();
-    },
-    "ag-fold",
-  );
-  return el("nav.ag-tabs", {}, [
+  // 휴대폰에서 찾을 자료가 없는 칸은 이 줄을 통째로 접는다(칸 이름은 아래 메뉴에 있다)
+  const bare = tab === "sessions" || !state.data;
+  return el(`nav.ag-tabs${bare ? ".bare" : ""}`, {}, [
     el("div.ag-tablist", {}, tabs),
+    IS_ANDROID ? null : el("span.ad-status", {}, statusLine()),
     search,
-    folded ? el("div.ad-actions", {}, headActions()) : null,
-    fold,
+    el("div.ad-actions", {}, headActions()),
   ]);
 }
 
 function renderBody() {
-  const list = host.querySelector(".ad-list");
-  if (!list) return;
+  const list = lists[tab];
+  if (!list?.isConnected) return;
   const scroll = list.scrollTop;
   if (tab === "sessions") {
     renderSessions(list, queries.sessions, actions);
@@ -675,7 +686,7 @@ function phoneEmpty() {
     el(
       "p",
       {},
-      "PC 코단스 「에이전트」의 「휴대폰용 암호화 파일」 버튼으로 파일을 켜 두면, 그 파일을 여기서 열 수 있어요.",
+      "PC 코단스 「AI」의 「휴대폰용 암호화 파일」 버튼으로 파일을 켜 두면, 그 파일을 여기서 열 수 있어요.",
     ),
     el(
       "button.btn.primary",
@@ -686,12 +697,13 @@ function phoneEmpty() {
   ]);
 }
 
+const reloadTitle = () => ["새 기록 다시 읽기", statusText()].filter(Boolean).join(" — ");
+
 function headActions() {
   if (IS_ANDROID) {
     return [
       iconButton("folder", "다른 암호화 파일 열기", () => load({ pick: true })),
       iconButton("refresh", "다시 읽기", () => load()),
-      iconButton("close", "닫기", hide),
     ];
   }
   const bundleTitle = bundleFailure()
@@ -709,17 +721,19 @@ function headActions() {
     isConnected()
       ? iconButton("cloud", "다른 기기와 동기화 설정", openCloud, "on")
       : iconButton("cloud", "다른 기기와 동기화 — 내 서버를 거쳐 회사·집 PC 자료를 함께 봐요", openCloud),
-    iconButton("refresh", "새 기록 다시 읽기", () => load()),
+    iconButton("refresh", reloadTitle(), () => load(), "ad-reload"),
     iconButton("close", "닫기 (Esc)", hide),
   ];
 }
 
-/** 휴대폰: 보고 있는 내용이 언제 것인지 맨 위에 크게. 오늘 것이 아니면 주황으로 */
+/** 휴대폰: 보고 있는 내용이 어느 PC의 언제 것인지. 오늘 것이 아니면 주황으로. 세션 칸은 PC와 바로 이어져 두지 않는다 */
 function freshLine() {
-  if (!IS_ANDROID || !state.data || !localData?.made) return null;
+  if (!IS_ANDROID || tab === "sessions") return null;
+  if (failure || (loading && !state.data)) return el("p.ad-fresh.ad-status", {}, statusText());
+  if (!state.data || !localData?.made) return null;
   const old = dayBucket(localData.made) !== "오늘";
   return el(`p.ad-fresh${old ? ".old" : ""}`, {}, [
-    "PC 마지막 동기화 시각",
+    `${localData.pc} 마지막 동기화`,
     el("strong", {}, when(localData.made)),
   ]);
 }
@@ -730,26 +744,27 @@ const demoLine = () =>
     el("button.btn", { type: "button", onclick: () => showDemo(false) }, "나가기"),
   ]);
 
+/** 탭마다의 본문 칸. 한 번 만들어 계속 써서, 새 기록을 읽어도 쓰던 글과 읽던 자리가 남는다 */
+const lists = {};
+
 function render() {
   const focused = document.activeElement?.classList.contains("ag-find");
-  setChildren(
+  lists[tab] ||= el(`div.ad-list.tab-${tab}`);
+  syncChildren(
     host,
-    state.demo ? demoLine() : freshLine(),
-    settings.agentHeadFolded
-      ? null
-      : el("header.ad-head", {}, [
-          el("div.ad-title", {}, [el("h2", {}, "에이전트"), el("span.ad-status", {}, statusText())]),
-          el("div.ad-actions", {}, headActions()),
-        ]),
-    tabBar(),
-    tab === "docs" && state.data ? docControls() : null,
-    el(`div.ad-list.tab-${tab}`),
+    [
+      state.demo ? demoLine() : freshLine(),
+      tabBar(),
+      tab === "docs" && state.data ? docControls() : null,
+      lists[tab],
+    ].filter(Boolean),
   );
   // 좁은 화면에서는 칸 이름 줄이 옆으로 밀린다 — 고른 칸의 이름이 늘 보이게
   host.querySelector(".ag-tab.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   host.classList.toggle("busy", loading);
   renderBody();
   if (focused) host.querySelector(".ag-find")?.focus();
+  document.dispatchEvent(new CustomEvent("agent-tabs-changed"));
 }
 
 /* ── 보이기·숨기기 ── */
@@ -771,7 +786,7 @@ export function showDocsView() {
 
 export function hide() {
   if (!isDocsViewOpen()) return;
-  // 예시는 이 화면을 닫으면 끝난다. 예시 숫자가 책장 버튼에 남지 않게 한다
+  // 예시는 이 화면을 닫으면 끝난다. 예시 숫자가 AI 버튼에 남지 않게 한다
   const wasDemo = state.demo;
   main.classList.remove("docs-view");
   host.hidden = true;
@@ -795,12 +810,12 @@ export function toggleDocsView() {
   isDocsViewOpen() ? hide() : showDocsView();
 }
 
-/** 대화가 바뀌었을 때: 세션 탭이면 목록·대화를, 늘 탭 숫자와 책장 버튼 숫자를 고친다 */
+/** 대화가 바뀌었을 때: 세션 탭이면 목록·대화를, 늘 탭 숫자와 AI 버튼 숫자를 고친다 */
 let lastChatCount = 0;
-export function refreshChats() {
-  side.paint();
+export function refreshChats(changed) {
+  side.paint(changed);
   if (isDocsViewOpen()) {
-    if (tab === "sessions") renderBody();
+    if (tab === "sessions") refreshSessions(changed);
     const tabs = host.querySelector(".ag-tablist");
     const count = sessionsCount();
     const button = tabs?.firstElementChild;
@@ -817,7 +832,7 @@ export function refreshChats() {
   }
 }
 
-/** 화면을 열지 않아도 책장 버튼 숫자가 맞게, 낮은 순서로 기록을 읽는다. */
+/** 화면을 열지 않아도 AI 버튼 숫자가 맞게, 낮은 순서로 기록을 읽는다. */
 export function startBackgroundRefresh() {
   const quietLoad = () => (isDocsViewOpen() || loading ? null : load({ quiet: true }));
   setTimeout(() => state.data || quietLoad(), FIRST_REFRESH);

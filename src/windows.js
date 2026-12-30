@@ -20,44 +20,26 @@ import {
 } from "./docs.js";
 import { closeTerminals } from "./terminal.js";
 import { toast } from "./ui.js";
+import {
+  ART,
+  CHAT,
+  EDITOR,
+  FIRST,
+  IS_FIRST,
+  LABEL,
+  answer,
+  ask,
+  startTalk,
+  windowUnderCursor as underCursor,
+} from "./windowtalk.js";
 
-const FIRST = "main";
-const PREFIX = "win-";
-const ANSWER_MS = 6000;
+export { IS_FIRST };
 
-export const LABEL = IS_ANDROID ? FIRST : getCurrentWindow().label;
-export const IS_FIRST = LABEL === FIRST;
-
-/** 첫 창 말고 떠 있는 편집기 창들 */
+/** 첫 창 말고 떠 있는 창들: 탭을 떼어 낸 편집기 창과 대화를 떼어 낸 창 */
 async function extraWindows() {
-  return (await getAllWindows()).filter((item) => item.label.startsWith(PREFIX));
-}
-
-/* ── 창끼리 묻고 답하기 ── */
-
-const waiting = new Map();
-const newId = () => crypto.randomUUID();
-
-/** 다른 창에 일을 맡기고 답을 기다린다. 제때 답이 없으면 null */
-function ask(label, event, payload = {}) {
-  const id = newId();
-  return new Promise((resolve) => {
-    const finish = (value) => {
-      clearTimeout(timer);
-      waiting.delete(id);
-      resolve(value);
-    };
-    const timer = setTimeout(() => finish(null), ANSWER_MS);
-    waiting.set(id, finish);
-    emitTo(label, event, { ...payload, id, from: LABEL }).catch(() => finish(null));
-  });
-}
-
-function answer(event, work) {
-  listen(event, async ({ payload }) => {
-    const value = await work(payload);
-    emitTo(payload.from, "window-answer", { id: payload.id, value: value ?? true });
-  });
+  return (await getAllWindows()).filter(
+    ({ label }) => label.startsWith(EDITOR) || label.startsWith(CHAT),
+  );
 }
 
 /* ── 탭 옮기기 ── */
@@ -69,8 +51,8 @@ async function freeLabel() {
     ...(await savedWindows()),
   ]);
   let number = 1;
-  while (taken.has(PREFIX + number)) number++;
-  return PREFIX + number;
+  while (taken.has(EDITOR + number)) number++;
+  return EDITOR + number;
 }
 
 /** 새 창을 띄운다. 탭은 먼저 보관함에 넣고 새 창이 거기서 꺼낸다. atCursor: 끌어서 떼어 냈을 때 */
@@ -101,8 +83,11 @@ async function giveAway(doc, pane) {
   await releaseTab(doc, pane);
 }
 
-/** 끌고 있는 커서 밑의 다른 코단스 창: { label, x, y }. 없으면 null */
-export const windowUnderCursor = () => invoke("editor_window_at").catch(() => null);
+/** 탭을 놓을 수 있는 커서 밑의 편집기 창 */
+export async function windowUnderCursor() {
+  const under = await underCursor();
+  return under && (under.label === FIRST || under.label.startsWith(EDITOR)) ? under : null;
+}
 
 export const hoverOther = (label, point) => emitTo(label, "tab-hover", { point }).catch(() => {});
 
@@ -133,6 +118,11 @@ export async function flushAllWindows() {
   if (!IS_ANDROID) await invoke("editor_windows_remember").catch(() => {});
 }
 
+/** 앱이 끝날 때: 시각 자료 창은 다음에 다시 열지 않으므로 함께 닫는다 */
+export async function closeViewers() {
+  for (const item of await getAllWindows()) if (item.label.startsWith(ART)) await item.destroy();
+}
+
 /** 첫 창의 닫기: 떼어 낸 창이 남아 있으면 첫 창만 감추고, 마지막 창이 닫힐 때 앱이 끝난다 */
 export async function hideBehindOthers() {
   if (!(await extraWindows()).length) return false;
@@ -144,7 +134,7 @@ export async function hideBehindOthers() {
 
 /** 모든 창이 하는 준비. dropTab(tab, point)은 다른 창에서 온 탭을 놓고, hover(point)는 놓을 자리를 보인다 */
 export function initWindows({ dropTab, hover }) {
-  listen("window-answer", ({ payload }) => waiting.get(payload.id)?.(payload.value));
+  startTalk();
   listen("tab-hover", ({ payload }) => hover(payload.point));
   answer("tab-drop", ({ tab, point }) => dropTab(tab, point));
   answer("flush-window", flushSession);

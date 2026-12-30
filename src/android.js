@@ -1,4 +1,4 @@
-// 코단스 — 안드로이드판 화면: 폰은 문서 중심 + 아래 버튼 다섯(파일·목차·보기·편집·전체보기), 덱스·펼친 폴더블처럼 넓은 창은 PC와 같은 배치. 다른 앱에서 「열기」로 받은 파일 열기,
+// 코단스 — 안드로이드판 화면: 폰은 문서 중심 + 아래 메뉴(파일·목차·보기·편집·전체보기, AI 화면에서는 세션·질문·활동·내 말·산출물)와 문서·AI 전환, 덱스·펼친 폴더블처럼 넓은 창은 PC와 같은 배치. 다른 앱에서 「열기」로 받은 파일 열기,
 // 켤 때 옛 평문 깃허브 토큰 잠그기·쓰지 않는 파일 권한 정리·깃허브 릴리스 새 판 확인 (2026-12-06, 12-10)
 import { EditorView } from "@codemirror/view";
 import { closeSearchPanel } from "@codemirror/search";
@@ -15,8 +15,9 @@ import { favoritePaths } from "./favorites.js";
 import { showSideTab } from "./sidebar.js";
 import { isViewOnly } from "./kinds.js";
 import * as preview from "./preview.js";
-import { hide as hideDocsView, isDocsViewOpen } from "./agentdocs.js";
+import { agentTabs, hide as hideDocsView, isDocsViewOpen } from "./agentdocs.js";
 import { closeCheatsheet } from "./toolbar.js";
+import { viewSwitch } from "./viewswitch.js";
 import { backFromFull, isFull, layoutFull, toggleFull } from "./fullscreen.js";
 import { el, icon } from "./ui.js";
 
@@ -45,7 +46,27 @@ const viewerOutline = () =>
     (node) => node.closest(".preview-bar, .dv-toolbar")?.getClientRects().length,
   );
 
+/** AI 화면의 칸. 아래 메뉴가 좁아 이름을 줄이고, 화면 전환의 「문서」와 겹치지 않게 부른다 */
+const AGENT_TABS = {
+  sessions: ["comment", "세션"],
+  questions: ["question", "질문"],
+  new: ["history", "활동"],
+  said: ["quote", "내 말"],
+  docs: ["pages", "산출물"],
+};
+
+function agentButton({ key, title, on, count, open }) {
+  const [iconName, label] = AGENT_TABS[key];
+  return el(
+    `button${on ? ".on" : ""}`,
+    { type: "button", title, onclick: open, dataset: { nav: key } },
+    [icon(iconName), label, count ? el("span.tool-badge", {}, count > 99 ? "99+" : count) : null],
+  );
+}
+
+/** 왼쪽은 지금 화면의 도구, 오른쪽 끝은 문서·AI 전환. 전환 자리는 두 화면이 같다 */
 function renderNav() {
+  if (isDocsViewOpen()) return nav.replaceChildren(...agentTabs().map(agentButton), viewSwitch());
   const panel = document.body.classList.contains("phone-panel");
   const tab = panel ? settings.sideTab || "files" : null;
   const mode = modeOf(active);
@@ -75,6 +96,7 @@ function renderNav() {
     button("book", "보기", !panel && mode === "preview", () => setMode("preview")),
     button("pencil", "편집", !panel && mode !== "preview", () => setMode("source"), !editable),
     button("fullscreen", "전체보기", false, () => toggleFull(true)),
+    viewSwitch(),
   );
 }
 
@@ -175,11 +197,13 @@ export async function initAndroid({ openPaths }) {
   document.addEventListener("cheatsheet-open", () => setPanel(null));
   document.addEventListener("mode-changed", renderNav);
   document.addEventListener("outline-changed", renderNav);
+  document.addEventListener("agent-tabs-changed", renderNav);
   document.addEventListener("full-toggled", ({ detail: on }) => {
     if (on) setPanel(null);
     else onActive(active);
   });
   document.addEventListener("docs-view-toggled", () => {
+    renderNav();
     if (PHONE.matches && document.getElementById("main").classList.contains("docs-view")) {
       closeCheatsheet();
       if (document.body.classList.contains("phone-panel")) setPanel(null);

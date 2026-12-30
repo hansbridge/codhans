@@ -3,8 +3,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import * as chat from "./agentchat.js";
-import { currentChat, side } from "./agentsessions.js";
+import { shownChats, side } from "./agentsessions.js";
 import { isDocsViewOpen } from "./agentdocs.js";
+import { keysElsewhere, watchedElsewhere } from "./chatrelay.js";
 import { api } from "./api.js";
 import { settings, setSetting } from "./store.js";
 import { toast } from "./ui.js";
@@ -12,7 +13,8 @@ import { toast } from "./ui.js";
 const SWEEP_EVERY = 60_000;
 
 let lastCount = 0;
-let scheduled = false;
+/** 아직 화면에 반영하지 않은, 바뀐 대화들 */
+let pending = new Set();
 const announced = new Set();
 let notifier = null;
 let refresh = () => {};
@@ -91,40 +93,41 @@ function whatItWants(open) {
 /** 이번에 새로 내 차례가 된 대화만 한 번씩 알린다(지금 보고 있는 대화는 빼고) */
 async function announce(waiting) {
   const focused = await getCurrentWindow().isFocused().catch(() => true);
-  const watching = (open) =>
-    focused && ((isDocsViewOpen() && currentChat() === open.key) || side.key === open.key);
+  const watched = [...(focused ? watchedKeys() : []), ...watchedElsewhere()];
   for (const open of waiting) {
     const mark = `${open.key}:${open.cards.length}:${open.login?.state || ""}:${open.unread}`;
-    if (announced.has(mark) || watching(open)) continue;
+    if (announced.has(mark) || watched.includes(open.key)) continue;
     announced.add(mark);
     notify(open.title || "에이전트", whatItWants(open));
   }
 }
 
+/** 지금 이 창에 보이는 대화들 */
+const watchedKeys = () => [...(isDocsViewOpen() ? shownChats() : []), side.key].filter(Boolean);
+
 function settle() {
-  scheduled = false;
+  const changed = pending;
+  pending = new Set();
   // 보고 있는 대화에 온 답은 바로 읽은 것으로 친다
-  if (document.hasFocus()) {
-    for (const key of [isDocsViewOpen() && currentChat(), side.key]) {
-      const open = key && chat.chatOf(key);
-      if (open?.unread) open.unread = false;
-    }
+  for (const key of [...(document.hasFocus() ? watchedKeys() : []), ...watchedElsewhere()]) {
+    const open = chat.chatOf(key);
+    if (open?.unread) open.unread = false;
   }
   const waiting = [...chat.chats.values()].filter(chat.needsMe);
   updateBadge(waiting.length);
   announce(waiting);
-  refresh();
+  refresh(changed);
 }
 
-/** refreshView: 대화가 바뀔 때 화면을 다시 그리는 일(한 화면 그림에 한 번으로 묶는다) */
+/** refreshView(바뀐 대화들): 화면을 갱신하는 일. 잇달아 바뀌면 한 번으로 묶는다 */
 export function startAlerts(refreshView) {
   refresh = refreshView;
-  chat.onChat(() => {
-    if (scheduled) return;
-    scheduled = true;
-    setTimeout(settle, 60);
+  chat.onChat((open) => {
+    if (!pending.size) setTimeout(settle, 60);
+    pending.add(open);
   });
-  setInterval(() => chat.sweep([currentChat(), side.key]), SWEEP_EVERY);
+  setInterval(() => chat.sweep([...shownChats(), ...keysElsewhere(), side.key]), SWEEP_EVERY);
+  invoke("chat_attach_sweep").catch(() => {});
   invoke("agentchat_tools")
     .then((tools) => chat.setHome(tools.home))
     .catch(() => {});

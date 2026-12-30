@@ -2,7 +2,10 @@
 import { IS_ANDROID } from "./platform.js";
 import {
   createElement,
+  AppWindow,
+  Eye,
   ArrowLeft,
+  ArrowDown,
   ArrowUp,
   ArrowDown10,
   Bold,
@@ -10,6 +13,7 @@ import {
   BookOpen,
   Brush,
   Check,
+  CircleQuestionMark,
   ChevronDown,
   ChevronRight,
   ChevronLeft,
@@ -36,6 +40,7 @@ import {
   FolderOpen,
   FolderPlus,
   FoldVertical,
+  Hand,
   HardDrive,
   Heading1,
   Heading2,
@@ -70,7 +75,6 @@ import {
   Pin,
   Plug,
   Pipette,
-  Library,
   Play,
   Plus,
   Printer,
@@ -108,6 +112,7 @@ import {
   Wifi,
   X,
   Zap,
+  Power,
   SendHorizontal,
   Square,
   Paperclip,
@@ -149,6 +154,7 @@ const ICONS = {
   list: List,
   listOrdered: ListOrdered,
   listChecks: ListChecks,
+  question: CircleQuestionMark,
   quote: Quote,
   codeBlock: SquareCode,
   link: Link,
@@ -185,6 +191,7 @@ const ICONS = {
   sun: Sun,
   moon: Moon,
   up: ArrowUp,
+  arrowDown: ArrowDown,
   refresh: RotateCw,
   turn: RotateCwSquare,
   drive: HardDrive,
@@ -200,6 +207,7 @@ const ICONS = {
   chevronLeft: ChevronLeft,
   chevronDown: ChevronDown,
   close: X,
+  power: Power,
   plus: Plus,
   zap: Zap,
   folderInput: FolderInput,
@@ -220,7 +228,6 @@ const ICONS = {
   brush: Brush,
   palette: Palette,
   pipette: Pipette,
-  library: Library,
   reset: RotateCcw,
   multiEdit: TextSelect,
   cloud: Cloud,
@@ -245,6 +252,9 @@ const ICONS = {
   fullscreen: Maximize,
   exitFullscreen: Minimize,
   split: Columns2,
+  window: AppWindow,
+  eye: Eye,
+  hand: Hand,
   tools: PencilRuler,
   findInFile: FileSearch,
   jumpPage: ArrowDown10,
@@ -307,6 +317,17 @@ export function setChildren(node, ...children) {
   node.replaceChildren(
     ...children.filter((child) => child !== null && child !== undefined && child !== false),
   );
+}
+
+/** 자식을 nodes와 같게 맞춘다. 그대로인 것은 떼었다 붙이지 않아 초점·선택·스크롤이 남는다 */
+export function syncChildren(parent, nodes) {
+  const wanted = new Set(nodes);
+  for (const child of [...parent.childNodes]) if (!wanted.has(child)) child.remove();
+  let at = parent.firstChild;
+  for (const node of nodes) {
+    if (node === at) at = at.nextSibling;
+    else parent.insertBefore(node, at);
+  }
 }
 
 /**

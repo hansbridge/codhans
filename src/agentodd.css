@@ -72,25 +72,3 @@
   margin: 0 0 12px;
   color: var(--muted);
 }
-
-/* 에이전트 답 아래 「이상함」: 평소엔 흐리게, 답에 손을 올리면 또렷하게 */
-.cv-odd {
-  display: block;
-  margin: 4px 0 0 auto;
-  padding: 0 2px;
-  border: 0;
-  background: none;
-  font-size: 11px;
-  color: var(--muted);
-  opacity: 0;
-  cursor: pointer;
-}
-
-.cv-agent:hover .cv-odd,
-.cv-odd:focus-visible {
-  opacity: 1;
-}
-
-.cv-odd:hover {
-  color: var(--danger, #c0392b);
-}

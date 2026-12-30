@@ -22,7 +22,7 @@ const SOMETIMES_DOC: &[&str] = &["html", "htm", "txt", "csv"];
 /// 에이전트가 만들거나 열어 본 그림. 확인용 촬영본은 임시 폴더에 많아서 그 폴더도 받는다
 const IMAGE_EXT: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"];
 /// 기록 줄 안에 든 촬영본(파일 없음)의 주소 머리: shot:<기록 파일>|<줄 위치>|<몇째 그림>|<이름>
-const SHOT: &str = "shot:";
+pub(crate) const SHOT: &str = "shot:";
 const SKIP_PARTS: &[&str] = &[
   "\\node_modules\\",
   "\\.git\\",
@@ -395,7 +395,7 @@ fn line_time(line: &[u8]) -> Option<&str> {
 }
 
 /// file:///C:/a%20b 모양의 폴더를 C:\a b로
-fn file_url_path(url: &str) -> String {
+pub(crate) fn file_url_path(url: &str) -> String {
   let Some(rest) = url.strip_prefix("file:///") else {
     return url.to_string();
   };
@@ -1785,7 +1785,11 @@ fn image_bytes(path: &str) -> Result<Vec<u8>, String> {
     .as_array()
     .into_iter()
     .flatten()
-    .flat_map(|item| item["content"].as_array().into_iter().flatten())
+    // 사용자가 붙인 그림은 바로, 도구가 준 그림은 도구 결과 안에 들어 있다
+    .flat_map(|item| match item["content"].as_array() {
+      Some(parts) => parts.iter().collect(),
+      None => vec![item],
+    })
     .filter(|part| part.get("type").and_then(Value::as_str) == Some("image"))
     .nth(nth)
     .and_then(|part| part["source"]["data"].as_str())

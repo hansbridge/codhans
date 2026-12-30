@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, Window, WindowEvent};
+use tauri::utils::config::WindowConfig;
+use tauri::{
+  AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, Window, WindowEvent,
+};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
@@ -12,6 +15,12 @@ use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetCursorPos, WindowF
 
 const FIRST: &str = "main";
 const PREFIX: &str = "win-";
+/// 대화를 떼어 낸 창
+const CHAT: &str = "chat-";
+/// 대화 속 시각 자료를 따로 연 창
+const ART: &str = "art-";
+const CHAT_SIZE: (f64, f64) = (900.0, 860.0);
+const CHAT_MIN: (f64, f64) = (420.0, 360.0);
 /// 떼어 낸 창은 커서가 첫 탭 위에 오도록 놓는다(화면 배율 1 기준)
 const GRAB: (f64, f64) = (150.0, 100.0);
 
@@ -23,7 +32,7 @@ pub fn state_flags() -> StateFlags {
 }
 
 pub fn is_extra(label: &str) -> bool {
-  label.starts_with(PREFIX)
+  label.starts_with(PREFIX) || label.starts_with(CHAT)
 }
 
 fn editors(app: &AppHandle) -> impl Iterator<Item = (String, WebviewWindow)> {
@@ -54,12 +63,37 @@ pub async fn editor_window_open(
   label: String,
   at_cursor: bool,
 ) -> Result<(), String> {
-  if !is_extra(&label) || app.get_webview_window(&label).is_some() {
+  open_window(&app, label, at_cursor, |_| {})
+}
+
+/// 대화를 떼어 낸 창과 시각 자료 창. 에이전트와의 연결은 첫 창에 그대로 있고 이 창들은 보이기만 한다
+#[tauri::command]
+pub async fn chat_window_open(
+  app: AppHandle,
+  label: String,
+  at_cursor: bool,
+) -> Result<(), String> {
+  let page = if label.starts_with(ART) { "art.html" } else { "chat.html" };
+  open_window(&app, label, at_cursor, |config| {
+    config.url = WebviewUrl::App(page.into());
+    (config.width, config.height) = CHAT_SIZE;
+    (config.min_width, config.min_height) = (Some(CHAT_MIN.0), Some(CHAT_MIN.1));
+  })
+}
+
+fn open_window(
+  app: &AppHandle,
+  label: String,
+  at_cursor: bool,
+  adjust: impl FnOnce(&mut WindowConfig),
+) -> Result<(), String> {
+  if !(is_extra(&label) || label.starts_with(ART)) || app.get_webview_window(&label).is_some() {
     return Err("이미 열린 창이에요".into());
   }
   let mut config = app.config().app.windows.first().cloned().ok_or("창 설정이 없어요")?;
   config.label = label;
-  let window = tauri::WebviewWindowBuilder::from_config(&app, &config)
+  adjust(&mut config);
+  let window = tauri::WebviewWindowBuilder::from_config(app, &config)
     .and_then(|builder| builder.build())
     .map_err(|err| err.to_string())?;
 
@@ -69,7 +103,7 @@ pub async fn editor_window_open(
   }
   crate::framekeys::watch(&window);
   if at_cursor {
-    place_at_cursor(&app, &window);
+    place_at_cursor(app, &window);
   }
   Ok(())
 }
@@ -140,6 +174,14 @@ pub fn editor_docs_show(app: AppHandle, window: Window, path: PathBuf) -> bool {
   let _ = target.emit_to(target.label(), "show-doc", path.to_string_lossy());
   bring_forward(&target);
   true
+}
+
+/// 창을 앞으로 가져온다
+#[tauri::command]
+pub fn editor_window_show(app: AppHandle, label: String) {
+  if let Some(window) = app.get_webview_window(&label) {
+    bring_forward(&window);
+  }
 }
 
 fn bring_forward(window: &WebviewWindow) {

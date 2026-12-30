@@ -23,16 +23,18 @@ const controlsNow = () => {
 
 function build(controls) {
   release();
-  const { nav, find } = controls;
+  const { nav, find, pan } = controls;
   const pager = nav.makePager();
   const list = nav.makeToggle();
   const line = () => el("i.bar-line");
   const fit = isPhone() ? null : makeFitButton(() => preview.zoomer(active));
   fit?.update();
+  const hand = pan?.makeButton();
   node.replaceChildren(
     pager.node,
     line(),
     list,
+    ...(hand ? [hand] : []),
     ...(fit
       ? [
           fit.button,
@@ -41,13 +43,14 @@ function build(controls) {
         ]
       : []),
   );
-  held = { controls, nav, pager, list };
+  held = { controls, nav, pager, list, hand };
 }
 
 function release() {
   if (!held) return;
   held.pager.drop();
   held.nav.dropToggle(held.list);
+  held.controls.pan?.dropButton(held.hand);
   held = null;
 }
 

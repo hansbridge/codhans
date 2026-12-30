@@ -1,4 +1,5 @@
 // 코단스 — 창 단추(최소화·최대화·닫기): 편집기 제목 표시줄과 작업실 맨 위 줄이 함께 쓴다 (2026-12-07)
+import "./windowdrag.js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { el } from "./ui.js";
 

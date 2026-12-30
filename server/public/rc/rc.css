@@ -384,6 +384,16 @@ p {
   line-height: 1.2;
 }
 
+/* 앱 안에서는 칸 이름이 앱 메뉴에 있어 PC 이름만 작게 둔다 */
+.list-head.compact {
+  align-items: center;
+  padding: 10px 12px 2px 20px;
+}
+
+.compact .list-title h1 {
+  font-size: 17px;
+}
+
 .list-title p {
   margin-top: 2px;
   color: var(--muted);
@@ -601,7 +611,58 @@ p {
   color: var(--text);
   font-size: 15.5px;
   line-height: 1.7;
+}
+
+.agent .words {
   white-space: pre-wrap;
+}
+
+/* 작업 중의 진행 안내는 흐린 작은 글, 마지막 답변은 구분선 아래 본문 */
+.agent.comment {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.agent.last {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.agent-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.copy {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.code {
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.code figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 14px;
+  background: var(--field);
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .agent.streaming::after {
@@ -620,11 +681,9 @@ p {
 }
 
 .agent pre {
-  margin: 6px 0;
+  margin: 0;
   padding: 12px 14px;
   overflow-x: auto;
-  border-radius: 10px;
-  background: var(--field);
   white-space: pre;
 }
 
@@ -660,6 +719,10 @@ p {
 }
 
 .me-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
   margin-top: 4px;
   font-size: 12px;
   opacity: 0.7;
@@ -904,6 +967,34 @@ p {
 
 .working-line .plain {
   margin-left: auto;
+}
+
+/* 입력칸 위: 작업이 끝나기를 기다리는 메시지 */
+.queue {
+  max-width: 820px;
+  max-height: 32vh;
+  margin: 0 auto 6px;
+  padding: 0 8px;
+  overflow-y: auto;
+}
+
+.queue-head {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.queue-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.queue-text {
+  flex: 1;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .held-note {

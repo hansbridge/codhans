@@ -107,6 +107,8 @@ body {
 
 body {
   display: grid;
+  /* 칸이 창보다 넓어지지 않게 한다. 넓어지면 창 버튼이 화면 밖으로 밀린다 */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto 1fr auto;
   overflow: hidden;
   background: var(--bg);
@@ -671,6 +673,11 @@ textarea.field {
   overflow: hidden;
 }
 
+/* 한쪽만 볼 때 선 굵기 1px이 오른쪽으로 삐져나오면 휴대폰 화면이 그만큼 커져 아래 메뉴가 잘린다 */
+.docarea:is(.mode-source, .mode-preview) > .resizer.col {
+  width: 0;
+}
+
 .editor-pane,
 .preview-pane {
   min-width: 0;
@@ -835,6 +842,23 @@ textarea.field {
 
 .image-stage.dragging {
   cursor: grabbing;
+}
+
+/* 끌어서 옮기기(dragpan.js): 글자 위에서는 고르는 모양, 빈 곳과 손 도구에서는 손 모양 */
+.pannable,
+.space {
+  cursor: grab;
+}
+
+.hand .textLayer span,
+.space * {
+  cursor: grab;
+}
+
+.panning,
+.panning * {
+  cursor: grabbing !important;
+  user-select: none;
 }
 
 .preview-empty {
@@ -2379,6 +2403,61 @@ body.android .dialog-actions kbd {
   margin-right: 10px;
 }
 
+/* 문서·AI 전환: 탭과 같은 밑줄로 지금 화면을 알린다 */
+.view-switch {
+  display: flex;
+  height: 38px;
+  margin: -4px 9px -4px 0;
+}
+
+.view-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 13px/16px var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.view-switch .view-button {
+  padding: 0 11px;
+}
+
+.view-button:hover,
+.view-button[aria-pressed="true"] {
+  color: var(--strong);
+}
+
+.view-button[aria-pressed="true"] {
+  box-shadow: inset 0 -2px 0 var(--accent);
+  cursor: default;
+}
+
+.view-mark {
+  width: 19px;
+  height: 19px;
+  fill: currentColor;
+}
+
+.view-mark .point {
+  fill: var(--accent);
+}
+
+.view-mark .cut {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 1.62;
+  stroke-linecap: round;
+}
+
+.view-switch .tool-badge {
+  position: static;
+}
+
 .tb-logo {
   display: grid;
   place-items: center;
@@ -2444,6 +2523,21 @@ body.android .dialog-actions kbd {
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 좁은 창: 문서 이름은 탭에도 있으니 접고, 검색 칸을 줄여 창 버튼이 밀려나지 않게 한다 */
+@media (max-width: 800px) {
+  body:not(.android) #titlebar {
+    grid-template-columns: auto minmax(90px, 1fr) max-content;
+  }
+
+  body:not(.android) .tb-title {
+    display: none;
+  }
+
+  body:not(.android) .win-btn {
+    width: 38px;
+  }
 }
 
 .win-btn {
@@ -3236,28 +3330,6 @@ body.android .sheet-star:not(.on) {
   display: none;
 }
 
-.ad-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 20px 32px 4px;
-}
-
-.ad-title {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  min-width: 0;
-}
-
-.ad-title h2 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--strong);
-  letter-spacing: -0.01em;
-}
-
 .ad-status {
   color: var(--muted);
   font-size: 13px;
@@ -3625,6 +3697,11 @@ body.android .sheet-star:not(.on) {
     sans-serif;
   text-align: center;
   pointer-events: none;
+}
+
+/* 대화하는 동안에는 문서용 도구 줄이 할 일이 없다 — 접어서 대화가 보일 높이를 늘린다 */
+body:has(#main.docs-view) #toolbar {
+  display: none;
 }
 
 .ag-tabs {
@@ -4340,7 +4417,16 @@ body.full:not(.full-top):not(.full-tools) #toolbar {
   display: none;
 }
 
-/* 통합검색는 이 줄 안에 있어 지우지 않고 감춘다 */
+/* 화면을 나눠 두었어도 보던 칸만 크게. 견주어 볼 때만 두 칸을 켠다(full-both) */
+body.full:not(.full-both) #panes.split > :is(.pane:not(.focused), .resizer) {
+  display: none;
+}
+
+body.full:not(.full-both) #panes.split {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 통합검색은 이 줄 안에 있어 지우지 않고 감춘다 */
 body.full #titlebar {
   position: fixed;
   top: 0;
@@ -5282,6 +5368,7 @@ body.full .page-list {
   body.android .side-handle,
   body.android .viewmodes,
   body.android .full-button,
+  body.android #titlebar .view-switch,
   body.android .goto:not(.open),
   body.android #toolbar .tb-row + .tb-row {
     display: none !important;
@@ -5613,7 +5700,8 @@ body.full .page-list {
     bottom: 0;
     z-index: 50;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr)) 108px;
+    grid-template-rows: minmax(0, 1fr);
     height: calc(60px + var(--inset-bottom, 0px));
     padding-bottom: var(--inset-bottom, 0px);
     background: var(--bg);
@@ -5621,6 +5709,7 @@ body.full .page-list {
   }
 
   .phone-nav button {
+    position: relative;
     display: grid;
     place-items: center;
     gap: 2px;
@@ -5629,11 +5718,93 @@ body.full .page-list {
     background: none;
     color: var(--muted);
     font-size: 12.5px;
+    line-height: 17px;
+    white-space: nowrap;
   }
 
   .phone-nav button .icon {
     width: 20px;
     height: 20px;
+  }
+
+  /* 화면 전환: 도구와 선 하나로 나누고, 두 화면을 늘 같은 자리에 나란히 둔다 */
+  .phone-nav .view-switch {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: auto;
+    margin: 0;
+  }
+
+  .phone-nav .view-switch::before {
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    left: 0;
+    width: 1px;
+    background: var(--line);
+    content: "";
+  }
+
+  .phone-nav .view-button {
+    gap: 2px;
+    padding: 8px 0 6px;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 17px;
+  }
+
+  /* 지금 보는 화면: 옅은 면과 위쪽 포인트색 줄. 아래쪽 끝은 휴대폰 모서리와 제스처 막대에 가려 줄을 위에 둔다 */
+  .phone-nav .view-button[aria-pressed="true"] {
+    background: var(--hover);
+    box-shadow: inset 0 3px 0 var(--accent);
+    color: var(--strong);
+    font-weight: 700;
+  }
+
+  .phone-nav .view-mark {
+    width: 20px;
+    height: 20px;
+  }
+
+  .phone-nav .tool-badge {
+    position: absolute;
+    top: 4px;
+    right: auto;
+    left: calc(50% + 6px);
+  }
+
+  @media (max-width: 359px) {
+    .phone-nav button,
+    .phone-nav .view-button {
+      font-size: 11px;
+      letter-spacing: -0.03em;
+    }
+  }
+
+  /* AI 화면에서는 옆 칸마다 숫자가 있어 전환 버튼의 합계를 뺀다 */
+  .phone-nav .view-button[aria-pressed="true"] .tool-badge {
+    display: none;
+  }
+
+  /* 휴대폰의 AI 화면: 칸 이름은 아래 메뉴로 내려가, 위에는 찾기와 파일 단추만 남는다 */
+  body.android .ag-tablist,
+  body.android .ag-tabs.bare {
+    display: none;
+  }
+
+  body.android .ag-tabs {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 8px 4px 16px;
+    border-bottom: 0;
+  }
+
+  body.android .ag-find {
+    flex: 1;
+    width: auto;
+    margin: 0;
   }
 
   .phone-nav button.on {
@@ -5662,12 +5833,26 @@ body.full .page-list {
     top: 0;
     left: auto;
     grid-template-columns: none;
-    grid-template-rows: repeat(5, 1fr);
+    grid-template-rows: repeat(5, minmax(0, 1fr)) 112px;
     width: calc(64px + var(--inset-right, 0px));
     height: auto;
     padding: var(--inset-top, 0px) var(--inset-right, 0px) var(--inset-bottom, 0px) 0;
     border-top: 0;
     border-left: 1px solid var(--line);
+  }
+
+  .phone-nav .view-switch {
+    grid-template-columns: none;
+    grid-template-rows: 1fr 1fr;
+  }
+
+  .phone-nav .view-switch::before {
+    top: 0;
+    right: 10px;
+    bottom: auto;
+    left: 10px;
+    width: auto;
+    height: 1px;
   }
 
   body.android:not(.full) .page-list {
@@ -5826,22 +6011,17 @@ body.android #agentdocs:has(.ad-list.remote) .ag-find {
   display: none;
 }
 
+body.android .ag-tabs .ad-actions {
+  margin-left: auto;
+}
+
 /* 원격 대화에 글을 쓰는 동안: 위쪽 줄을 접어 대화가 보일 자리를 남긴다 */
-body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) :is(#toolbar, .ad-head, .ag-tabs) {
+body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) :is(#toolbar, .ag-tabs) {
   display: none;
 }
 
 /* 눕힌 휴대폰에서 글을 쓰는 동안: 키보드가 화면 절반을 넘게 덮으므로 위쪽 줄을 모두 접어 쓸 자리를 남긴다 */
 @media (max-height: 500px) and (orientation: landscape) {
-  /* 「에이전트」 화면에서는 편집 도구와 제목 줄을 접는다. 닫기는 「뒤로 가기」와 책장 버튼으로 한다 */
-  body.android:has(#agentdocs:not([hidden])) :is(#toolbar, .ad-head) {
-    display: none;
-  }
-
-  body.android .ag-tabs {
-    margin-top: 6px;
-  }
-
   body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) #titlebar {
     display: none;
   }
@@ -5851,17 +6031,8 @@ body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) :is(#toolbar, .ad-he
   }
 }
 
-/* 좁은 창(휴대폰·좁힌 PC 창)의 「에이전트」 화면: 칸 이름 줄은 옆으로 밀고, 목록은 위아래로 쌓는다 */
+/* 좁은 창(휴대폰·좁힌 PC 창)의 「AI」 화면: 칸 이름 줄은 옆으로 밀고, 목록은 위아래로 쌓는다 */
 @media (max-width: 839px) {
-  .ad-head {
-    padding: 14px 16px 2px;
-  }
-
-  .ad-title {
-    flex-wrap: wrap;
-    gap: 2px 10px;
-  }
-
   .ag-tabs {
     flex-direction: column;
     gap: 0;
@@ -6480,14 +6651,9 @@ body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) :is(#toolbar, .ad-he
 /* ── 에이전트 「세션」 탭: 왼쪽 목록 · 오른쪽 대화 (2026-12-08) ── */
 
 .ad-list.tab-sessions {
-  display: grid;
-  grid-template-columns: minmax(300px, 400px) minmax(0, 1fr) minmax(240px, 320px);
+  display: flex;
   padding: 0;
   overflow: hidden;
-}
-
-.ag-fold {
-  margin-left: 4px;
 }
 
 .ss-list {
@@ -6655,510 +6821,7 @@ body.android.typing:has(#agentdocs:not([hidden]) .rm-frame) :is(#toolbar, .ad-he
   grid-column: 2;
 }
 
-/* 대화 */
-
-.cv,
-.cv-empty {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-.cv-empty {
-  align-items: center;
-  justify-content: center;
-  color: var(--faint);
-}
-
-.cv-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 32px 10px;
-  border-bottom: 1px solid var(--line);
-}
-
-.cv-title {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.cv-title h3 {
-  margin: 0;
-  overflow: hidden;
-  color: var(--strong);
-  font-size: 16px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.cv-head .ad-actions {
-  flex: none;
-}
-
-.cv-title span {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12.5px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.cv-log {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 20px 32px 24px;
-}
-
-/* 읽는 글은 한 줄이 너무 길면 눈이 길을 잃는다 — 글 칸만 폭을 둔다 */
-.cv-log > * {
-  max-width: 980px;
-  /* 띄어쓰기 없는 긴 경로·주소도 칸 안에서 꺾는다 */
-  overflow-wrap: anywhere;
-}
-
-.cv-me {
-  margin: 22px 0 10px;
-}
-
-.cv-who {
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.cv-me .cv-text {
-  margin-top: 2px;
-  color: var(--strong);
-  font-size: 14.5px;
-  font-weight: 500;
-  white-space: pre-wrap;
-}
-
-.cv-me.old .cv-text,
-.cv-me.old .cv-who {
-  opacity: 0.8;
-}
-
-.cv-agent {
-  color: var(--text);
-  font-size: 14px;
-  line-height: 1.65;
-}
-
-.cv-md > :first-child {
-  margin-top: 4px;
-}
-
-.cv-md pre,
-.cv-md code {
-  font-family: var(--font-code);
-  font-size: 12.5px;
-}
-
-.cv-md pre {
-  overflow: auto;
-  padding: 10px 12px;
-  background: var(--active-line);
-}
-
-.cv-agent.streaming .cv-md > :last-child::after {
-  content: "▍";
-  color: var(--accent);
-}
-
-.cv-files {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.cv-files button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 0;
-  background: var(--hover);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.cv-files .icon {
-  width: 12px;
-  height: 12px;
-}
-
-.cv-steps {
-  margin: 6px 0;
-  font-size: 12.5px;
-}
-
-.cv-steps-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.cv-steps-count,
-.cv-fail {
-  flex: none;
-  white-space: nowrap;
-}
-
-.cv-steps-head .icon {
-  flex: none;
-  width: 14px;
-  height: 14px;
-}
-
-.cv-last {
-  overflow: hidden;
-  margin-left: 8px;
-  color: var(--faint);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.cv-fail,
-.cv-steps li.failed {
-  color: var(--danger);
-}
-
-.cv-steps ol {
-  margin: 4px 0 8px 18px;
-  padding-left: 14px;
-  color: var(--muted);
-  font-family: var(--font-code);
-  font-size: 12px;
-}
-
-.cv-note {
-  margin: 8px 0;
-  color: var(--faint);
-  font-size: 12px;
-}
-
-.cv-working {
-  color: var(--accent);
-  font-size: 12.5px;
-}
-
-/* 허락·질문·로그인 — 이 화면에서 사장님 손이 필요한 유일한 자리라 색면으로 세운다 */
-.cv-card,
-.cv-login {
-  margin: 0 32px 12px;
-  padding: 14px 18px;
-  background: var(--accent-soft);
-  color: var(--strong);
-}
-
-/* 다른 앱에도 열린 세션 — 막지 않으니 입력칸 위 한 줄로만 */
-.cv-held {
-  margin: 0 32px 6px;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
-.cv-held-fork {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  cursor: pointer;
-}
-
-.cv-held-fork:hover {
-  text-decoration: underline;
-}
-
-.cv-card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 14px;
-}
-
-.cv-card-head span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.cv-card p,
-.cv-login p {
-  margin: 6px 0 0;
-  font-size: 13px;
-}
-
-.cv-detail {
-  max-height: 160px;
-  margin: 8px 0 0;
-  overflow: auto;
-  font-family: var(--font-code);
-  font-size: 12.5px;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-.cv-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.cv-card-actions .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.cv-question {
-  margin-top: 10px;
-}
-
-.cv-q-head {
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.cv-options {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.cv-option {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 13.5px;
-  cursor: pointer;
-}
-
-.cv-option small {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.cv-other {
-  max-width: 480px;
-}
-
-.cv-code {
-  font-family: var(--font-code);
-  font-size: 22px !important;
-  letter-spacing: 0.15em;
-}
-
-.cv-compose {
-  position: relative;
-  padding: 10px 32px 16px;
-  border-top: 1px solid var(--line);
-}
-
-/* 「/」 명령 목록 — 입력칸 위에 떠서 고르면 사라진다 */
-.cv-cmds {
-  position: absolute;
-  right: 32px;
-  bottom: calc(100% - 6px);
-  left: 32px;
-  z-index: 20;
-  padding: 4px 0;
-  background: var(--bg);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
-}
-
-.cv-cmd {
-  display: grid;
-  grid-template-columns: auto auto 1fr;
-  align-items: baseline;
-  gap: 10px;
-  width: 100%;
-  padding: 6px 14px;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.cv-cmd.on,
-.cv-cmd:hover {
-  background: var(--hover);
-}
-
-.cv-cmd strong {
-  color: var(--strong);
-  font-family: var(--font-code);
-  font-size: 12.5px;
-}
-
-.cv-cmd em {
-  color: var(--faint);
-  font-style: normal;
-  font-size: 12px;
-}
-
-.cv-cmd span {
-  overflow: hidden;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cv-cmd-more {
-  margin: 4px 14px 2px;
-  color: var(--faint);
-  font-size: 12px;
-}
-
-.cv-slash {
-  width: 26px;
-  height: 26px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-family: var(--font-code);
-  font-size: 15px;
-  cursor: pointer;
-}
-
-.cv-slash:hover {
-  background: var(--hover);
-  color: var(--strong);
-}
-
-.cv-input {
-  display: block;
-  width: 100%;
-  max-height: 40vh;
-  padding: 6px 0;
-  border: 0;
-  background: none;
-  color: var(--strong);
-  font: inherit;
-  font-size: 14.5px;
-  resize: vertical;
-  outline: none;
-}
-
-/* 옆 칸처럼 좁으면 고르기 칸이 다음 줄로 내려가고 보내기 단추는 한 줄을 지킨다 */
-.cv-compose-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-}
-
-.cv-spacer {
-  flex: 1;
-}
-
-.cv-model {
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12.5px;
-}
-
-.cv-compose-bar .btn {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-/* 다음 줄로 내려가도 보내기·멈추기는 오른쪽 끝에 */
-.cv-compose-bar > .btn:last-child {
-  margin-left: auto;
-}
-
-.cv-stop {
-  color: var(--danger);
-}
-
-.cv-back {
-  display: none;
-}
-
-.cv-back .icon {
-  transform: rotate(180deg);
-}
-
-@media (max-width: 860px) {
-  .cv-back {
-    display: inline-flex;
-  }
-
-  .cv-head {
-    padding: 10px 12px;
-  }
-
-  .cv-log,
-  .cv-compose {
-    padding-left: 14px;
-    padding-right: 14px;
-  }
-
-  .cv-card,
-  .cv-login {
-    margin: 0 12px 10px;
-  }
-
-  .cv-held {
-    margin: 0 12px 6px;
-  }
-
-  .ss-list {
-    padding: 12px;
-    border-right: 0;
-  }
-
-  .ad-list.tab-sessions {
-    grid-template-columns: 1fr;
-  }
-
-  .ad-list.tab-sessions .ss-list {
-    display: none;
-  }
-
-  .ad-list.tab-sessions.listing .ss-list {
-    display: block;
-  }
-
-  .ad-list.tab-sessions.listing .cv,
-  .ad-list.tab-sessions.listing .cv-empty {
-    display: none;
-  }
-}
-
-/* ── 세션 화면 오른쪽 「이 세션이 만든 것」 · 문서 옆 대화 칸 (2026-12-08) ── */
+/* ── 세션 화면 오른쪽 「이 세션이 만든 것」 (2026-12-08) ── */
 
 .cv-made {
   display: flex;
@@ -7503,7 +7166,30 @@ span.doc-thumb {
   background: rgba(255, 255, 255, 0.08);
 }
 
+.iv-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.iv-percent {
+  min-width: 56px;
+  border: 0;
+  background: none;
+  color: #e9eaec;
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.iv-stage.zoomed .iv-image {
+  cursor: grab;
+}
+
 .iv-stage {
+  overflow: hidden;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
@@ -7573,60 +7259,7 @@ span.doc-thumb {
   display: none;
 }
 
-#chatside {
-  display: flex;
-  flex-direction: column;
-  width: 440px;
-  min-height: 0;
-  border-left: 1px solid var(--line);
-  background: var(--bg);
-}
-
-#chatside[hidden] {
-  display: none;
-}
-
-#chatside .cv {
-  flex: 1;
-}
-
-#chatside .cv-head {
-  padding: 10px 14px 8px;
-}
-
-#chatside .cv-log,
-#chatside .cv-compose {
-  padding-left: 16px;
-  padding-right: 16px;
-}
-
-#chatside .cv-cmds {
-  right: 12px;
-  left: 12px;
-}
-
-#chatside .cv-card,
-#chatside .cv-login,
-#chatside .cv-held {
-  margin-left: 12px;
-  margin-right: 12px;
-}
-
-@container agentdocs (max-width: 1040px) {
-  .ad-list.tab-sessions {
-    grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
-  }
-
-  .cv-made {
-    display: none;
-  }
-}
-
 @container agentdocs (max-width: 760px) {
-  .ad-list.tab-sessions {
-    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
-  }
-
   .ag-tabs {
     gap: 18px;
     margin: 14px 16px 0;
@@ -7635,12 +7268,6 @@ span.doc-thumb {
 
   .ag-find {
     min-width: 140px;
-  }
-}
-
-@media (max-width: 1100px) {
-  #chatside {
-    width: 360px;
   }
 }
 
@@ -7861,6 +7488,10 @@ span.doc-thumb {
   border-bottom: 1px solid var(--line);
   color: var(--muted);
   font-size: 12.5px;
+}
+
+.rm-pane.listed .rm-pane-head {
+  display: none;
 }
 
 .rm-pane-head .btn {

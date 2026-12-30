@@ -25,7 +25,7 @@ const SHORTCUTS = [
       ["Ctrl+W", "탭 닫기"],
       ["Ctrl+Shift+T", "닫은 탭 다시 열기"],
       ["Ctrl+Tab", "다음 탭"],
-      ...(IS_ANDROID ? [] : [["Ctrl+\\", "오른쪽에 나란히 열기"]]),
+      ...(IS_ANDROID ? [] : [["Ctrl+\\", "분할 화면으로 탭 이동"]]),
     ],
   ],
   [
@@ -44,7 +44,7 @@ const SHORTCUTS = [
       ["Ctrl+Shift+E", "탐색기"],
       ["Ctrl+1 · 2 · 3", "원문 · 나란히 · 보기"],
       ["Ctrl+`", "터미널"],
-      ["Ctrl+Shift+D", "에이전트"],
+      ["Ctrl+Shift+D", "문서·AI 화면 전환"],
       ["F11", "전체보기"],
       ["← · → · Ctrl+Alt+G", "PDF 이전 쪽 · 다음 쪽 · 쪽 번호 입력"],
       ["F1", "족보"],

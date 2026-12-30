@@ -27,11 +27,13 @@ const CLAUDE_OPTIONS = {
   efforts: [],
   effort: "",
   modes: [
-    { value: "default", label: "권한 요청" },
-    { value: "acceptEdits", label: "편집 자동 수락" },
-    { value: "plan", label: "계획 모드" },
+    { value: "full", label: "모두 허용" },
+    { value: "auto", label: "자동" },
+    { value: "edits", label: "편집 자동 수락" },
+    { value: "manual", label: "수동" },
+    { value: "plan", label: "기획" },
   ],
-  mode: "default",
+  mode: "auto",
 };
 
 const COMMANDS = {
@@ -225,8 +227,13 @@ class DemoSocket extends EventTarget {
     await this.update(key, "working");
     await wait(1200);
     if (chats[key].status !== "working") return;
+    const waiting = chats[key].queue?.splice(0) || [];
     if (step) chats[key].items.push({ role: "step", text: step });
-    chats[key].items.push({ role: "agent", text, time: now() });
+    chats[key].items.push({ role: "agent", text, time: now(), last: Boolean(step) });
+    for (const item of waiting) {
+      chats[key].items.push({ role: "me", text: item.text, by: DEVICE, time: now() });
+    }
+    if (waiting.length) return this.work(key, "", DEMO_REPLY);
     await this.update(key, "idle");
   }
 
@@ -246,7 +253,23 @@ class DemoSocket extends EventTarget {
         chats[key].items.push({ role: "note", text: "멈췄어요" });
         await done();
         return this.update(key, "idle");
+      case "queue": {
+        const [item] = chats[key].queue.splice(
+          chats[key].queue.findIndex(({ id }) => id === message.id),
+          1,
+        );
+        if (item && message.act === "now") {
+          chats[key].items.push({ role: "me", text: item.text, by: DEVICE, time: now() });
+        }
+        await done();
+        return this.reply(chatMessage(key));
+      }
       case "send":
+        if (chats[key].status === "working") {
+          (chats[key].queue ||= []).push({ id: randomId(4), text: message.text });
+          await done();
+          return this.reply(chatMessage(key));
+        }
         chats[key].items.push({ role: "me", text: message.text, by: DEVICE, time: now() });
         await done();
         return this.work(key, "", DEMO_REPLY);

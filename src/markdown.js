@@ -10,6 +10,9 @@ hljs.registerLanguage("powershell", powershell);
 hljs.registerLanguage("dos", dos);
 hljs.registerAliases(["bat", "cmd"], { languageName: "dos" });
 
+/** 언어를 더해 둔 코드 색칠기. 대화 화면의 코드 블록도 함께 쓴다 */
+export { hljs };
+
 const md = new MarkdownIt({
   html: true,
   linkify: true,

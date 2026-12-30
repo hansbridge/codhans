@@ -14,8 +14,17 @@ function applyTheme(theme) {
   document.documentElement.style.colorScheme = theme;
 }
 
-applyTheme(new URLSearchParams(location.search).get("theme"));
+const params = new URLSearchParams(location.search);
+applyTheme(params.get("theme"));
 window.addEventListener("message", (event) => applyTheme(event.data?.theme));
+
+/* ── 코단스 앱 안에 끼워진 때: 제목과 서버 주소 줄이 앱과 겹치지 않게 맞춘다 ── */
+
+const embedded = window.parent !== window;
+const inPhoneApp = embedded && params.get("app") === "phone";
+
+/** 앱에 지금 화면을 알린다. "list"면 앱이 서버 주소 줄을 접고, "server"면 주소 입력을 연다 */
+const tellApp = (rc) => inPhoneApp && window.parent.postMessage({ rc }, "*");
 
 /* ── 상수 ── */
 
@@ -42,7 +51,7 @@ const GROUPS = [
   { state: "rest", title: "나머지" },
 ];
 // PC가 없을 때 중계에 쌓아 둘 만한 말. hello·open·close는 붙을 때마다 새로 보낸다
-const QUEUEABLE = new Set(["send", "answer", "stop", "new", "login"]);
+const QUEUEABLE = new Set(["send", "answer", "stop", "new", "login", "queue"]);
 const PAIR_ERRORS = {
   offer404: "페어링 코드가 없거나 5분이 지났어요. PC에서 새 페어링 코드를 받아 주세요.",
   offer429: "이 페어링 코드로 너무 여러 번 시도했어요. PC에서 새 페어링 코드를 받아 주세요.",
@@ -133,17 +142,62 @@ function markdownLine(line) {
   return inlineMarkdown(line);
 }
 
-/** ``` 줄로 나눠 홀수 조각은 코드 묶음. 답이 오는 중이라 닫히지 않은 묶음도 끝까지 코드로 본다 */
-function renderMarkdown(source) {
-  return String(source)
-    .split(/^```.*$/m)
-    .map((part, index) => {
-      const body = part.replace(/^\n/, "").replace(/\n$/, "");
-      if (index % 2) return `<pre><code>${escapeHtml(body)}</code></pre>`;
-      return body.split("\n").map(markdownLine).join("\n");
-    })
-    .join("");
+/** 여는 줄과 같은 길이 이상의 울타리에서 닫힌다. 답이 오는 중이라 닫히지 않은 묶음도 끝까지 코드로 본다 */
+function splitCode(source) {
+  const parts = [];
+  let words = [];
+  let code = null;
+  const flush = () => {
+    const text = words.join("\n").replace(/^\n+|\n+$/g, "");
+    if (text) parts.push({ text });
+    words = [];
+  };
+  for (const line of String(source).split("\n")) {
+    const [, fence, info] = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/) || [];
+    if (code) {
+      const closes = fence?.[0] === code.fence[0] && fence.length >= code.fence.length;
+      if (!closes || info.trim()) {
+        code.lines.push(line);
+        continue;
+      }
+      parts.push({ code: code.lines.join("\n"), info: code.info });
+      code = null;
+    } else if (fence) {
+      flush();
+      code = { fence, info: info.trim().split(/\s+/)[0], lines: [] };
+    } else {
+      words.push(line);
+    }
+  }
+  if (code) parts.push({ code: code.lines.join("\n"), info: code.info });
+  flush();
+  return parts;
 }
+
+function copyButton(label, read) {
+  const button = h("button.copy", { type: "button" }, label);
+  button.addEventListener("click", async () => {
+    let done = "복사됨";
+    try {
+      await navigator.clipboard.writeText(await read());
+    } catch (error) {
+      done = error.why || "복사하지 못했어요";
+    }
+    button.textContent = done;
+    setTimeout(() => (button.textContent = label), 2000);
+  });
+  return button;
+}
+
+const markdownNodes = (source) =>
+  splitCode(source).map(({ text, code, info }) =>
+    code === undefined
+      ? h("div.words", { html: text.split("\n").map(markdownLine).join("\n") })
+      : h("figure.code", {}, [
+          h("figcaption", {}, [h("span", {}, info || "코드"), copyButton("코드 복사", () => code)]),
+          h("pre", {}, h("code", {}, code)),
+        ]),
+  );
 
 function toMs(value) {
   return typeof value === "string" ? Date.parse(value) : Number(value) || 0;
@@ -220,6 +274,7 @@ function remember(why) {
 /* ── 짝짓기 ── */
 
 function showPairScreen(message = "", code = "") {
+  tellApp("pair");
   stopConnection();
   view.chat = null;
   const codeInput = h("input.pair-code", {
@@ -660,6 +715,17 @@ function settle(ref, why, message) {
     if (!why && message.key) openChat(message.key);
     return;
   }
+  if (job.kind === "queue") {
+    state.pending.delete(ref);
+    state.optionNote = why ? `대기 메시지를 처리하지 못했어요 — ${why}` : "";
+    updateChat();
+    return;
+  }
+  if (job.kind === "text") {
+    state.pending.delete(ref);
+    why ? job.fail(Object.assign(new Error(why), { why })) : job.done(message.text);
+    return;
+  }
   job.status = why ? "failed" : "sent";
   job.why = why;
   updateChat();
@@ -771,6 +837,24 @@ function answerCard(key, card, choice) {
   );
   updateChat();
 }
+
+/** 대기 메시지를 바로 보내거나(now) 지운다(drop) */
+function queueAct(key, id, act) {
+  startJob({ kind: "queue", key, id }, { t: "queue", key, id, act });
+  updateChat();
+}
+
+/** 길어서 잘라 받은 메시지는 복사할 때 PC에서 전체를 받는다 */
+const wholeText = (key, item) =>
+  item.cut
+    ? new Promise((done, fail) => {
+        if (!state.authed || state.pcOn === false) {
+          fail(Object.assign(new Error("offline"), { why: "PC와 연결되면 복사할 수 있어요" }));
+          return;
+        }
+        startJob({ kind: "text", key, done, fail }, { t: "text", key, id: item.id });
+      })
+    : item.text;
 
 function stopChat(key) {
   startJob({ kind: "stop", key }, { t: "stop", key });
@@ -1089,8 +1173,8 @@ function renderList() {
   }
 
   const parts = [
-    h("header.list-head", {}, [
-      h("div.list-title", {}, [h("h1", {}, "세션"), h("p", {}, pcName)]),
+    h(`header.list-head${embedded ? ".compact" : ""}`, {}, [
+      h("div.list-title", {}, embedded ? h("h1", {}, pcName) : [h("h1", {}, "세션"), h("p", {}, pcName)]),
       h("div.head-actions", {}, [
         h(
           "button.plain",
@@ -1112,6 +1196,7 @@ function renderList() {
     h("div.list-body", {}, listBody()),
   ];
   view.listPane.replaceChildren(...parts.filter(Boolean));
+  tellApp("list");
 }
 
 /* ── 대화 ── */
@@ -1178,6 +1263,8 @@ function renderChatPane() {
     scroller: h("div.chat-scroll"),
     log: h("div.log"),
     pending: h("div.pending"),
+    queue: h("div.queue", { hidden: true }),
+    messages: new Map(),
     login: h("div.login-slot"),
     cards: h("div.cards"),
     working: h("div.working-line"),
@@ -1209,6 +1296,7 @@ function renderChatPane() {
     chatView.scroller,
     h("footer.composer", {}, [
       chatView.working,
+      chatView.queue,
       chatView.held,
       chatView.optionNote,
       chatView.commands,
@@ -1266,7 +1354,8 @@ function updateChat() {
   const scroller = chatView.scroller;
   const nearBottom =
     scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < NEAR_BOTTOM_PX;
-  chatView.log.replaceChildren(...(chat ? logNodes(chat) : [h("p.empty", {}, emptyChatText())]));
+  placeNodes(chatView.log, chat ? logNodes(chatView, chat) : [h("p.empty", {}, emptyChatText())]);
+  renderQueue(chatView, chat);
   chatView.pending.replaceChildren(...pendingNodes(key));
   renderLogin(chatView, chat);
   renderCards(chatView, chat);
@@ -1282,9 +1371,68 @@ function updateChat() {
   if (chat) chatView.firstPaint = false;
 }
 
+/** 그대로인 노드는 건드리지 않는다. 새 내용이 와도 글자 선택이 풀리지 않는다 */
+function placeNodes(host, nodes) {
+  nodes.forEach((node, index) => {
+    if (host.children[index] !== node) host.insertBefore(node, host.children[index] || null);
+  });
+  while (host.children.length > nodes.length) host.lastElementChild.remove();
+}
+
+/** 내용이 같은 메시지는 앞서 만든 노드를 다시 쓴다 */
+function keptMessage(chatView, item, index, used) {
+  const id = item.id ?? `#${index}`;
+  const mark = JSON.stringify(item);
+  let kept = chatView.messages.get(id);
+  if (kept?.mark !== mark) {
+    kept = { mark, node: messageNode(chatView.key, item) };
+    chatView.messages.set(id, kept);
+  }
+  used.add(id);
+  return kept.node;
+}
+
+function renderQueue(chatView, chat) {
+  const queue = chat?.queue || [];
+  const busy = new Set(
+    [...state.pending.values()].filter((job) => job.kind === "queue").map((job) => job.id),
+  );
+  const mark = JSON.stringify([queue, [...busy]]);
+  if (mark === chatView.queueMark) return;
+  chatView.queueMark = mark;
+  chatView.queue.hidden = !queue.length;
+  chatView.queue.replaceChildren(
+    h("p.queue-head", {}, `대기 메시지 ${queue.length} · 작업이 끝나면 순서대로 전송`),
+    ...queue.map((item) =>
+      h("div.queue-row", {}, [
+        h("span.queue-text", {}, item.text),
+        h(
+          "button.plain.small",
+          {
+            type: "button",
+            disabled: busy.has(item.id),
+            onclick: () => queueAct(chatView.key, item.id, "now"),
+          },
+          "바로 보내기",
+        ),
+        h(
+          "button.plain.small",
+          {
+            type: "button",
+            disabled: busy.has(item.id),
+            onclick: () => queueAct(chatView.key, item.id, "drop"),
+          },
+          "지우기",
+        ),
+      ]),
+    ),
+  );
+}
+
 /** 이어진 단계(도구 쓰기)는 「한 일 N단계」 한 줄로 접는다 */
-function logNodes(chat) {
+function logNodes(chatView, chat) {
   const nodes = [];
+  const used = new Set();
   let steps = [];
   const flush = (index) => {
     if (!steps.length) return;
@@ -1326,29 +1474,48 @@ function logNodes(chat) {
       return;
     }
     flush(index);
-    nodes.push(messageNode(item));
+    nodes.push(keptMessage(chatView, item, index, used));
   });
   flush(chat.items?.length || 0);
+  for (const id of chatView.messages.keys()) if (!used.has(id)) chatView.messages.delete(id);
   return nodes;
 }
 
-function messageNode(item) {
+function messageNode(key, item) {
   if (item.role === "me") {
     const meta = [
       item.by ? `${item.by}에서` : null,
       item.files?.length ? `첨부 ${item.files.length}개` : null,
+      item.quotes ? `전달된 메시지 ${item.quotes}건` : null,
       clockTime(item.time),
     ].filter(Boolean);
     return h("div.me-row", {}, [
       h(`div.me${item.old ? ".old" : ""}`, {}, [
         h("p.me-text", {}, item.text),
-        meta.length ? h("p.me-meta", {}, meta.join(" · ")) : null,
+        h("p.me-meta", {}, [meta.join(" · "), copyButton("메시지 복사", () => wholeText(key, item))]),
       ]),
     ]);
   }
   if (item.role === "note") return h("p.note", {}, item.text);
-  const classes = ["agent", item.streaming ? "streaming" : "", item.old ? "old" : ""];
-  return h(`div.${classes.filter(Boolean).join(".")}`, { html: renderMarkdown(item.text || "") });
+  if (item.role === "picture") {
+    return h("p.note", {}, `이미지 ${item.pictures || 1}장 · PC에서 열람`);
+  }
+  const classes = [
+    "agent",
+    item.streaming ? "streaming" : "",
+    item.old ? "old" : "",
+    item.comment ? "comment" : "",
+    item.last ? "last" : "",
+  ];
+  return h(`div.${classes.filter(Boolean).join(".")}`, {}, [
+    ...markdownNodes(item.text || ""),
+    item.streaming || item.comment
+      ? null
+      : h("p.agent-meta", {}, [
+          copyButton("메시지 복사", () => wholeText(key, item)),
+          clockTime(item.time),
+        ]),
+  ]);
 }
 
 function pendingNodes(key) {
@@ -1696,6 +1863,15 @@ function openSettings() {
             pushOn() ? "끄기" : "켜기",
           ),
         ]),
+        ...(inPhoneApp
+          ? [
+              h("dt", {}, "서버 주소"),
+              h("dd", {}, [
+                `${location.host} `,
+                h("button.plain", { type: "button", onclick: () => tellApp("server") }, "변경"),
+              ]),
+            ]
+          : []),
       ]),
       installHint() ? h("p.sheet-note", {}, installHint()) : null,
       h(

@@ -3,6 +3,7 @@
 import "./pdfview.css";
 import { openPdfTask, pdfErrorText, pdfjs } from "./pdfengine.js";
 import { IS_ANDROID, openLink } from "./platform.js";
+import { dragPan } from "./dragpan.js";
 import { createPageNav } from "./pagenav.js";
 import { el, iconButton, setChildren } from "./ui.js";
 import { makeFitButton, makeZoomButton, tellZoom, wheelZoom } from "./zoom.js";
@@ -12,6 +13,8 @@ const viewerParts = import("pdfjs-dist/legacy/web/pdf_viewer.mjs");
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 8;
 const DOUBLE_TAP_MS = 300;
+/** 첫 쪽 위 여백(pdfview.css의 padding-top) */
+const TOP_GAP = 14;
 /** 양식 칸을 이만큼 멈추면 채운 내용을 보관한다 */
 const FORM_DELAY_MS = 1000;
 
@@ -77,8 +80,10 @@ export async function openPdf(stage, options) {
   });
   const zoomButton = makeZoomButton(() => zoomer);
   const fitButton = makeFitButton(() => zoomer);
-  for (const button of [fitButton.button, turnButton, spreadButton]) {
-    button.classList.add("pdf-wide");
+  const pan = dragPan(container);
+  const handButton = pan.makeButton();
+  for (const button of [fitButton.button, handButton, turnButton, spreadButton]) {
+    button?.classList.add("pdf-wide");
   }
   const bar = el("div.preview-bar.pdf-bar", {}, [
     listButton,
@@ -86,6 +91,7 @@ export async function openPdf(stage, options) {
     pager.node,
     zoomButton.button,
     el("i.bar-line"),
+    handButton,
     fitButton.button,
     turnButton,
     spreadButton,
@@ -172,6 +178,17 @@ export async function openPdf(stage, options) {
     if (how === "auto" && !IS_ANDROID && viewer.currentScale > 1) viewer.currentScale = 1;
   };
 
+  /** pdf.js는 기준점을 감싼 칸(offsetParent) 안의 자리로 받는다. 화면 자리를 주면 옆 칸에서 엉뚱한 곳이 커진다 */
+  function rescale(scaleFactor, x, y) {
+    const { left, top } = container.getBoundingClientRect();
+    const [innerTop, innerLeft] = viewer.containerTopLeft;
+    viewer.updateScale({
+      scaleFactor,
+      origin: [x - left + innerLeft, y - top + innerTop],
+      drawingDelay: 300,
+    });
+  }
+
   const zoomer = {
     min: MIN_SCALE,
     max: MAX_SCALE,
@@ -181,10 +198,9 @@ export async function openPdf(stage, options) {
     set(value, at) {
       fitted = null;
       const box = container.getBoundingClientRect();
-      const origin = at
-        ? [at.clientX, at.clientY]
-        : [box.left + box.width / 2, box.top + box.height / 3];
-      viewer.updateScale({ scaleFactor: value / viewer.currentScale, origin, drawingDelay: 300 });
+      const x = at ? at.clientX : box.left + box.width / 2;
+      const y = at ? at.clientY : box.top + box.height / 3;
+      rescale(value / viewer.currentScale, x, y);
     },
     fits: [
       { label: "폭에 맞춤", run: () => fit() },
@@ -201,6 +217,7 @@ export async function openPdf(stage, options) {
   eventBus.on("scalechanging", () => {
     zoomButton.update();
     fitButton.update();
+    requestAnimationFrame(pan.update);
     tellZoom();
   });
   container.addEventListener(
@@ -218,7 +235,7 @@ export async function openPdf(stage, options) {
     const next = viewer.currentScale * scaleFactor;
     if (next < MIN_SCALE || next > MAX_SCALE) return;
     fitted = null;
-    viewer.updateScale({ scaleFactor, origin, drawingDelay: 300 });
+    rescale(scaleFactor, ...origin);
   }
 
   const onTouchMove = (event) => {
@@ -262,8 +279,11 @@ export async function openPdf(stage, options) {
       return;
     }
     width = container.clientWidth;
+    const atTop = container.scrollTop < TOP_GAP;
     // 폭을 맞추면 pdf.js가 보던 자리(쪽 안의 높이까지)를 지킨다
     if (fitted) fit(fitted);
+    // 맨 위를 보던 중이면 첫 쪽 위 여백까지 그대로 보이게 한다
+    if (atTop) container.scrollTop = 0;
     viewer.update();
   });
 
@@ -319,6 +339,7 @@ export async function openPdf(stage, options) {
   const close = () => {
     clearTimeout(formTimer);
     resized.disconnect();
+    pan.close();
     nav.close();
     viewer.setDocument(null);
     task.destroy();
@@ -363,5 +384,5 @@ export async function openPdf(stage, options) {
   resized.observe(container);
   watchForm();
   fillOutline().catch(() => {});
-  return { close, flush, zoomer, controls: { find: toggleFind, nav, pager, keys: nav.keys } };
+  return { close, flush, zoomer, controls: { find: toggleFind, nav, pager, pan, keys: nav.keys } };
 }

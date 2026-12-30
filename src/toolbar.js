@@ -19,9 +19,7 @@ import { renderSnippet } from "./markdown.js";
 import { IS_FIRST } from "./windows.js";
 import { openAccentPicker } from "./accent.js";
 import { setViewButtons } from "./titlebar.js";
-import { isDocsViewOpen, toggleDocsView } from "./agentdocs.js";
-import { sessionsCount } from "./agentsessions.js";
-import { waitingCount } from "./agentdata.js";
+import { viewSwitch } from "./viewswitch.js";
 import { api, basename, extname } from "./api.js";
 import { IS_ANDROID, RUNNABLE_EXT } from "./platform.js";
 import { printDoc } from "./print/entry.js";
@@ -231,6 +229,7 @@ function tidyGroup() {
 
 function viewButtons() {
   return [
+    IS_FIRST ? viewSwitch() : null,
     IS_ANDROID ? iconButton("turn", "가로·세로 전환", () => api.android.turn(), "tb-turn") : null,
     el(
       `button.tool.tb-explorer${settings.explorerOpen ? ".on" : ""}`,
@@ -244,17 +243,6 @@ function viewButtons() {
           { type: "button", title: "터미널 (Ctrl+`)", onclick: () => handlers.toggleTerminal() },
           [icon("terminal")],
         ),
-    IS_FIRST
-      ? el(
-          `button.tool${isDocsViewOpen() ? ".on" : ""}`,
-          {
-            type: "button",
-            title: "에이전트 — 세션과 대화·기다리는 질문·최근 활동·내가 한 말·문서 (Ctrl+Shift+D)",
-            onclick: toggleDocsView,
-          },
-          [icon("library"), agentBadge()],
-        )
-      : null,
     iconButton("palette", "포인트 색", (event) => openAccentPicker(event.currentTarget)),
     iconButton(settings.theme === "dark" ? "sun" : "moon", "테마 전환 (라이트/다크)", () => {
       setSetting("theme", settings.theme === "dark" ? "light" : "dark");
@@ -263,12 +251,6 @@ function viewButtons() {
       renderToolbar();
     }),
   ];
-}
-
-/** 책장 버튼 숫자: 지금 내 차례인 대화 + 답을 기다리는 지난 질문 */
-function agentBadge() {
-  const count = (sessionsCount() || 0) + waitingCount();
-  return count ? el("span.tool-badge", {}, count) : null;
 }
 
 function tidyMenu(anchor) {

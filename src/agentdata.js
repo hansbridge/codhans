@@ -9,7 +9,8 @@ import { openPath, docEvents } from "./docs.js";
 import { el, menu, toast } from "./ui.js";
 import { projectName } from "./agentmerge.js";
 import { IS_ANDROID } from "./platform.js";
-import { showImages } from "./agentimages.js";
+import { describeImages, showImages } from "./agentimages.js";
+import { actionName } from "./agentnames.js";
 
 export { projectName };
 
@@ -140,6 +141,24 @@ export function when(time) {
   const day = `${sameYear ? "" : `${date.getFullYear()}년 `}${date.getMonth() + 1}월 ${date.getDate()}일`;
   return `${day} ${clock(time)}`;
 }
+
+/** 그림 크게 보기에 함께 보일 것: 한 일·때·세션 이름과 그때의 요청 */
+describeImages((entry) => {
+  const events = entry.events || entry.doc.events || [];
+  const last = events.reduce(
+    (latest, event) => (event.time > (latest?.time || "") ? event : latest),
+    events[0],
+  );
+  const turn = (last && state.data?.turns[last.turn]) || {};
+  const session = (last && state.data?.sessions[last.session]) || {};
+  const actions = [...new Set(events.map((event) => actionName(event.action)))];
+  return {
+    meta: [actions.join(" · "), last?.time ? when(last.time) : "방금", session.title]
+      .filter(Boolean)
+      .join(" · "),
+    reason: turn.reason || last?.reason || "",
+  };
+});
 
 /** 거르는 세션과 그 세션이 맡긴 일(자식·손자 세션) */
 export function sessionFamily(root) {

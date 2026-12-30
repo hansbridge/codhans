@@ -5,6 +5,7 @@ import * as rc from "./rccrypto.js";
 import * as chat from "./agentchat.js";
 import { settings, setSetting } from "./store.js";
 import { listForRemote, chatForRemote, remoteReady, recentFolders, commandsForRemote } from "./agentsessions.js";
+import { fullTextFor } from "./remotechat.js";
 import { state } from "./agentdata.js";
 import { serverUrl, serverKey, hasServer, setTestBase, connectServerDialog } from "./myserver.js";
 import { toast } from "./ui.js";
@@ -56,6 +57,9 @@ const saveConfig = (next) => setSetting("remote", next);
 function tell() {
   for (const listener of listeners) listener(remoteState());
 }
+
+/** 명령 허용을 끈 기기가 고를 수 있는 권한 모드. 그 밖의 모드는 확인 없이 명령이 실행된다 */
+const STRICT_MODES = new Set(["manual", "plan"]);
 
 /** 이 기기에서 명령 허용을 눌러도 되는가. C.08까지 쓰던 PC 전체 설정은 기기마다의 처음 값으로 이어받는다 */
 const deviceAllows = (dev) => {
@@ -238,6 +242,9 @@ async function fromDevice(dev, sealed) {
       case "set": {
         if (!["model", "effort", "mode"].includes(message.name)) return reply(false, "모르는 설정이에요");
         const value = String(message.value || "");
+        if (message.name === "mode" && !deviceAllows(dev) && !STRICT_MODES.has(value)) {
+          return reply(false, "이 기기는 명령 허용이 꺼져 있어 「수동」과 「기획」만 고를 수 있어요");
+        }
         await chat.setOption(chatOfKey(message.key), message.name, value === "default" && message.name !== "model" ? "" : value);
         return reply(true);
       }
@@ -255,6 +262,18 @@ async function fromDevice(dev, sealed) {
         await chat.answer(open, card, message.choice, by);
         return reply(true);
       }
+      case "queue": {
+        const open = chatOfKey(message.key);
+        if (!open.queue.some((item) => item.id === message.id)) return reply(false, "이미 보낸 메시지예요");
+        if (message.act === "now") await chat.sendQueuedNow(open, message.id);
+        else chat.takeQueued(open, message.id);
+        return reply(true);
+      }
+      case "text": {
+        const text = fullTextFor(chatOfKey(message.key), message.id);
+        if (text === null) return reply(false, "너무 긴 메시지예요 — PC에서 복사해 주세요");
+        return toDevice(dev, { t: "ok", ref: message.ref, text });
+      }
       case "stop":
         chat.interrupt(chatOfKey(message.key));
         return reply(true);
@@ -264,7 +283,11 @@ async function fromDevice(dev, sealed) {
         const folders = recentFolders();
         const folder = folders.includes(message.cwd) ? message.cwd : tools.testFolder || settings.agentLastCwd || folders[0];
         if (!folder) return reply(false, "이 PC에 이어 쓸 폴더가 아직 없어요 — PC에서 한 번 대화를 열어 주세요");
-        const opened = chat.startChat(message.agent === "codex" ? "codex" : "claude", folder);
+        const opened = chat.startChat(
+          message.agent === "codex" ? "codex" : "claude",
+          folder,
+          deviceAllows(dev) ? {} : { mode: "manual" },
+        );
         watching.set(dev, opened.key);
         await toDevice(dev, { t: "ok", ref: message.ref, key: opened.key });
         return scheduleChat(dev, opened.key, 0);

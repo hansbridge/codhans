@@ -6,6 +6,8 @@ mod agentdocs;
 mod agentguide;
 mod agentlive;
 mod agentlink;
+mod chatfiles;
+mod chathistory;
 mod control;
 mod editorwins;
 mod filebytes;
@@ -36,6 +38,7 @@ mod shell;
 mod topdf;
 mod tray;
 mod vault;
+mod windowdrag;
 mod winprefs;
 mod winprint;
 mod workroom;
@@ -163,7 +166,10 @@ fn main() {
       startup_paths,
       manual_path,
       show_main,
+      windowdrag::window_drag,
       editorwins::editor_window_open,
+      editorwins::chat_window_open,
+      editorwins::editor_window_show,
       editorwins::editor_window_at,
       editorwins::editor_docs_set,
       editorwins::editor_docs_show,
@@ -184,8 +190,13 @@ fn main() {
       agentchat::agentchat_stop,
       agentchat::agentchat_open,
       agentchat::agentchat_badge,
-      agentchat::agentchat_history,
-      agentchat::agentchat_touched,
+      chathistory::agentchat_history,
+      chathistory::agentchat_touched,
+      chatfiles::chat_attach_sweep,
+      chatfiles::chat_attach_save,
+      chatfiles::chat_attach_drop,
+      chatfiles::chat_attach_sent,
+      chatfiles::clipboard_files,
       agentchat::agentchat_inbox_reply,
       agentchat::agentchat_summary,
       agentchat::agentchat_guide_draft,

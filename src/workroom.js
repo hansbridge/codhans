@@ -53,13 +53,13 @@ function run(command, args) {
 function mountTop() {
   setChildren(
     top,
-    el("div.wr-brand", { "data-tauri-drag-region": "" }, [
+    el("div.wr-brand", { "data-window-drag": "" }, [
       brandSymbol("wr-sym"),
-      el("strong", { "data-tauri-drag-region": "" }, "코단스 작업실"),
-      el("span.wr-badge", { "data-tauri-drag-region": "" }, "에이전트 전용"),
+      el("strong", { "data-window-drag": "" }, "코단스 작업실"),
+      el("span.wr-badge", { "data-window-drag": "" }, "에이전트 전용"),
     ]),
-    el("div.wr-address-box", { "data-tauri-drag-region": "" }, [address]),
-    el("div.wr-top-right", { "data-tauri-drag-region": "" }, [memoryLabel, ...windowButtons()]),
+    el("div.wr-address-box", { "data-window-drag": "" }, [address]),
+    el("div.wr-top-right", { "data-window-drag": "" }, [memoryLabel, ...windowButtons()]),
   );
 }
 

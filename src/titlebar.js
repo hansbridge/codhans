@@ -7,7 +7,7 @@ import { APP_NAME } from "./app.js";
 import { windowButtons } from "./winbuttons.js";
 
 const host = document.getElementById("titlebar");
-const title = el("span.tb-title", { "data-tauri-drag-region": "" });
+const title = el("span.tb-title", { "data-window-drag": "" });
 const viewSlot = el("div.tb-view");
 
 export function initTitlebar() {
@@ -28,16 +28,16 @@ export function initTitlebar() {
     return;
   }
   host.replaceChildren(
-    el("div.tb-left", { "data-tauri-drag-region": "" }, [
+    el("div.tb-left", { "data-window-drag": "" }, [
       el("button.tb-logo", { type: "button", title: APP_NAME, onclick: showAbout }, [
         brandSymbol("tb-sym"),
       ]),
       title,
     ]),
     mountGoto(),
-    el("div.tb-right", { "data-tauri-drag-region": "" }, [viewSlot, ...windowButtons()]),
+    el("div.tb-right", { "data-window-drag": "" }, [viewSlot, ...windowButtons()]),
   );
-  host.setAttribute("data-tauri-drag-region", "");
+  host.setAttribute("data-window-drag", "");
 }
 
 export function setTitleText(text) {

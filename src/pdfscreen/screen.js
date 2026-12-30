@@ -3,6 +3,7 @@ import "./pdfscreen.css";
 import { errorText } from "../api.js";
 import { toBlob } from "./picture.js";
 import { isPhone } from "../platform.js";
+import { dragPan } from "../dragpan.js";
 import { createPageNav } from "../pagenav.js";
 import { closeLayer, el, icon, iconButton, menu, menuAt, toast } from "../ui.js";
 import {
@@ -1320,6 +1321,8 @@ export function createScreen(stage, desk, host) {
   /* ── 연결 ── */
 
   const { scroller } = sheet;
+  // 왼쪽 단추는 고르고 고치는 데 쓰므로 가운데 단추와 스페이스로만 옮긴다
+  const pan = dragPan(scroller, { leftButton: false });
   scroller.addEventListener("pointerdown", onPointerDown);
   scroller.addEventListener("click", onClick);
   scroller.addEventListener("pointermove", onHover);
@@ -1417,6 +1420,7 @@ export function createScreen(stage, desk, host) {
       setTimeout(() => mark.remove(), 5000);
     },
     close() {
+      pan.close();
       stopListening();
       window.removeEventListener("resize", onPhone);
       watchSize.disconnect();

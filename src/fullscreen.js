@@ -51,7 +51,8 @@ export function toggleFull(on = !isFull()) {
   }
   preview.keepPlace(() => {
     body.classList.toggle("full", on);
-    if (!on) body.classList.remove("full-left", "full-right", "full-top", "full-tools");
+    if (!on)
+      body.classList.remove("full-left", "full-right", "full-top", "full-tools", "full-both");
   });
   setWindow(on);
   if (on) {
@@ -245,6 +246,9 @@ function railItems(doc) {
   if (zoomer) {
     items.push({ label: "배율", icon: "zoom", run: (button) => openZoomPanel(button, zoomer) });
   }
+  if (panes.length > 1) {
+    items.push({ label: "두 칸", icon: "split", on: isBoth(), run: () => showBoth(!isBoth()) });
+  }
   if (canEdit(doc)) items.push({ label: "도구", icon: "tools", on: toolsPinned, run: toggleTools });
   items.push(
     { label: "파일", icon: "folder", run: () => openFiles() },
@@ -256,6 +260,15 @@ function railItems(doc) {
   }
   items.push({ label: "해제", icon: "exitFullscreen", run: () => toggleFull(false) });
   return items;
+}
+
+/* 화면을 나눠 두었어도 보던 칸만 크게 보인다. 견주어 볼 때만 두 칸을 켠다 */
+const isBoth = () => body.classList.contains("full-both");
+
+function showBoth(on) {
+  preview.keepPlace(() => body.classList.toggle("full-both", on));
+  if (isOpen("right")) renderRail();
+  layoutFull();
 }
 
 function openFiles() {
@@ -314,7 +327,7 @@ function showTop() {
   let bottom = 0;
   for (const row of topRows()) {
     for (const part of row) part.style.setProperty("--from-top", `${bottom}px`);
-    bottom += row[0].offsetHeight;
+    bottom += Math.max(...row.map((part) => part.offsetHeight));
   }
 }
 

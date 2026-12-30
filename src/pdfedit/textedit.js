@@ -112,9 +112,16 @@ export class TextTool {
     const { engine } = this.session;
     const { api } = engine;
     const font = api.FPDFTextObj_GetFont(this.live.originals.get(id).object);
-    const own = this.live.texts.get(id)?.font?.baseName;
-    const name = own || engine.text((p, n) => api.FPDFFont_GetBaseFontName(font, p, n), false);
-    return describeFont(name, Math.max(0, api.FPDFFont_GetFlags(font)));
+    const own = this.live.texts.get(id)?.font;
+    const flags = Math.max(0, api.FPDFFont_GetFlags(font));
+    if (own?.described) {
+      const { name, bold } = own.described;
+      const known = describeFont(name, flags);
+      return { ...known, name: known.family, bold: bold ?? known.bold };
+    }
+    const name =
+      own?.baseName || engine.text((p, n) => api.FPDFFont_GetBaseFontName(font, p, n), false);
+    return describeFont(name, flags);
   }
 
   pdfFont(style) {

@@ -34,13 +34,15 @@ import {
   isMirrored,
   mirrorEdits,
   modeOf,
-  openBeside,
+  moveBeside,
   openPane,
+  receiveTab,
   setModeOf,
 } from "./docs.js";
 import {
   IS_FIRST,
   closeExtraWindow,
+  closeViewers,
   flushAllWindows,
   hideBehindOthers,
   initFirstWindow,
@@ -72,6 +74,10 @@ import {
 } from "./agentdocs.js";
 import { startAlerts } from "./agentalerts.js";
 import { startSideChat } from "./agentside.js";
+import { startWindows } from "./agentsessions.js";
+import { dropOnChat, hoverChat } from "./chatattach.js";
+import { opener } from "./opener.js";
+import { jumpTo } from "./outline.js";
 import { remoteState, startRemoteHost } from "./agentremote.js";
 import { closeToTray, initTray } from "./trayhost.js";
 import { checkOpenedFromShell, defaultAppNotice } from "./defaultapphint.js";
@@ -485,7 +491,7 @@ const SHORTCUTS = {
   "ctrl+p": () => printDoc(),
   "ctrl+w": () => closeDoc(),
   "ctrl+shift+t": () => reopenClosed(),
-  "ctrl+\\": () => openBeside(),
+  "ctrl+\\": () => moveBeside(),
   "ctrl+tab": () => cycleTab(1),
   "ctrl+shift+tab": () => cycleTab(-1),
   "ctrl+shift+e": () => toggleExplorer(),
@@ -528,8 +534,8 @@ window.addEventListener(
       event.ctrlKey && TERMINAL_PASS_KEYS.includes(combo.split("+").pop()) && combo !== "ctrl+v";
     if (inTerminal && !passes) return;
 
-    // 인쇄 창이 떠 있는 동안 뒤의 문서를 바꾸는 단축키는 쉰다
-    if (document.querySelector(".print-window")) {
+    // 인쇄 창이나 이미지 크게 보기가 떠 있는 동안 뒤의 문서를 바꾸는 단축키는 쉰다
+    if (document.querySelector(".print-window, .iv")) {
       if (SHORTCUTS[combo]) event.preventDefault();
       return;
     }
@@ -703,9 +709,9 @@ function followOtherWindow(keys) {
   renderStatus();
 }
 
-async function onDrop(paths, position) {
-  const ratio = window.devicePixelRatio || 1;
-  const target = document.elementFromPoint(position.x / ratio, position.y / ratio);
+async function onDrop(paths, x, y) {
+  if (dropOnChat(paths, x, y)) return;
+  const target = document.elementFromPoint(x, y);
   if (target?.closest("#terminal-panel")) {
     typeIntoTerminal(paths.map((path) => `"${path}"`).join(" "));
   } else {
@@ -720,6 +726,12 @@ async function start() {
   setEditorHandlers({ onUpdate: onEditorUpdate, ownerOf: historyOwner });
   hooks.onEditorScroll = onEditorScroll;
   hooks.print = printDoc;
+  opener.files = async (paths, line) => {
+    await openPaths(paths);
+    const isShown = current()?.path?.toLowerCase() === paths[0].toLowerCase();
+    if (line && isShown) jumpTo({ line, title: "" });
+  };
+  opener.draft = receiveTab;
   // PDF 편집은 처음 쓸 때 불러온다
   const pdfParts = () => import("./pdfscreen/view.js");
   hooks.savePdf = async (doc, options) => (await pdfParts()).savePdf(doc, options);
@@ -788,7 +800,11 @@ async function start() {
   const appWindow = getCurrentWindow();
   const shown = await api.showMain();
   getCurrentWebview().onDragDropEvent(({ payload }) => {
-    if (payload.type === "drop" && payload.paths.length) onDrop(payload.paths, payload.position);
+    const ratio = window.devicePixelRatio || 1;
+    const at = payload.position && [payload.position.x / ratio, payload.position.y / ratio];
+    if (payload.type === "leave") hoverChat();
+    else if (payload.type !== "drop") hoverChat(...at);
+    else if (payload.paths.length) onDrop(payload.paths, ...at);
   });
   listen("open-paths", async ({ payload }) => {
     await openPaths(payload);
@@ -812,6 +828,9 @@ async function start() {
   startBackgroundRefresh();
   startAlerts(refreshChats);
   startSideChat();
+  startWindows();
+  listen("chat-open-files", ({ payload: { paths, line } }) => opener.files(paths, line));
+  listen("chat-open-draft", ({ payload }) => opener.draft(payload));
   startRemoteHost();
   // 0.91에서 실행 파일 이름·설치 폴더가 바뀌었다. 예전에 연결해 둔 에이전트 도구를 새 자리로 옮긴다
   invoke("agent_link_refresh").catch(() => {});
@@ -820,6 +839,7 @@ async function start() {
   const finish = async () => {
     await flushSession();
     await installOnClose();
+    await closeViewers().catch(() => {});
     await appWindow.destroy();
   };
   initFirstWindow({ whenAlone: () => !remoteState().on && finish() });

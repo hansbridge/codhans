@@ -1,5 +1,6 @@
 ﻿import "./view.css";
 import { touchSelection } from "./touch.js";
+import { dragPan } from "../dragpan.js";
 import { el, iconButton } from "../ui.js";
 import { makeZoomButton, openZoomPanel, stepZoom, tellZoom, wheelZoom } from "../zoom.js";
 import { IS_ANDROID } from "../platform.js";
@@ -242,9 +243,11 @@ async function mount(host, options, register, render) {
     },
   };
   const percent = makeZoomButton(() => zoomer);
+  let pan = null;
   function updateZoom(value) {
     scale = value;
     percent.update();
+    if (pan) requestAnimationFrame(pan.update);
     tellZoom();
   }
   function zoom(value, x, y) {
@@ -316,7 +319,12 @@ async function mount(host, options, register, render) {
       document.dispatchEvent(new CustomEvent("outline-changed"));
     }
     if (!sheet) bar.append(prev, position, total, next);
-    const tools = el("div.dv-wide", {}, [percent.button]);
+    // 표는 끌어서 칸을 고르므로 가운데 단추와 스페이스로만 옮긴다
+    pan = dragPan(sheet ? stage.querySelector(".dv-grid") : stage, {
+      leftButton: !sheet,
+    });
+    signal.addEventListener("abort", pan.close, { once: true });
+    const tools = el("div.dv-wide", {}, [percent.button, sheet ? null : pan.makeButton()]);
     bar.append(tools, iconButton("search", "문서 안 찾기", toggleFind));
     if (slide) {
       tools.append(mode);

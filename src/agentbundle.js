@@ -78,7 +78,7 @@ async function askNewPassword(folder) {
     const ok = await dialog({
       title: "휴대폰용 암호화 파일 켜기",
       body: el("div.cl-body", {}, [
-        el("p", {}, `${folder} 에 「에이전트」 자료를 암호화한 파일 하나를 저장해요.`),
+        el("p", {}, `${folder} 에 「AI」 자료를 암호화한 파일 하나를 저장해요.`),
         el(
           "p.muted",
           {},
@@ -158,7 +158,7 @@ export async function bundleDialog(local) {
   lastWritten = "";
   try {
     await writeBundle(local);
-    toast("켰어요. 휴대폰 코단스의 「에이전트」에서 이 파일을 여세요");
+    toast("켰어요. 휴대폰 코단스의 「AI」에서 이 파일을 여세요");
   } catch (error) {
     toast(`파일을 저장하지 못했어요 — ${errorText(error)}`, { tone: "danger" });
   }

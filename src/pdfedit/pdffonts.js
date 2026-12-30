@@ -80,6 +80,7 @@ export class PdfFont {
     this.composite = this.subtype === "Type0";
     this.baseName = decodeName(file.entry(dict, "BaseFont")?.name ?? "");
     this.subsetted = /^[A-Z]{6}\+/.test(this.baseName);
+    this.described = this.type3 && !this.baseName ? this.readDescriptor() : null;
     this.characters = new Map();
     this.codes = new Map();
     this.observed = new Set();
@@ -101,6 +102,16 @@ export class PdfFont {
 
   get vertical() {
     return this.encodingName.endsWith("-V");
+  }
+
+  /** 크롬이 만든 Type3 글꼴은 이름과 굵기가 설명 사전에만 있다. 가변 글꼴은 이름의 굵기가 실제와 다르다 */
+  readDescriptor() {
+    const { file } = this;
+    const descriptor = file.get(this.dict.get("FontDescriptor"));
+    const name = descriptor && decodeName(file.entry(descriptor, "FontName")?.name ?? "");
+    if (!name) return null;
+    const weight = file.entry(descriptor, "FontWeight");
+    return { name, bold: typeof weight === "number" ? weight >= 600 : null };
   }
 
   link(code, text, length) {

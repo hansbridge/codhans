@@ -339,11 +339,15 @@ function tabMenu(doc, pane, x, y) {
       IS_ANDROID
         ? null
         : {
-            label: "오른쪽에 나란히 열기",
+            label: `${pane === panes[1] ? "왼쪽" : "오른쪽"} 칸으로 이동`,
             icon: "split",
             hint: "Ctrl+\\",
-            action: () => openBeside(doc, pane),
+            disabled: panes.length === 1 && pane.tabs.length < 2,
+            action: () => moveBeside(doc, pane),
           },
+      IS_ANDROID
+        ? null
+        : { label: "양쪽 칸에 함께 열기", icon: "copy", action: () => openBeside(doc, pane) },
       ...extraTabItems(doc, pane),
       IS_ANDROID ? null : "-",
       {
@@ -391,6 +395,12 @@ export async function activate(doc, pane = paneOf(doc)) {
   await shown;
   // 휴대폰·태블릿에서 글 칸에 커서를 넣으면 키보드가 올라와 화면 절반을 가린다. 새 문서를 쓸 때만 넣는다
   if (!isViewOnly(doc) && !(IS_ANDROID && doc.path) && active === doc) getView().focus();
+  // PDF처럼 원문이 없는 문서로 넘어왔으면, 옆 칸 원문에 남은 초점으로 글자와 단축키가 새지 않게 한다
+  const focusedNode = document.activeElement;
+  if (isViewOnly(doc) && active === doc && focusedNode?.closest(".cm-editor")) {
+    focusedNode.blur();
+    getSelection()?.removeAllRanges();
+  }
   saveSession();
 }
 
@@ -417,7 +427,15 @@ export function cycleTab(step) {
 
 /* ── 칸 나누기와 탭 옮기기 ── */
 
-/** 옆 칸에도 연다. 칸이 하나면 둘로 나눈다. side: 새 칸이 놓일 쪽 */
+/** 옆 칸으로 옮긴다. 칸이 하나면 둘로 나눈다. 남을 탭이 없으면 나눌 것이 없어 양쪽에 함께 연다 */
+export async function moveBeside(doc = active, from = focused) {
+  if (!doc || IS_ANDROID) return;
+  const other = panes.find((pane) => pane !== from);
+  if (other) await moveTab(doc, from, other);
+  else await dropBeside(doc, from, "right");
+}
+
+/** 옆 칸에도 함께 연다. 칸이 하나면 둘로 나눈다. side: 새 칸이 놓일 쪽 */
 export async function openBeside(doc = active, from = focused, side = "right") {
   if (!doc || IS_ANDROID) return;
   const other = panes.find((pane) => pane !== from) || openPane(side === "left" ? 0 : 1);
