@@ -108,7 +108,7 @@ function onActive(doc) {
   // 전체보기에서는 휴대폰도 나란히(위아래)를 쓴다
   if (isFull()) return setPanel(null);
   if (PHONE.matches && modeOf(doc) === "split") {
-    const mode = docText(doc).trim() ? "preview" : "source";
+    const mode = doc.unread || docText(doc).trim() ? "preview" : "source";
     if (mode === "preview") closeCheatsheet();
     doc.wasSplit = true;
     preview.setMode(mode);

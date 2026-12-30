@@ -1,11 +1,11 @@
 // 코단스 — 열린 문서(탭) 관리: 열기·저장·닫기, 칸 사이 옮기기, 인코딩, 바깥 변경 감지, 작업 복원 (2026-12-04, 화면 나누기 12-23)
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { IS_ANDROID, needsPowerShellBom } from "./platform.js";
+import { IS_ANDROID, isRemote, needsPowerShellBom } from "./platform.js";
 import { isGithub } from "./github.js";
 import { isGoogleDoc } from "./drive.js";
 import { connectionLost, lostToast } from "./reconnect.js";
-import { Annotation, Transaction } from "@codemirror/state";
+import { Annotation, EditorState, Transaction } from "@codemirror/state";
 import { api, basename, dirname, extname, errorText, rememberName, trailOf } from "./api.js";
 import { settings, pushRecent } from "./store.js";
 import { loadDrafts, storeDrafts } from "./drafts.js";
@@ -392,6 +392,7 @@ export async function activate(doc, pane = paneOf(doc)) {
   const shown = pane.active === doc ? null : show(pane, doc);
   renderTabs();
   emit("active", doc);
+  refreshTab(doc);
   await shown;
   // 휴대폰·태블릿에서 글 칸에 커서를 넣으면 키보드가 올라와 화면 절반을 가린다. 새 문서를 쓸 때만 넣는다
   if (!isViewOnly(doc) && !(IS_ANDROID && doc.path) && active === doc) getView().focus();
@@ -610,7 +611,7 @@ async function finishSave(doc, path, dirty = false) {
   const renamed = path !== doc.path;
   doc.path = path;
   doc.dirty = dirty;
-  doc.externalChange = null;
+  Object.assign(doc, { externalChange: null, unchecked: false });
 
   if (renamed) {
     doc.name = basename(path);
@@ -646,6 +647,7 @@ async function savePdfDoc(doc, options) {
 export async function saveDoc(doc = active, { as = false } = {}) {
   if (doc?.kind === "pdf") return savePdfDoc(doc, { as });
   if (!doc || isViewOnly(doc)) return false;
+  if ((doc.unread || !as) && !(await readyToSave(doc))) return false;
 
   // 깃허브 파일은 읽기 전용이라 저장하면 내 컴퓨터·휴대폰에 새로 남긴다
   const readOnly = isGithub(doc.path);
@@ -796,7 +798,7 @@ export function setDirty(doc, on) {
 
 /* ── 바깥 변경 감지: 코딩 에이전트가 파일을 고치면 바로 따라간다 ── */
 
-function replaceDocText(doc, text) {
+function replaceDocText(doc, text, { undoable = true } = {}) {
   const normalized = text.replace(/\r\n?/g, "\n");
   // 드라이브는 이름만 바꿔도 수정 시각이 달라진다. 글이 그대로면 건드리지 않는다
   if (!doc.dirty && normalized === doc.savedText) return false;
@@ -811,6 +813,7 @@ function replaceDocText(doc, text) {
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: normalized },
       userEvent: "external",
+      annotations: Transaction.addToHistory.of(undoable),
     });
     for (const place of places) {
       const line = place.view.state.doc.line(Math.min(place.line, place.view.state.doc.lines));
@@ -820,6 +823,7 @@ function replaceDocText(doc, text) {
   } else {
     doc.state = doc.state.update({
       changes: { from: 0, to: doc.state.doc.length, insert: normalized },
+      annotations: Transaction.addToHistory.of(undoable),
     }).state;
   }
   doc.savedText = normalized;
@@ -846,8 +850,18 @@ export async function reloadFromDisk(doc) {
 }
 
 async function checkExternalChanges() {
-  const watched = docs.filter((doc) => doc.path && !isViewOnly(doc));
-  if (!watched.length || document.visibilityState !== "visible") return;
+  if (document.visibilityState !== "visible") return;
+  const shown = docs.filter((doc) => showing(doc).length);
+  shown.forEach((doc) => refreshTab(doc));
+  const watched = docs.filter(
+    (doc) =>
+      doc.path &&
+      !isViewOnly(doc) &&
+      !doc.unread &&
+      !doc.unchecked &&
+      (!isRemote(doc.path) || shown.includes(doc)),
+  );
+  if (!watched.length) return;
 
   const mtimes = await api.fileMtimes(watched.map((doc) => doc.path));
   for (const [index, doc] of watched.entries()) {
@@ -875,10 +889,14 @@ export function ignoreExternal(doc) {
   doc.mtime = doc.externalChange || doc.mtime;
   doc.externalChange = null;
   emit("external", doc);
+  saveSession();
 }
 
 setInterval(checkExternalChanges, 2000);
 window.addEventListener("focus", checkExternalChanges);
+window.addEventListener("online", () =>
+  docs.filter((doc) => showing(doc).length).forEach((doc) => refreshTab(doc, { now: true })),
+);
 
 /* ── 작업 복원: 창을 닫아도 묻지 않고, 탭과 저장 안 한 글을 남겼다가 다음에 그대로 연다 ── */
 
@@ -886,11 +904,14 @@ let sessionTimer = 0;
 let restoring = false;
 
 function tabRecord(doc, pane = paneOf(doc)) {
+  if (doc.unread) return { ...doc.unread, mode: modeOf(doc, pane) };
   const { path, name, mtime, encoding, eol, page } = doc;
   const tab = { path, name, mode: modeOf(doc, pane), mtime, encoding, eol };
   if (page) tab.page = page;
   if (isViewOnly(doc)) return doc.draft ? { ...tab, draft: doc.draft } : tab;
   if (!path || doc.dirty) Object.assign(tab, { text: docText(doc), savedText: doc.savedText });
+  else if (isRemote(path) && doc.savedText.length <= CACHE_LIMIT) tab.cache = doc.savedText;
+  if (isRemote(path)) tab.saved = doc.saved;
   return tab;
 }
 
@@ -914,6 +935,7 @@ function snapshot() {
 /** 다른 창으로 넘길 탭. 되돌리기 기록까지 담는다 */
 export function packTab(doc, pane) {
   keepState(doc);
+  if (doc.unread) return tabRecord(doc, pane);
   return { ...tabRecord(doc, pane), history: saveHistory(doc.state) };
 }
 
@@ -988,7 +1010,9 @@ async function restoreTab(tab) {
     return doc;
   }
 
-  const kind = await api.pathKind(tab.path);
+  if (isRemote(tab.path) && !tab.draft) return restoreRemote(tab);
+
+  const kind = await api.pathKind(tab.path).catch(() => "none");
   if (kind !== "file" && tab.text === undefined && !tab.draft) return null;
 
   if (tab.draft) {
@@ -999,7 +1023,13 @@ async function restoreTab(tab) {
   // 그사이 에이전트가 파일을 고쳤거나 지웠으면, 맨 위 알림 줄에서 어느 쪽을 쓸지 고르게 한다
   let doc;
   if (kind === "file") {
-    doc = await readDoc(tab.path, tab.encoding === "EUC-KR" ? "EUC-KR" : null);
+    try {
+      doc = await readDoc(tab.path, readPlan(tab));
+    } catch (error) {
+      if (tab.text === undefined) return makeUnread(tab, error);
+      const { path, name, mtime, encoding, savedText } = tab;
+      doc = makeDoc({ path, name, mtime, encoding, text: savedText });
+    }
     if (tab.text !== undefined && doc.mtime !== tab.mtime) doc.externalChange = doc.mtime;
   } else {
     doc = makeDoc({ path: tab.path, name: tab.name, text: tab.savedText });
@@ -1009,6 +1039,120 @@ async function restoreTab(tab) {
   if (tab.history) doc.state = restoreHistory(doc, tab.history);
   Object.assign(doc, { encoding: tab.encoding || doc.encoding, eol: tab.eol || doc.eol });
   return doc;
+}
+
+/* ── 인터넷 저장소(드라이브·깃허브·고른 파일) 탭: 켤 때 받지 않는다. 마지막으로 본 글을 먼저 보이고, 그 탭을 볼 때 그 문서만 받는다 ── */
+
+const RETRY_MS = 15_000;
+/** 이보다 긴 글은 남기지 않고 볼 때 받는다. 작업을 보관할 때마다 함께 쓰므로 가볍게 둔다 */
+const CACHE_LIMIT = 300_000;
+
+const readPlan = (tab) => (tab.encoding === "EUC-KR" ? "EUC-KR" : null);
+
+function restoreRemote(tab) {
+  const { path, mtime, encoding = "UTF-8" } = tab;
+  const name = tab.name || basename(path);
+  if (isViewOnly({ kind: kindOf(name) })) return makeDoc({ path, name });
+
+  const seen = tab.text === undefined ? tab.cache : tab.savedText;
+  if (seen === undefined) return makeUnread(tab);
+
+  const doc = makeDoc({ path, name, mtime, encoding, text: seen });
+  doc.eol = tab.eol || doc.eol;
+  doc.saved = tab.saved || { eol: doc.eol, encoding };
+  if (tab.text !== undefined) putText(doc, tab.text);
+  doc.dirty ||= doc.eol !== doc.saved.eol || encoding !== doc.saved.encoding;
+  if (tab.history) doc.state = restoreHistory(doc, tab.history);
+  return Object.assign(doc, { unchecked: true, triedAt: 0 });
+}
+
+/** 아직 내용이 없는 탭. 빈 칸을 고치거나 저장하지 못하게 둔다 */
+function makeUnread(tab, error = null) {
+  const doc = makeDoc({ path: tab.path, name: tab.name || basename(tab.path) });
+  doc.state = createState("", doc, EditorState.readOnly.of(true));
+  return Object.assign(doc, { unread: tab, why: error && errorText(error), triedAt: 0 });
+}
+
+/** 아직 받지 않은 탭의 문서를 받는다. 받는 중이면 그 일이 끝나기를 함께 기다린다 */
+export function refreshTab(doc, { now = false } = {}) {
+  if (!doc.unread && !doc.unchecked) return null;
+  if (!doc.reading) {
+    if (!now && Date.now() - doc.triedAt < RETRY_MS) return null;
+    doc.reading = (doc.unread ? fillUnread(doc) : checkCached(doc))
+      .catch((error) => {
+        doc.why = errorText(error);
+        emit("external", doc);
+      })
+      .finally(() => Object.assign(doc, { reading: null, triedAt: Date.now() }));
+  }
+  return doc.reading;
+}
+
+async function fillUnread(doc) {
+  const tab = doc.unread;
+  const next = await readDoc(tab.path, readPlan(tab));
+  if (!holders(doc).length) return;
+
+  Object.assign(next, { page: tab.page, wasSplit: doc.wasSplit });
+  for (const pane of holders(doc)) {
+    if (pane.modes.has(doc)) pane.modes.set(next, pane.modes.get(doc));
+  }
+  const wasActive = active === doc;
+  swapDoc(doc, next);
+  if (wasActive) await activate(next);
+  else renderTabs();
+  saveSession();
+}
+
+/** 먼저 보인 글이 원본과 같은지 본다. 그사이 고친 글이 있으면 덮지 않고 알림 줄에서 고르게 한다 */
+async function checkCached(doc) {
+  const file = await api.readText(doc.path, readPlan(doc));
+  const same = file.text.replace(/\r\n?/g, "\n") === doc.savedText;
+  const edited = doc.dirty || docText(doc) !== doc.savedText;
+  Object.assign(doc, { unchecked: false, why: null });
+
+  // 「내 내용 유지」를 고른 판이면 수정 시각이 같다. 시각을 주지 않는 곳은 글만으로 본다
+  if (!same && edited && (!file.mtime || file.mtime !== doc.mtime)) {
+    doc.externalChange = file.mtime;
+    emit("external", doc);
+    return;
+  }
+  doc.mtime = file.mtime;
+  doc.saved = { eol: /\r\n/.test(file.text) ? "CRLF" : "LF", encoding: file.encoding };
+  if (!edited) {
+    replaceDocText(doc, file.text, { undoable: false });
+    Object.assign(doc, doc.saved);
+  }
+  renderTabs();
+  emit(same ? "external" : "reloaded", doc);
+  if (!same && doc === active) toast("새 내용으로 바꿨어요");
+  saveSession();
+}
+
+/** 저장하기 전에 원본이 그사이 바뀌지 않았는지 본다. 저장해도 되면 true */
+async function readyToSave(doc) {
+  if (doc.unread) {
+    toast("아직 불러오지 못한 문서라 저장하지 않았어요", { tone: "danger" });
+    return false;
+  }
+  if (!doc.unchecked) return true;
+
+  await refreshTab(doc, { now: true });
+  if (doc.unchecked) {
+    toast(`최신 내용을 확인하지 못해 저장하지 않았어요 — ${doc.why}`, {
+      tone: "danger",
+      duration: 15_000,
+      action: () => saveDoc(doc, { as: true }),
+      actionLabel: "다른 곳에 저장",
+    });
+    return false;
+  }
+  if (doc.externalChange === null) return true;
+  toast("이 파일이 외부에서 변경돼 저장하지 않았어요. 위 알림에서 골라 주세요", {
+    tone: "danger",
+    duration: 6000,
+  });
+  return false;
 }
 
 export async function restoreSession() {

@@ -37,6 +37,7 @@ import {
   moveBeside,
   openPane,
   receiveTab,
+  refreshTab,
   setModeOf,
 } from "./docs.js";
 import {
@@ -385,13 +386,26 @@ const renderNotices = () => panes.forEach(renderNotice);
 function renderNotice(pane) {
   const { active: doc, noticeHost } = pane;
   const change = doc?.externalChange;
-  const external = change !== null && change !== undefined;
+  const late = Boolean(doc?.unread || (doc?.unchecked && doc.why));
+  const external = late || (change !== null && change !== undefined);
   const defaultApp = external || pane !== panes[0] ? null : defaultAppNotice(renderNotices);
   noticeHost.hidden = !external && !defaultApp;
   noticeHost.classList.toggle("casual", !external);
   if (noticeHost.hidden) return;
   if (defaultApp) {
     noticeHost.replaceChildren(icon("alert"), ...defaultApp);
+    return;
+  }
+  if (late) {
+    const retry = () => refreshTab(doc, { now: true });
+    const failed = doc.unread
+      ? "문서를 불러오지 못했어요"
+      : "마지막으로 본 내용이에요. 최신 내용인지 확인하지 못했어요";
+    noticeHost.replaceChildren(
+      icon("alert"),
+      el("span", {}, doc.why ? `${failed} — ${doc.why}` : "문서를 불러오는 중이에요"),
+      doc.why ? el("button.link", { type: "button", onclick: retry }, "다시 불러오기") : "",
+    );
     return;
   }
 
@@ -782,7 +796,9 @@ async function start() {
   if (IS_ANDROID) await dressAndroid();
   // 파일을 눌러 켠 것은 첫 창이 연다
   const startup = IS_FIRST ? await api.startupPaths() : [];
-  await Promise.all([IS_ANDROID ? null : initTerminal(), initExplorer()]);
+  // 휴대폰은 파일 목록을 기다리지 않는다. 드라이브 폴더면 받는 동안 앱을 쓰지 못한다
+  const explorer = initExplorer();
+  if (!IS_ANDROID) await Promise.all([initTerminal(), explorer]);
   await restoreSession();
   if (startup.length) await openPaths(startup);
   if (!docs.length) newDoc();
@@ -795,6 +811,9 @@ async function start() {
   renderCheatsheet();
   if (IS_ANDROID) {
     await initAndroid({ openPaths });
+    await explorer;
+    const path = current()?.path;
+    if (path && settings.explorerOpen && insideExplorer(path)) reveal(path);
     return;
   }
   const appWindow = getCurrentWindow();

@@ -338,7 +338,12 @@ export async function setRoot(path) {
   query = "";
   pathView = null;
   searchToken++;
+  if (remoteOf(root)) {
+    loading.add(root);
+    render();
+  }
   await load(root);
+  loading.delete(root);
   render();
 }
 
