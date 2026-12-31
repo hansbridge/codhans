@@ -322,7 +322,7 @@ pub fn modify(id: &str, change: impl FnOnce(&mut Item, &mut Secret)) -> Result<(
     .items
     .iter_mut()
     .find(|item| item.id == id)
-    .ok_or("보관함에 없는 항목이에요")?;
+    .ok_or("보관함에 없는 항목")?;
   let mut secret = unseal(item)?;
   change(item, &mut secret);
   item.secret = seal(&secret)?;
@@ -362,13 +362,13 @@ pub struct Draft {
 pub fn put(draft: Draft) -> Result<Item, String> {
   let name = draft.name.trim().to_string();
   if !valid_name(&name) {
-    return Err("이름은 영문·숫자·_ . - 로 64자까지 적어 주세요".into());
+    return Err("이름은 영문·숫자·_ . - 조합으로 64자까지 입력 가능".into());
   }
   if !valid_date(&draft.expires) {
-    return Err("만료일은 2027-06-30처럼 적어 주세요".into());
+    return Err("만료일 형식 오류 · 예: 2027-06-30".into());
   }
   if !matches!(draft.kind.as_str(), "key" | "google" | "meta" | "login") {
-    return Err("모르는 종류예요".into());
+    return Err("지원하지 않는 종류".into());
   }
   let mut store = store();
   let index = match &draft.id {
@@ -377,7 +377,7 @@ pub fn put(draft: Draft) -> Result<Item, String> {
         .items
         .iter()
         .position(|item| &item.id == id)
-        .ok_or("보관함에 없는 항목이에요")?,
+        .ok_or("보관함에 없는 항목")?,
     ),
     None => store
       .items
@@ -388,7 +388,7 @@ pub fn put(draft: Draft) -> Result<Item, String> {
     item.name.eq_ignore_ascii_case(&name) && Some(at) != index
   });
   if clash {
-    return Err(format!("「{name}」 이름이 이미 있어요"));
+    return Err(format!("이미 사용 중인 이름: 「{name}」"));
   }
 
   let mut item = index
@@ -418,7 +418,7 @@ pub fn put(draft: Draft) -> Result<Item, String> {
       changed |= secret.values.get(&field.id).map(String::as_str) != Some(given);
       secret.values.insert(field.id.clone(), given.to_string());
     } else if !secret.values.contains_key(&field.id) {
-      return Err(format!("「{}」 칸을 채워 주세요", field.label));
+      return Err(format!("「{}」 입력 필요", field.label));
     }
   }
   secret.values.retain(|id, _| fields.iter().any(|field| &field.id == id));
@@ -471,7 +471,7 @@ pub fn env_values(item: &Item, rename: Option<&str>) -> Result<Vec<(String, Stri
   if item.kind == "google" {
     keyrefresh::ensure(&item.id)?;
   }
-  let item = get(&item.id).ok_or("보관함에 없는 항목이에요")?;
+  let item = get(&item.id).ok_or("보관함에 없는 항목")?;
   let secret = unseal(&item)?;
   let pairs: Vec<(String, String)> = env_of(&item)
     .into_iter()
@@ -485,11 +485,11 @@ pub fn env_values(item: &Item, rename: Option<&str>) -> Result<Vec<(String, Stri
     })
     .collect();
   if pairs.iter().any(|(_, value)| value.is_empty()) {
-    return Err(format!("「{}」 값이 비어 있어요 — 사용자에게 보관함에서 넣어 달라고 하세요", item.name));
+    return Err(format!("「{}」 값 없음 — 사용자에게 보관함 입력을 요청해야 함", item.name));
   }
   match (rename, pairs.as_slice()) {
     (Some(env), [(_, value)]) => Ok(vec![(env_name(env), value.clone())]),
-    (Some(_), _) => Err(format!("「{}」는 칸이 여럿이라 이름을 바꿔 넣을 수 없어요", item.name)),
+    (Some(_), _) => Err(format!("「{}」 항목은 입력란이 여러 개라 환경 변수 이름을 바꿀 수 없음", item.name)),
     (None, _) => Ok(pairs),
   }
 }
@@ -811,21 +811,21 @@ fn text_arg<'a>(args: &'a Value, name: &str) -> &'a str {
 pub fn request(app: &AppHandle, agent: &str, session: &str, cwd: &str, args: &Value) -> Result<String, String> {
   let name = text_arg(args, "name");
   if !valid_name(name) {
-    return Err("name(에이전트가 참조할 이름)은 영문·숫자·_ . - 로 적어 주세요(예: cloudflare_pages_token)".into());
+    return Err("name(에이전트가 참조할 이름)은 영문·숫자·_ . - 조합만 가능(예: cloudflare_pages_token)".into());
   }
   let kind = match text_arg(args, "kind") {
     "" => "key",
     kind @ ("key" | "google" | "meta") => kind,
-    _ => return Err("kind는 key·google·meta 중 하나예요".into()),
+    _ => return Err("kind는 key·google·meta 중 하나여야 함".into()),
   };
   let url = text_arg(args, "url");
   if !url.is_empty() && !url.starts_with("https://") && !url.starts_with("http://") {
-    return Err("url은 http:// 또는 https://로 시작해야 해요".into());
+    return Err("url은 http:// 또는 https://로 시작해야 함".into());
   }
   if !args["replace"].as_bool().unwrap_or(false) {
     if let Some(item) = find(name).filter(|item| usable(item, Path::new(cwd))) {
       return Ok(format!(
-        "「{}」는 이미 보관함에 있어요. key_run의 keys에 \"{}\"를 넣어 쓰세요. 값이 틀렸거나 만료됐으면 replace: true로 다시 요청하세요.",
+        "「{}」 항목은 이미 보관함에 있습니다. key_run의 keys에 \"{}\"를 지정해 사용합니다. 값이 틀렸거나 만료된 경우 replace: true로 다시 요청합니다.",
         item.name, item.name
       ));
     }
@@ -873,7 +873,7 @@ pub fn request(app: &AppHandle, agent: &str, session: &str, cwd: &str, args: &Va
     pending.waiters.insert(id, sender);
     (receiver, id)
   };
-  workroom::set_doing(session, &format!("키 기다리는 중 · {name}"));
+  workroom::set_doing(session, &format!("키 입력 대기 중 · {name}"));
   announce(app, "vault-ask-new", json!({ "id": id, "agent": agent, "title": title }));
 
   let answer = match wait(id, receiver) {
@@ -882,15 +882,15 @@ pub fn request(app: &AppHandle, agent: &str, session: &str, cwd: &str, args: &Va
         .map(|item| env_of(&item).into_iter().map(|(env, _)| env).collect::<Vec<_>>().join(", "))
         .unwrap_or_default();
       Ok(format!(
-        "입력됐어요. 보관함 이름 「{saved}」 · 명령에 들어갈 환경 변수 {envs}\nkey_run의 keys에 \"{saved}\"를 넣어 쓰세요. 값은 에이전트에게 오지 않아요."
+        "입력 완료. 보관함 이름 「{saved}」 · 명령에 사용할 환경 변수 {envs}\nkey_run의 keys에 \"{saved}\"를 지정해 사용합니다. 값은 에이전트에게 전달되지 않습니다."
       ))
     }
     Some(Outcome::Refused) => Ok(format!(
-      "사용자가 거절했어요 — 「{name}」는 넣지 않았어요. 값을 채팅으로 묻지 말고, 필요하면 이유를 사용자에게 설명하세요."
+      "사용자가 거부함 — 「{name}」 저장 안 됨. 값을 채팅으로 묻지 말고, 필요하면 사용자에게 이유를 설명해야 합니다."
     )),
-    Some(Outcome::Allowed) | Some(Outcome::Gone) => Err("요청이 끝났어요".into()),
+    Some(Outcome::Allowed) | Some(Outcome::Gone) => Err("종료된 요청".into()),
     None => Ok(format!(
-      "사용자가 15분 안에 입력하지 않았어요. 요청은 「응답 대기」에 남아 있어요 — 나중에 key_list로 「{name}」가 입력됐는지 확인하거나 key_request를 다시 부르면 이어서 기다려요."
+      "사용자가 15분 안에 입력하지 않았습니다. 요청은 「응답 대기」에 남아 있습니다. 나중에 key_list로 「{name}」 입력 여부를 확인하거나 key_request를 다시 호출하면 이어서 기다립니다."
     )),
   };
   workroom::set_doing(session, "대기 중");
@@ -903,7 +903,7 @@ fn request_fields(given: &Value) -> Result<Vec<Field>, String> {
     return Ok(preset("key"));
   };
   if list.len() > 8 {
-    return Err("칸은 8개까지예요".into());
+    return Err("입력란은 최대 8개".into());
   }
   let single = list.iter().filter(|item| item["kind"] != "date").count() == 1;
   list
@@ -912,7 +912,7 @@ fn request_fields(given: &Value) -> Result<Vec<Field>, String> {
     .map(|(index, item)| {
       let label = text_arg(item, "label");
       if label.is_empty() {
-        return Err("fields의 label(칸 이름)을 적어 주세요".to_string());
+        return Err("fields의 label(입력란 이름) 입력 필요".to_string());
       }
       let kind = match text_arg(item, "kind") {
         "text" => "text",
@@ -961,10 +961,10 @@ pub fn list_for(cwd: &str) -> String {
     })
     .collect();
   if lines.is_empty() {
-    return "이 레포에서 쓸 수 있는 키가 아직 없어요. 필요하면 key_request로 사용자에게 요청하세요.".into();
+    return "이 레포에서 사용할 수 있는 키가 없습니다. 필요하면 key_request로 사용자에게 요청합니다.".into();
   }
   format!(
-    "보관함 키 {}개(값은 알려 주지 않아요 — key_run의 keys에 이름을 넣어 쓰세요)\n{}",
+    "보관함 키 {}개(값은 제공하지 않음 — key_run의 keys에 이름을 지정해 사용)\n{}",
     lines.len(),
     lines.join("\n")
   )
@@ -1008,7 +1008,7 @@ pub fn owner_only(webview: &Webview) -> Result<(), String> {
   if webview.label() == "main" {
     Ok(())
   } else {
-    Err("보관함은 편집기 창에서만 열어요".into())
+    Err("보관함은 편집기 창에서만 열 수 있음".into())
   }
 }
 
@@ -1111,7 +1111,7 @@ pub fn vault_delete(webview: Webview, id: String) -> Result<(), String> {
 #[tauri::command]
 pub fn vault_reveal(webview: Webview, id: String) -> Result<Vec<Value>, String> {
   owner_only(&webview)?;
-  let item = get(&id).ok_or("보관함에 없는 항목이에요")?;
+  let item = get(&id).ok_or("보관함에 없는 항목")?;
   let secret = unseal(&item)?;
   let mut shown: Vec<Value> = item
     .fields
@@ -1159,7 +1159,7 @@ pub fn vault_ask_answer(webview: Webview, answer: AskAnswer) -> Result<(), Strin
     .iter()
     .find(|ask| ask.id == answer.id)
     .cloned()
-    .ok_or("이미 끝난 요청이에요")?;
+    .ok_or("이미 종료된 요청")?;
   let date = ask
     .fields
     .iter()
@@ -1232,7 +1232,7 @@ pub fn vault_ask_show(app: AppHandle, id: u32) -> Result<(), String> {
       .asks
       .iter_mut()
       .find(|ask| ask.id == id)
-      .ok_or("이미 끝난 요청이에요")?;
+      .ok_or("이미 종료된 요청")?;
     ask.shown = true;
   }
   workroom::reveal_main(&app);
@@ -1298,10 +1298,10 @@ pub fn vault_notice(webview: Webview) -> Result<Vec<Value>, String> {
 /// 로그인 채우기 — 사용자가 작업실에서 로그인하는 중(손 모드)일 때만, 보고 있는 탭의 로그인 칸에
 #[tauri::command]
 pub fn vault_fill(app: AppHandle, id: String) -> Result<(), String> {
-  let item = get(&id).filter(|item| item.kind == "login").ok_or("로그인 항목이 아니에요")?;
+  let item = get(&id).filter(|item| item.kind == "login").ok_or("로그인 항목이 아님")?;
   let label = workroom::fill_target()
-    .ok_or("작업실에서 「이 창에서 로그인」을 누른 뒤(직접 제어 모드) 채워요")?;
-  let webview = app.get_webview(&label).ok_or("작업실 탭을 찾지 못했어요")?;
+    .ok_or("작업실에서 「이 창에서 로그인」(직접 제어 모드) 선택 후 입력 가능")?;
+  let webview = app.get_webview(&label).ok_or("작업실 탭을 찾을 수 없음")?;
   let secret = unseal(&item)?;
   let value = |id: &str| serde_json::to_string(secret.values.get(id).map(String::as_str).unwrap_or("")).unwrap_or_default();
   let script = FILL_SCRIPT

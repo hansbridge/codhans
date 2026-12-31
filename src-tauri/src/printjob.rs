@@ -61,7 +61,7 @@ fn spool_dir(app: &AppHandle) -> Result<PathBuf, String> {
 pub(crate) fn spool_path(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
   let ours = !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
   if !ours {
-    return Err("인쇄 자료를 찾을 수 없어요".into());
+    return Err("인쇄 자료를 찾을 수 없음".into());
   }
   Ok(spool_dir(app)?.join(id))
 }
@@ -98,7 +98,7 @@ pub fn print_spool_add(app: AppHandle, id: String, data: String) -> Result<(), S
     .append(true)
     .open(spool_path(&app, &id)?)
     .and_then(|mut file| file.write_all(&bytes))
-    .map_err(|error| format!("인쇄 자료를 저장하지 못했어요 — {error}"))
+    .map_err(|error| format!("인쇄 자료 저장 실패 — {error}"))
 }
 
 /// 휴대폰의 화면 밖 웹뷰가 이 자리에 적은 PDF를 화면에 준다
@@ -117,7 +117,7 @@ pub fn print_spool_drop(app: AppHandle, id: String) -> Result<(), String> {
 /// 프린터의 등록 정보를 이름별 값 목록으로. 주소가 틀렸거나 응답이 없으면 오류
 #[tauri::command(async)]
 pub fn printer_ask(address: String) -> Result<Json, String> {
-  let address = Address::parse(&address).ok_or("프린터 주소가 아니에요")?;
+  let address = Address::parse(&address).ok_or("프린터 주소가 아님")?;
   let reply = ipp::printer_info(&address).map_err(|error| error.to_string())?;
   let plain = |value: &Value| match value {
     Value::Integer(number) => json!(number),
@@ -172,7 +172,7 @@ pub fn print_send(
   id: String,
   order: Order,
 ) -> Result<(), String> {
-  let address = Address::parse(&order.address).ok_or("프린터 주소가 아니에요")?;
+  let address = Address::parse(&order.address).ok_or("프린터 주소가 아님")?;
   let uuid = order.uuid;
   let ticket = Ticket {
     name: order.name,

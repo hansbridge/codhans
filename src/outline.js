@@ -218,15 +218,15 @@ export function renderOutline() {
           ),
         ),
       )
-    : el("p.ol-empty", {}, "이 문서에는 제목이 없어요");
+    : el("p.ol-empty", {}, "제목 없는 문서");
 
   setChildren(
     host,
     el("div.ol-head", {}, [
       el("strong", {}, active?.name || ""),
       el("div.ol-tools", {}, [
-        iconButton("foldAll", "제목만 보기 — 제목 아래 내용을 모두 접기", foldToHeadings),
-        iconButton("unfoldAll", "모두 펴기", unfoldEverything),
+        iconButton("foldAll", "제목만 보기 — 제목 아래 내용 모두 접기", foldToHeadings),
+        iconButton("unfoldAll", "모두 펼치기", unfoldEverything),
       ]),
     ]),
     list,
@@ -260,7 +260,7 @@ export function openJump() {
   let picked = 0;
 
   const input = el("input.field", {
-    placeholder: all.length ? "번호나 제목 — 예: 10, 적용 범위" : "이 문서에는 제목이 없어요",
+    placeholder: all.length ? "번호나 제목 — 예: 10, 적용 범위" : "제목 없는 문서",
     spellcheck: false,
   });
   const list = el("div.jump-list");

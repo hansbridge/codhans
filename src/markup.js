@@ -293,8 +293,8 @@ export const ACTIONS = [
     label: "링크",
     icon: "link",
     key: "Ctrl+K",
-    md: wrap("[", "](https://)", "글자"),
-    html: wrap('<a href="">', "</a>", "글자"),
+    md: wrap("[", "](https://)", "텍스트"),
+    html: wrap('<a href="">', "</a>", "텍스트"),
   },
   {
     id: "image",

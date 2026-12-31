@@ -6,6 +6,7 @@ use windows::core::HSTRING;
 use windows::Win32::System::Registry::{
   RegGetValueW, HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
 };
+use windows::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_NONE, ASSOCSTR_FRIENDLYAPPNAME};
 
 const PUSH_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\PushNotifications";
 const NOTIFY_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
@@ -79,18 +80,49 @@ fn exe_of(command: &str) -> String {
   }
 }
 
-fn shown_name(exe: &str) -> String {
-  let stem = Path::new(exe)
+/// 두 번 클릭하면 앱에서 열리지 않고 실행되거나(.bat·.cmd) 레지스트리에 병합되는(.reg) 형식인가
+fn runs_itself(exe: &str) -> bool {
+  exe.starts_with('%') || file_stem(exe).eq_ignore_ascii_case("regedit")
+}
+
+fn file_stem(exe: &str) -> String {
+  Path::new(exe)
     .file_stem()
     .map(|stem| stem.to_string_lossy().into_owned())
-    .unwrap_or_default();
-  match stem.to_lowercase().as_str() {
+    .unwrap_or_default()
+}
+
+/// 윈도우가 그 형식의 기본 앱으로 표시하는 이름(메모장, 사진 …)
+fn friendly_name(ext: &str) -> Option<String> {
+  let ext = HSTRING::from(ext);
+  let mut buffer = [0u16; 260];
+  let mut size = buffer.len() as u32;
+  unsafe {
+    AssocQueryStringW(
+      ASSOCF_NONE,
+      ASSOCSTR_FRIENDLYAPPNAME,
+      &ext,
+      None,
+      Some(windows::core::PWSTR(buffer.as_mut_ptr())),
+      &mut size,
+    )
+    .ok()
+    .ok()?;
+  }
+  let name = String::from_utf16_lossy(&buffer[..size.saturating_sub(1) as usize]);
+  (!name.trim().is_empty()).then_some(name)
+}
+
+fn shown_name(exe: &str, ext: &str) -> String {
+  match file_stem(exe).to_lowercase().as_str() {
     "notepad" => "메모장".into(),
     "code" => "VS Code".into(),
     "winword" => "Word".into(),
     "msedge" => "Edge".into(),
     "chrome" => "Chrome".into(),
-    _ => stem,
+    "py" | "pyw" | "python" | "pythonw" => "Python".into(),
+    "wscript" | "cscript" => "Windows Script Host".into(),
+    _ => friendly_name(ext).unwrap_or_else(|| file_stem(exe)),
   }
 }
 
@@ -114,10 +146,37 @@ pub fn default_app_for(ext: String) -> Option<DefaultApp> {
   }
   let command = read_text(HKEY_CLASSES_ROOT, &format!(r"{id}\shell\open\command"), None)?;
   let exe = exe_of(&command);
+  if runs_itself(&exe) {
+    return None;
+  }
   let mine = Path::new(&exe)
     .canonicalize()
     .ok()
     .zip(me.canonicalize().ok())
     .is_some_and(|(theirs, ours)| theirs == ours);
-  Some(DefaultApp { mine, app: shown_name(&exe) })
+  Some(DefaultApp { mine, app: shown_name(&exe, &ext) })
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn running_formats_are_left_alone() {
+    assert!(runs_itself(&exe_of(r#""%1" %*"#)));
+    assert!(runs_itself(&exe_of(r#"regedit.exe "%1""#)));
+    assert!(!runs_itself(&exe_of(r#""C:\Program Files\Notepad++\notepad++.exe" "%1""#)));
+    assert!(default_app_for("bat".into()).is_none());
+    assert!(default_app_for("cmd".into()).is_none());
+  }
+
+  #[test]
+  fn shown_app_is_never_a_placeholder() {
+    for ext in ["md", "txt", "html", "js", "py", "json", "css", "csv", "pdf", "png", "ps1", "svg"] {
+      if let Some(found) = default_app_for(ext.into()) {
+        println!(".{ext} → 내 앱 {} · {:?}", found.mine, found.app);
+        assert!(!found.app.contains('%'));
+      }
+    }
+  }
 }

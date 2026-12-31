@@ -339,7 +339,7 @@ function tabMenu(doc, pane, x, y) {
       IS_ANDROID
         ? null
         : {
-            label: `${pane === panes[1] ? "왼쪽" : "오른쪽"} 칸으로 이동`,
+            label: `${pane === panes[1] ? "왼쪽" : "오른쪽"} 패널로 이동`,
             icon: "split",
             hint: "Ctrl+\\",
             disabled: panes.length === 1 && pane.tabs.length < 2,
@@ -347,7 +347,7 @@ function tabMenu(doc, pane, x, y) {
           },
       IS_ANDROID
         ? null
-        : { label: "양쪽 칸에 함께 열기", icon: "copy", action: () => openBeside(doc, pane) },
+        : { label: "양쪽 패널에서 열기", icon: "copy", action: () => openBeside(doc, pane) },
       ...extraTabItems(doc, pane),
       IS_ANDROID ? null : "-",
       {
@@ -526,7 +526,7 @@ export async function openOutside(path) {
   try {
     await api.openDefault(path);
   } catch (error) {
-    toast(`열지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    toast(`열기 실패 — ${errorText(error)}`, { tone: "danger" });
   }
 }
 
@@ -556,7 +556,7 @@ export async function openPath(
     await activate(doc);
   } catch (error) {
     if (connectionLost(path, error)) lostToast(path, (next) => openPath(next, { encoding }));
-    else toast(`열지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    else toast(`열기 실패 — ${errorText(error)}`, { tone: "danger" });
   }
 }
 
@@ -567,7 +567,7 @@ export async function openPaths(paths) {
       kind = await api.pathKind(path);
     } catch (error) {
       if (connectionLost(path, error)) lostToast(path, (next) => openPaths([next]));
-      else toast(`열지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+      else toast(`열기 실패 — ${errorText(error)}`, { tone: "danger" });
       continue;
     }
     if (kind === "dir") emit("open-folder", path);
@@ -638,7 +638,7 @@ async function savePdfDoc(doc, options) {
     return finishSave(doc, saved.path, saved.dirty);
   } catch (error) {
     if (!error.quiet) {
-      toast(`저장하지 못했어요 — ${errorText(error)}`, { tone: "danger", duration: 6000 });
+      toast(`저장 실패 — ${errorText(error)}`, { tone: "danger", duration: 6000 });
     }
     return false;
   }
@@ -673,12 +673,14 @@ export async function saveDoc(doc = active, { as = false } = {}) {
     // 휴대폰에서 고른 파일의 권한이 사라졌으면(다른 앱이 파일을 바꿔 끼운 때 등) 쓴 글을 다른 곳에 남기는 길을 그 자리에서 준다
     const lost = connectionLost(path, error);
     const message = lost
-      ? "이 파일의 권한이 사라져 저장하지 못했어요"
-      : `저장하지 못했어요 — ${errorText(error)}`;
+      ? "저장 실패 — 이 파일의 접근 권한 만료"
+      : `저장 실패 — ${errorText(error)}`;
     toast(message, {
       tone: "danger",
       duration: lost ? 15_000 : 6000,
-      ...(lost ? { action: () => saveDoc(doc, { as: true }), actionLabel: "다른 곳에 저장" } : {}),
+      ...(lost
+        ? { action: () => saveDoc(doc, { as: true }), actionLabel: "다른 위치에 저장" }
+        : {}),
     });
     return false;
   }
@@ -726,7 +728,7 @@ function rememberClosed(doc, pane) {
 
 export async function reopenClosed() {
   const last = closedDocs.pop();
-  if (!last) return toast("닫은 탭이 없어요");
+  if (!last) return toast("다시 열 탭 없음");
   const { doc, index, mode } = last;
   const open = doc.path && docs.find((item) => item.path?.toLowerCase() === doc.path.toLowerCase());
   if (!open) {
@@ -755,7 +757,7 @@ export async function closeDoc(doc = active, pane = doc && paneOf(doc)) {
     rememberClosed(doc, pane);
   }
   if (last && doc.dirty) {
-    toast(`저장하지 않고 닫았어요 — ${doc.name}`, {
+    toast(`저장하지 않고 닫음 — ${doc.name}`, {
       action: reopenClosed,
       actionLabel: "다시 열기",
       duration: 6000,
@@ -844,7 +846,7 @@ export async function reloadFromDisk(doc) {
     emit("reloaded", doc);
     return changed;
   } catch (error) {
-    toast(`다시 읽지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    toast(`다시 불러오기 실패 — ${errorText(error)}`, { tone: "danger" });
     return false;
   }
 }
@@ -874,7 +876,7 @@ async function checkExternalChanges() {
     } else if (!doc.dirty) {
       const changed = await reloadFromDisk(doc);
       if (changed && doc === active)
-        toast("외부에서 변경된 내용을 다시 불러왔어요", {
+        toast("외부에서 변경된 내용 불러오기 완료", {
           action: () => undo(getView()),
           actionLabel: "실행 취소",
         });
@@ -1125,30 +1127,30 @@ async function checkCached(doc) {
   }
   renderTabs();
   emit(same ? "external" : "reloaded", doc);
-  if (!same && doc === active) toast("새 내용으로 바꿨어요");
+  if (!same && doc === active) toast("최신 내용으로 갱신됨");
   saveSession();
 }
 
 /** 저장하기 전에 원본이 그사이 바뀌지 않았는지 본다. 저장해도 되면 true */
 async function readyToSave(doc) {
   if (doc.unread) {
-    toast("아직 불러오지 못한 문서라 저장하지 않았어요", { tone: "danger" });
+    toast("저장 보류 — 아직 불러오지 못한 문서", { tone: "danger" });
     return false;
   }
   if (!doc.unchecked) return true;
 
   await refreshTab(doc, { now: true });
   if (doc.unchecked) {
-    toast(`최신 내용을 확인하지 못해 저장하지 않았어요 — ${doc.why}`, {
+    toast(`저장 보류 — 최신 내용 확인 실패: ${doc.why}`, {
       tone: "danger",
       duration: 15_000,
       action: () => saveDoc(doc, { as: true }),
-      actionLabel: "다른 곳에 저장",
+      actionLabel: "다른 위치에 저장",
     });
     return false;
   }
   if (doc.externalChange === null) return true;
-  toast("이 파일이 외부에서 변경돼 저장하지 않았어요. 위 알림에서 골라 주세요", {
+  toast("저장 보류 — 외부에서 변경된 파일 · 위 알림에서 내용 선택 필요", {
     tone: "danger",
     duration: 6000,
   });

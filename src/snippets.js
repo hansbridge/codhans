@@ -6,20 +6,20 @@ import { el, icon, popover, closeLayer, dialog, confirmDialog, promptDialog, toa
 // run: 누르면 바로 실행(Enter까지), 아니면 입력만 / confirm: 실행 전 한 번 더 묻기
 const DEFAULT_SNIPPETS = [
   {
-    name: "1시간 뒤 PC 끄기",
+    name: "1시간 뒤 PC 종료",
     command: "shutdown /s /t 3600",
     shell: "any",
     run: true,
     confirm: true,
   },
   {
-    name: "몇 분 뒤 PC 끄기",
-    command: "shutdown /s /t ({?몇 분 뒤에 끌까요} * 60)",
+    name: "PC 종료 예약",
+    command: "shutdown /s /t ({?종료까지 남은 시간(분)} * 60)",
     shell: "powershell",
     run: true,
     confirm: true,
   },
-  { name: "PC 끄기 예약 취소", command: "shutdown /a", shell: "any", run: true, confirm: false },
+  { name: "PC 종료 예약 취소", command: "shutdown /a", shell: "any", run: true, confirm: false },
   { name: "지금 다시 시작", command: "shutdown /r /t 0", shell: "any", run: true, confirm: true },
   {
     name: "이 폴더를 파일 탐색기로 열기",
@@ -71,9 +71,9 @@ const DEFAULT_SNIPPETS = [
     run: true,
     confirm: false,
   },
-  { name: "개발 서버 켜기", command: "npm run dev", shell: "any", run: true, confirm: false },
+  { name: "개발 서버 실행", command: "npm run dev", shell: "any", run: true, confirm: false },
   { name: "선택한 폴더로 이동", command: 'cd "{폴더}"', shell: "any", run: true, confirm: false },
-  { name: "열린 파일 경로 넣기", command: '"{파일}"', shell: "any", run: false, confirm: false },
+  { name: "열린 파일 경로 붙여넣기", command: '"{파일}"', shell: "any", run: false, confirm: false },
 ];
 
 const SHELL_LABELS = {
@@ -107,7 +107,7 @@ async function expand(command, context) {
 
 async function execute(item, context, enter) {
   if (!fitsShell(item, context.shell())) {
-    toast(`${SHELL_LABELS[item.shell]}용 명령이에요. 터미널 종류를 바꿔 주세요`, {
+    toast(`${SHELL_LABELS[item.shell]} 전용 명령 · 터미널 종류 변경 필요`, {
       tone: "danger",
     });
     return;
@@ -131,7 +131,7 @@ async function execute(item, context, enter) {
 /** 빠른 명령 창. Enter는 각 항목의 기본 동작, Shift+Enter는 입력만. */
 export function openQuickCommands(anchor, context) {
   const search = el("input.field.search", {
-    placeholder: "빠른 명령 찾기 — Enter 실행, Shift+Enter 붙여넣기만",
+    placeholder: "빠른 명령 검색 — Enter 실행, Shift+Enter 붙여넣기만",
     spellcheck: false,
   });
   const list = el("div.qc-list");
@@ -204,7 +204,7 @@ export function openQuickCommands(anchor, context) {
         );
       }),
     );
-    if (!visible.length) list.append(el("p.ex-note", {}, "맞는 명령이 없어요"));
+    if (!visible.length) list.append(el("p.ex-note", {}, "일치하는 명령 없음"));
   };
 
   search.addEventListener("input", () => {
@@ -228,7 +228,7 @@ export function openQuickCommands(anchor, context) {
     search,
     list,
     el("div.qc-foot", {}, [
-      el("span.muted", {}, "{폴더}·{파일}은 자동으로, {?질문}은 물어서 채워요"),
+      el("span.muted", {}, "{폴더}·{파일}은 자동 입력, {?질문}은 실행할 때 입력"),
       el(
         "button.link",
         {
@@ -287,13 +287,13 @@ export async function manageSnippets() {
             type: "checkbox",
             checked: item.run,
             onchange: bind("run", (node) => node.checked),
-            title: "누르면 Enter까지 보냄",
+            title: "클릭하면 Enter까지 전송",
           }),
           el("input", {
             type: "checkbox",
             checked: item.confirm,
             onchange: bind("confirm", (node) => node.checked),
-            title: "실행 전에 한 번 더 묻기",
+            title: "실행 전에 한 번 더 확인",
           }),
           el("div.se-actions", {}, [
             el(
@@ -306,7 +306,7 @@ export async function manageSnippets() {
               },
               [icon("up")],
             ),
-            el("button.tool", { type: "button", title: "지우기", onclick: () => remove(index) }, [
+            el("button.tool", { type: "button", title: "삭제", onclick: () => remove(index) }, [
               icon("trash"),
             ]),
           ]),
@@ -355,7 +355,7 @@ export async function manageSnippets() {
       el(
         "p.muted",
         {},
-        "{폴더}는 탐색기에서 고른 폴더, {파일}은 열린 문서 경로, {?질문}은 누를 때 물어보는 값이에요. 여러 줄이면 한 줄씩 실행해요.",
+        "{폴더}는 탐색기에서 선택한 폴더, {파일}은 열린 문서 경로, {?질문}은 실행할 때 입력하는 값입니다. 여러 줄이면 한 줄씩 실행됩니다.",
       ),
       table,
     ]),
@@ -370,6 +370,6 @@ export async function manageSnippets() {
       "snippets",
       items.filter((item) => item.name.trim() && item.command.trim()),
     );
-    toast("빠른 명령을 저장했어요");
+    toast("빠른 명령 저장 완료");
   }
 }

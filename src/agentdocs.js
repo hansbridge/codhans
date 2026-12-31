@@ -47,17 +47,17 @@ const host = document.getElementById("agentdocs");
 
 const TABS = {
   sessions: "세션",
-  questions: "답을 기다리는 질문",
+  questions: "답변 대기 질문",
   new: "최근 활동",
   said: "내가 한 말",
   docs: "문서",
 };
 const SEARCH_HINT = {
-  sessions: "찾기 — 세션 제목, 폴더",
-  questions: "찾기 — 질문, 세션 제목",
-  new: "찾기 — 세션 제목, 작업 내역, 문서 이름",
-  said: "찾기 — 내가 한 말 (예: AI티)",
-  docs: "찾기 — 문서 이름, 요청, 세션 제목, 작업 내역",
+  sessions: "검색 — 세션 제목, 폴더",
+  questions: "검색 — 질문, 세션 제목",
+  new: "검색 — 세션 제목, 작업 내역, 문서 이름",
+  said: "검색 — 내가 한 말 (예: 견적서)",
+  docs: "검색 — 문서 이름, 요청, 세션 제목, 작업 내역",
 };
 const GROUPS = { project: "프로젝트", kind: "종류", session: "세션", date: "날짜" };
 const AGENTS = { all: "전체", claude: "Claude", codex: "Codex" };
@@ -304,7 +304,7 @@ function reasonLine(turn, session) {
     return el("p.ad-why", {}, [el("span.ad-from", {}, turn.from || "요청"), turn.reason]);
   }
   if (session?.title) return el("p.ad-why", {}, [el("span.ad-from", {}, "세션"), session.title]);
-  return el("p.ad-why.empty", {}, "요청 기록이 없어요");
+  return el("p.ad-why.empty", {}, "요청 기록 없음");
 }
 
 // 마무리 요약이 있으면 「한 일」, 없으면 이 문서를 쓰기 직전 에이전트가 남긴 「작업 메모」
@@ -321,7 +321,7 @@ function memoLine(event, turn) {
   const memo = event.note || turn?.recap;
   return memo
     ? el("p.ad-why", {}, [el("span.ad-from", {}, event.note ? "작업 메모" : "작업 내역"), memo])
-    : el("p.ad-why.empty", {}, "작업 메모가 없어요");
+    : el("p.ad-why.empty", {}, "작업 메모 없음");
 }
 
 function history(doc) {
@@ -537,7 +537,7 @@ function renderDocs(list) {
   listedImages = groups.flatMap(([, items]) => items).filter((doc) => isImage(doc) && doc.exists);
   setChildren(
     list,
-    ...(docs.length ? groups.map(groupBlock) : [el("p.ad-empty", {}, "맞는 문서가 없어요")]),
+    ...(docs.length ? groups.map(groupBlock) : [el("p.ad-empty", {}, "일치하는 문서 없음")]),
   );
 }
 
@@ -565,12 +565,12 @@ function switchTab(next) {
 function statusText() {
   if (loading && !state.data) {
     if (IS_ANDROID) return "암호화 파일 여는 중…";
-    if (!progress?.total) return "새 기록을 찾는 중…";
+    if (!progress?.total) return "새 기록 확인 중…";
     const percent = Math.min(99, Math.floor((progress.done / progress.total) * 100));
     const gb = (bytes) => (bytes / 1024 ** 3).toFixed(1);
-    return `작업 기록 읽는 중 ${percent}% (${gb(progress.done)} / ${gb(progress.total)}GB) — 다른 프로그램을 방해하지 않게 낮은 우선순위로 읽어요`;
+    return `작업 기록 읽는 중 ${percent}% (${gb(progress.done)} / ${gb(progress.total)}GB) · 다른 프로그램에 영향이 없도록 낮은 우선순위로 실행`;
   }
-  if (failure) return `읽지 못했어요 — ${failure}`;
+  if (failure) return `읽기 실패 — ${failure}`;
   if (!state.data) return "";
   if (IS_ANDROID) return localData.pc;
   const time = new Date(localData.scanned_at).toLocaleTimeString("ko-KR", {
@@ -679,14 +679,14 @@ function renderBody() {
 }
 
 const emptyText = () =>
-  loading && !IS_ANDROID ? "처음 한 번은 모든 작업 기록을 읽느라 몇 분 걸려요. 다음부터는 새 기록만 읽어요." : "";
+  loading && !IS_ANDROID ? "첫 실행에서는 모든 작업 기록을 읽느라 몇 분 걸리고, 이후에는 새 기록만 읽습니다." : "";
 
 function phoneEmpty() {
   return el("div.ad-empty", {}, [
     el(
       "p",
       {},
-      "PC 코단스 「AI」의 「휴대폰용 암호화 파일」 버튼으로 파일을 켜 두면, 그 파일을 여기서 열 수 있어요.",
+      "PC 코단스 「AI」의 「휴대폰용 암호화 파일」을 켜면 저장된 파일을 여기에서 열 수 있습니다.",
     ),
     el(
       "button.btn.primary",
@@ -707,7 +707,7 @@ function headActions() {
     ];
   }
   const bundleTitle = bundleFailure()
-    ? `휴대폰용 암호화 파일 — 쓰지 못했어요: ${bundleFailure()}`
+    ? `휴대폰용 암호화 파일 — 저장 실패: ${bundleFailure()}`
     : bundleOn()
       ? "휴대폰용 암호화 파일 — 켜짐"
       : "휴대폰용 암호화 파일 만들기";
@@ -720,7 +720,7 @@ function headActions() {
     ),
     isConnected()
       ? iconButton("cloud", "다른 기기와 동기화 설정", openCloud, "on")
-      : iconButton("cloud", "다른 기기와 동기화 — 내 서버를 거쳐 회사·집 PC 자료를 함께 봐요", openCloud),
+      : iconButton("cloud", "다른 기기와 동기화 — 내 서버를 통한 회사·집 PC 자료 통합", openCloud),
     iconButton("refresh", reloadTitle(), () => load(), "ad-reload"),
     iconButton("close", "닫기 (Esc)", hide),
   ];
@@ -740,7 +740,7 @@ function freshLine() {
 
 const demoLine = () =>
   el("p.ad-demo", {}, [
-    el("span", {}, "예시 화면이에요"),
+    el("span", {}, "예시 화면"),
     el("button.btn", { type: "button", onclick: () => showDemo(false) }, "나가기"),
   ]);
 

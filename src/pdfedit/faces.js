@@ -51,7 +51,7 @@ export function describeFont(name, flags = 0) {
 
 export function rejectLost(chars) {
   if (!chars.length) return;
-  throw new PdfEditError("glyph", `쓸 수 있는 글꼴이 없는 글자: ${chars.join(" ")}`, { chars });
+  throw new PdfEditError("glyph", `지원하는 글꼴이 없는 글자: ${chars.join(" ")}`, { chars });
 }
 
 export class FaceShelf {

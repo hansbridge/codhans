@@ -48,8 +48,8 @@ const SHORTCUTS = [
       ["F11", "전체보기"],
       ["← · → · Ctrl+Alt+G", "PDF 이전 쪽 · 다음 쪽 · 쪽 번호 입력"],
       ["F1", "족보"],
-      ["F5", "파이썬 파일 실행"],
-      ["Ctrl+= · Ctrl+- · Ctrl+0", "글자 크게 · 작게 · 기본"],
+      ["F5", "스크립트 파일 실행"],
+      ["Ctrl+= · Ctrl+- · Ctrl+0", "글자 크기 확대 · 축소 · 기본"],
     ],
   ],
 ];
@@ -85,7 +85,7 @@ function showShortcuts() {
 // 윈도우는 앱이 스스로 기본 앱을 바꾸지 못하게 막아 둔다. 설치 때 등록해 둔 이 앱의 기본 앱 화면을 열어 준다.
 export function openDefaultApps() {
   api.openDefault(`ms-settings:defaultapps?registeredAppUser=${encodeURIComponent(APP_NAME)}`);
-  toast(`열린 윈도우 설정에서 .md 등 확장자 옆을 눌러 「${APP_NAME}」을 고르면 돼요`, {
+  toast(`열린 윈도우 설정에서 .md 등 확장자를 선택하고 「${APP_NAME}」 지정`, {
     duration: 9000,
   });
 }

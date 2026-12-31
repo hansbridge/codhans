@@ -80,7 +80,7 @@ function multiEditMenu(anchor) {
     "-",
     { label: "열 선택", hint: "Alt+드래그", disabled: true },
     { label: "클릭으로 커서 추가", hint: "Ctrl+클릭", disabled: true },
-    { label: "HTML 짝 태그는 한쪽만 고치면 같이 바뀌어요", disabled: true },
+    { label: "HTML 짝 태그는 한쪽만 수정해도 함께 변경", disabled: true },
   ]);
 }
 
@@ -89,7 +89,7 @@ function multiEditMenu(anchor) {
 function fileGroup() {
   return [
     iconButton("newFile", "새 문서 (Ctrl+N)", () => newDoc()),
-    iconButton("open", "열기 (Ctrl+O) — 경로가 있으면 위 검색창에 붙여 넣기", openWithDialog),
+    iconButton("open", "열기 (Ctrl+O) — 경로는 위 검색창에 붙여넣기", openWithDialog),
     iconButton("save", "저장 (Ctrl+S)", () => saveDoc()),
     iconButton("saveAs", "다른 이름으로 저장 (Ctrl+Shift+S)", () => saveDoc(active, { as: true })),
     // PC는 탭 줄에 인쇄 버튼이 있다
@@ -102,7 +102,7 @@ function fileGroup() {
       }));
       menuAt(
         event.currentTarget,
-        items.length ? items : [{ label: "최근 연 파일이 없어요", disabled: true }],
+        items.length ? items : [{ label: "최근 파일 없음", disabled: true }],
       );
     }),
   ];
@@ -144,7 +144,7 @@ function markupGroup() {
     .map((action) => quickButton(action, Boolean(flavor && action[flavor])));
 
   return [
-    el("div.quick", { title: flavor ? "" : "마크다운·HTML·텍스트 문서에서 쓸 수 있어요" }, buttons),
+    el("div.quick", { title: flavor ? "" : "마크다운·HTML·텍스트 문서에서 사용 가능" }, buttons),
     iconButton("sliders", "퀵버튼 고르기", (event) =>
       customizeQuick(event.currentTarget, flavor || "md"),
     ),
@@ -154,7 +154,7 @@ function markupGroup() {
       [icon("book"), el("span", {}, "족보")],
     ),
     canRun(active)
-      ? iconButton("play", "이 파일 실행 — 저장하고 터미널에서 (F5)", runActiveFile)
+      ? iconButton("play", "이 파일 실행 — 저장 후 터미널에서 실행 (F5)", runActiveFile)
       : null,
   ];
 }
@@ -264,11 +264,11 @@ function tidyMenu(anchor) {
     ),
     "-",
     {
-      label: `줄바꿈 형식: ${active?.eol === "CRLF" ? "CRLF(윈도우)" : "LF(리눅스·깃)"} → 바꾸기`,
+      label: `줄바꿈 형식: ${active?.eol === "CRLF" ? "CRLF(윈도우)" : "LF(리눅스·깃)"} → 변경`,
       action: () => {
         active.eol = active.eol === "CRLF" ? "LF" : "CRLF";
         document.dispatchEvent(new CustomEvent("doc-meta-changed"));
-        toast(`저장할 때 ${active.eol}로 저장해요`);
+        toast(`저장 시 ${active.eol} 적용`);
       },
     },
     {
@@ -300,7 +300,7 @@ function customizeQuick(anchor, flavor) {
               renderToolbar();
             },
           },
-          "기본값으로",
+          "기본값으로 초기화",
         ),
       ]),
       ...available.map((action) =>
@@ -483,7 +483,7 @@ function insertSyntax(syntax, kind) {
   if (!fitsDoc(kind)) {
     const label = SHEETS.find((item) => item.id === kind).label;
     navigator.clipboard.writeText(syntax.replace("‸", ""));
-    toast(`복사만 했어요 — ${label} 문서가 아니라서`);
+    toast(`복사 완료 — ${label} 문서가 아니어서 삽입 불가`);
     return;
   }
   const view = getView();
@@ -607,7 +607,7 @@ export async function renderCheatsheet() {
 
   const sections = loadedSheets.get(kind);
   const search = el("input.field.search", {
-    placeholder: `찾기 — 예: ${info.hint}`,
+    placeholder: `검색 — 예: ${info.hint}`,
     spellcheck: false,
   });
   const views = el("div.sheet-views");
@@ -631,8 +631,8 @@ export async function renderCheatsheet() {
     const changed = picksOf(kind).add.length + picksOf(kind).remove.length > 0;
     const resetButton = el(
       "button.sheet-reset",
-      { type: "button", title: "추가·제거한 항목을 초기화하고 기본 묶음으로", onclick: reset },
-      "기본으로",
+      { type: "button", title: "추가·제거한 항목을 초기화하고 기본 구성으로 복원", onclick: reset },
+      "초기화",
     );
     views.replaceChildren(
       viewButton("mine", "내 족보", mineCount),
@@ -665,7 +665,7 @@ export async function renderCheatsheet() {
     body.replaceChildren(
       ...[
         !query && shown.length > 6 ? chapterBar(shown, body) : null,
-        empty ? el("p.sheet-empty", {}, "비어 있어요. 「전체」에서 ★을 눌러 추가하세요") : null,
+        empty ? el("p.sheet-empty", {}, "추가한 항목 없음 · 「전체」에서 ★을 눌러 추가") : null,
         ...blocks,
       ].filter(Boolean),
     );

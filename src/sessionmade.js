@@ -72,12 +72,12 @@ function madeContext(entry, redraw) {
       reason ? line("요청", reason) : null,
       ...notes.map((note) => line("작업 메모", note)),
       recap ? line("작업 내역", recap) : null,
-      reason || notes.length || recap ? null : el("p.empty", {}, "남은 기록이 없어요"),
+      reason || notes.length || recap ? null : el("p.empty", {}, "기록 없음"),
     ]);
   });
   return el("div.cv-ctx", {}, [
     ...blocks,
-    turns.size > 4 ? el("p.cv-ctx-more", {}, `앞선 ${turns.size - 4}번은 문서 탭에서`) : null,
+    turns.size > 4 ? el("p.cv-ctx-more", {}, `이전 ${turns.size - 4}건은 문서 탭에서 확인`) : null,
     summaryBlock(entry.doc, entry.events, entry.last, redraw),
   ]);
 }
@@ -168,11 +168,7 @@ function madeRow(entry, open, redraw, images) {
         ]),
       ],
     ),
-    iconButton(
-      isOpen ? "chevronDown" : "chevronRight",
-      isOpen ? "접기" : "왜 만들었는지 보기",
-      toggle,
-    ),
+    iconButton(isOpen ? "chevronDown" : "chevronRight", isOpen ? "접기" : "생성 이유 보기", toggle),
     isOpen ? madeContext(entry, redraw) : null,
   ]);
 }
@@ -183,7 +179,7 @@ export function createMade({ open, showAll }) {
   let signature = "";
   const count = el("span");
   const body = el("div.cv-made-body");
-  const node = el("aside.cv-made", {}, [el("h4", {}, ["이 세션이 만든 것", count]), body]);
+  const node = el("aside.cv-made", {}, [el("h4", {}, ["세션 산출물", count]), body]);
 
   function paint() {
     const indexed = key ? docsOfSession(key) : [];
@@ -209,16 +205,12 @@ export function createMade({ open, showAll }) {
               {},
               shown.slice(0, MADE_PAGE).map((entry) => madeRow(entry, open, paint, images)),
             )
-          : el(
-              "p.cv-made-empty",
-              {},
-              all.length ? "고른 조건에 맞는 문서가 없어요" : "아직 만든 문서가 없어요",
-            ),
+          : el("p.cv-made-empty", {}, all.length ? "조건에 맞는 문서 없음" : "생성한 문서 없음"),
         shown.length > MADE_PAGE
           ? el(
               "button.ad-show-more",
               { type: "button", onclick: () => showAll(key) },
-              `전부 보기 (${shown.length})`,
+              `모두 보기 (${shown.length})`,
             )
           : null,
       ].filter(Boolean),

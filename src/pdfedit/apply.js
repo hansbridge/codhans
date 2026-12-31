@@ -50,7 +50,7 @@ export function applyEdit(context, page, edit, given) {
     for (const item of groups.get(at)) {
       for (const { object, start } of createObjects(context, item, originals)) {
         if (!api.FPDFPage_InsertObjectAtIndex(page, object, index++)) {
-          throw new PdfEditError("insert", "새 내용을 쪽에 넣지 못했습니다");
+          throw new PdfEditError("insert", "새 내용을 쪽에 추가할 수 없음");
         }
         owners.set(object, { id: item.id, start });
       }
@@ -72,7 +72,7 @@ export function removeObject(engine, page, { object, parent }) {
   const ok = parent
     ? api.FPDFFormObj_RemoveObject(parent, object)
     : api.FPDFPage_RemoveObject(page, object);
-  if (!ok) throw new PdfEditError("remove", "내용을 지우지 못했습니다");
+  if (!ok) throw new PdfEditError("remove", "내용을 삭제할 수 없음");
 }
 
 export function restyle(context, page, id, original, change, owners) {
@@ -145,7 +145,7 @@ function createText(context, item, originals) {
     const ok = engine.withBytes(new Uint8Array(codes.buffer), (p) =>
       api.FPDFText_SetCharcodes(object, p, codes.length),
     );
-    if (!ok) throw new PdfEditError("text", "글자를 넣지 못했습니다");
+    if (!ok) throw new PdfEditError("text", "글자를 추가할 수 없음");
     const { at } = glyphs[0];
     engine.setMatrix(object, [a, b, c, d, item.x + at * a, item.y + at * b]);
     if (color) api.FPDFPageObj_SetFillColor(object, ...color);

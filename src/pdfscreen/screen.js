@@ -255,10 +255,10 @@ export function createScreen(stage, desk, host) {
     }
     showOverlap(overlap);
     const text = overlap.outOfPage
-      ? "늘어난 글이 쪽을 벗어남"
+      ? "늘어난 텍스트가 쪽을 벗어남"
       : overlap.outOfCell
-        ? "늘어난 글이 칸을 벗어남"
-        : "늘어난 글이 아래 내용과 겹침";
+        ? "늘어난 텍스트가 칸을 벗어남"
+        : "늘어난 텍스트가 아래 내용과 겹침";
     const fix = (how) => () => {
       clearNotice();
       caret.resolveOverlap(how).then(() => caret.refocus());
@@ -273,7 +273,7 @@ export function createScreen(stage, desk, host) {
   /** 편집 결과에 쪽 밖으로 나간 글자가 있으면 알리고, 다시 들어오면 거둔다 */
   function tellOutside({ outside, overlap }) {
     if (outside && !overlap) {
-      const text = `쪽 밖으로 나간 글자 ${outside.count}자 — 인쇄하거나 저장한 파일에서 보이지 않음`;
+      const text = `쪽 밖으로 나간 글자 ${outside.count}자 — 인쇄물과 저장한 파일에 표시되지 않음`;
       const back = () => {
         clearNotice();
         undo();
@@ -370,7 +370,7 @@ export function createScreen(stage, desk, host) {
 
   const askRecognition = (index) =>
     tell(
-      "이미지로 된 쪽. 글자를 인식하면 본문을 고칠 수 있음",
+      "이미지로 된 쪽 · 글자 인식 후 본문 편집 가능",
       sheet.count > 1
         ? [
             ["이 쪽 인식", () => scan.recognize([index])],
@@ -388,7 +388,7 @@ export function createScreen(stage, desk, host) {
       openSigns(anchor || stage, (sign) => {
         marks.setSign(sign);
         useTool("sign");
-        tell("서명을 넣을 자리를 누르세요", [], { kind: "sign" });
+        tell("서명 위치 선택", [], { kind: "sign" });
       });
       return;
     }
@@ -904,7 +904,7 @@ export function createScreen(stage, desk, host) {
       action: () => (caret.selectAll(), caret.refocus()),
     },
     { label: "복사", icon: "copy", hint: "Ctrl+C", action: copyCaret },
-    { label: "글 삭제", icon: "trash", danger: true, action: removeText },
+    { label: "텍스트 삭제", icon: "trash", danger: true, action: removeText },
   ];
 
   function copyCaret() {
@@ -1012,9 +1012,10 @@ export function createScreen(stage, desk, host) {
               `button.mode${isParagraph ? ".on" : ""}`,
               {
                 type: "button",
-                title: isParagraph ? "문단으로 편집 중" : "여러 줄을 함께 골라 문단으로 합치기",
+                title: isParagraph ? "문단으로 편집 중" : "여러 줄을 선택해 문단으로 합치기",
                 onclick: () =>
-                  isParagraph || toast("선택 도구에서 여러 줄을 끌어 고른 뒤 「문단으로 합치기」"),
+                  isParagraph ||
+                  toast("선택 도구에서 여러 줄을 드래그로 선택한 뒤 「문단으로 합치기」"),
               },
               "문단",
             ),
@@ -1022,7 +1023,7 @@ export function createScreen(stage, desk, host) {
               `button.mode${isParagraph ? "" : ".on"}`,
               {
                 type: "button",
-                title: "줄마다 나누기",
+                title: "줄 단위로 나누기",
                 onclick: () => isParagraph && splitBlock(page, block.id),
               },
               "줄",
@@ -1132,7 +1133,7 @@ export function createScreen(stage, desk, host) {
         ? widthButton(data.strokeWidth || 1, (width) => change({ width }))
         : null,
       TEXT_MARKS.has(data.type)
-        ? barButton("memo", "메모 달기", () => marks.editNote(page, data), {
+        ? barButton("memo", "메모 추가", () => marks.editNote(page, data), {
             on: Boolean(data.contents),
           })
         : null,
@@ -1143,7 +1144,7 @@ export function createScreen(stage, desk, host) {
 
   function cropBar() {
     return [
-      el("span.pe-bar-note", {}, "남길 부분을 정하세요"),
+      el("span.pe-bar-note", {}, "남길 영역 선택"),
       gap(),
       el(
         "button.btn.small.primary",

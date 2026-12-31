@@ -51,11 +51,11 @@ function applyFix(name, doc) {
   const size = doc.indent === "tab" ? 4 : doc.indent;
   const after = lineFixers[name](before, size);
   if (after === before) {
-    toast("변경할 곳이 없어요");
+    toast("변경할 항목 없음");
     return;
   }
   replaceAll(after);
-  toast(`${countChangedLines(before, after)}줄을 정리했어요`, {
+  toast(`${countChangedLines(before, after)}줄 정리 완료`, {
     action: () => undoLast(),
     actionLabel: "실행 취소",
   });
@@ -66,11 +66,15 @@ function undoLast() {
 }
 
 export const TIDY_ITEMS = [
-  { id: "trailing", label: "줄 끝 공백 지우기", run: (doc) => applyFix("trailing", doc) },
-  { id: "blankLines", label: "연속 빈 줄을 하나로", run: (doc) => applyFix("blankLines", doc) },
+  { id: "trailing", label: "줄 끝 공백 제거", run: (doc) => applyFix("trailing", doc) },
+  {
+    id: "blankLines",
+    label: "연속 빈 줄 한 줄로 줄이기",
+    run: (doc) => applyFix("blankLines", doc),
+  },
   {
     id: "blockSpacing",
-    label: "제목·표·코드 앞뒤 빈 줄 맞추기",
+    label: "제목·표·코드 앞뒤 빈 줄 정리",
     kinds: ["markdown", "text"],
     run: (doc) => applyFix("blockSpacing", doc),
   },
@@ -83,11 +87,11 @@ function reindent() {
   const view = getView();
   const changes = indentRange(view.state, 0, view.state.doc.length);
   if (changes.empty) {
-    toast("이 형식은 들여쓰기 규칙이 없거나 이미 맞아요");
+    toast("들여쓰기 규칙이 없는 형식이거나 이미 정리된 문서");
     return;
   }
   view.dispatch({ changes, userEvent: "input.indent" });
-  toast("들여쓰기를 다시 맞췄어요");
+  toast("들여쓰기 정리 완료");
 }
 
 function countChangedLines(before, after) {
@@ -166,9 +170,7 @@ export async function autoFormat(doc, { quiet = false } = {}) {
     } catch (error) {
       const line = error.loc?.start?.line;
       toast(
-        line
-          ? `${line}번째 줄 문법이 맞지 않아 서식을 지정하지 못했어요`
-          : `서식을 지정하지 못했어요 — ${error.message}`,
+        line ? `서식 지정 실패 — ${line}번째 줄 문법 오류` : `서식 지정 실패 — ${error.message}`,
         {
           tone: "danger",
           duration: 6000,
@@ -181,13 +183,13 @@ export async function autoFormat(doc, { quiet = false } = {}) {
   }
 
   if (after === before) {
-    if (!quiet) toast("이미 맞춰져 있어요");
+    if (!quiet) toast("이미 서식이 지정된 문서");
     return true;
   }
   replaceAll(after);
   if (!parser) reindentQuietly();
   if (!quiet) {
-    toast(`${countChangedLines(before, after)}줄의 서식을 지정했어요`, {
+    toast(`${countChangedLines(before, after)}줄 서식 지정 완료`, {
       action: () => undoLast(),
       actionLabel: "실행 취소",
     });
@@ -215,7 +217,7 @@ export function inspect(text, indent) {
   if (extraBlank) issues.push({ label: `연속 빈 줄 ${extraBlank}곳`, fix: "blankLines" });
   if (mixedIndent) {
     issues.push({
-      label: `탭·공백 섞인 들여쓰기 ${mixedIndent}줄`,
+      label: `탭·공백 혼용 들여쓰기 ${mixedIndent}줄`,
       fix: indent === "tab" ? "spacesToTabs" : "tabsToSpaces",
     });
   }

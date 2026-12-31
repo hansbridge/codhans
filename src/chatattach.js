@@ -62,7 +62,7 @@ async function store(file, changed) {
   changed();
   try {
     const blob = SENT_TYPES[file.blob.type] ? file.blob : await toPng(file.blob);
-    if (blob.size > IMAGE_LIMIT) throw new Error("20MB가 넘는 그림은 첨부할 수 없어요");
+    if (blob.size > IMAGE_LIMIT) throw new Error("20MB를 초과하는 이미지는 첨부 불가");
     const name = `${file.name}.${SENT_TYPES[blob.type]}`;
     file.path = await invoke("chat_attach_save", new Uint8Array(await blob.arrayBuffer()), {
       headers: { "x-name": encodeURIComponent(name) },
@@ -100,7 +100,7 @@ function makeNode(open, file, changed) {
   const face = el("button.cv-attach-face", { type: "button" });
   const close = el(
     "button.cv-attach-close",
-    { type: "button", title: `${file.name} 빼기`, onclick: () => remove(open, file, changed) },
+    { type: "button", title: `${file.name} 제거`, onclick: () => remove(open, file, changed) },
     icon("close"),
   );
   const node = el("div.cv-attach", {}, [face, close]);
@@ -129,7 +129,7 @@ function makeNode(open, file, changed) {
   };
   const paint = () => {
     node.dataset.state = file.state;
-    state.textContent = { saving: "넣는 중", failed: "실패 — 다시 시도" }[file.state] || "";
+    state.textContent = { saving: "첨부 중", failed: "실패 — 다시 시도" }[file.state] || "";
     if (file.state === "failed") face.title = file.error;
   };
   return { node, paint };

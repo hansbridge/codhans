@@ -130,7 +130,7 @@ function turnEnded(chat, failed = false) {
   const stopped = chat.stopping;
   chat.stopping = false;
   chat.status = "idle";
-  if (stopped) push(chat, { role: "note", text: "여기서 멈췄어요" });
+  if (stopped) push(chat, { role: "note", text: "여기서 중지됨" });
   for (const item of chat.items) item.streaming = false;
   chat.unread = true;
   chat.lastActive = chat.activeAt = chat.seenAt = Date.now();
@@ -160,8 +160,8 @@ function needLogin(chat, message) {
 
 /** Codex는 「/」 명령을 규약 요청으로 바꿔 보낸다 */
 const CODEX_COMMANDS = [
-  { name: "compact", note: "컨텍스트 압축 — 지난 대화를 요약해 컨텍스트 공간을 확보해요" },
-  { name: "review", note: "코드 리뷰 — 커밋하지 않은 변경을 검토해요" },
+  { name: "compact", note: "컨텍스트 압축 — 지난 대화를 요약해 컨텍스트 공간 확보" },
+  { name: "review", note: "코드 리뷰 — 커밋하지 않은 변경 검토" },
 ];
 
 // Claude가 주는 「Default (recommended)」는 Codex 쪽과 같은 이름으로
@@ -225,7 +225,7 @@ export async function setOption(chat, name, value) {
   try {
     await claude.apply(chat, name);
   } catch (error) {
-    push(chat, { role: "note", text: `바꾸지 못했어요 — ${error.message || error}` });
+    push(chat, { role: "note", text: `변경 실패 — ${error.message || error}` });
     changed(chat);
   }
 }
@@ -244,7 +244,7 @@ async function setMode(chat, value) {
       chat.modeNow = value;
     } catch (error) {
       chat.mode = before;
-      chat.modeNote = `「${modeLabel(value)}」으로 바꾸지 못했어요 — ${error.message || error}`;
+      chat.modeNote = `「${modeLabel(value)}」 변경 실패 — ${error.message || error}`;
       changed(chat);
       return;
     }
@@ -294,7 +294,7 @@ const claude = {
         () => noteMode(chat, wanted),
         (error) => {
           chat.mode = chat.modeNow = "";
-          chat.modeNote = `「${modeLabel(wanted)}」으로 시작하지 못했어요 — ${error.message || error}`;
+          chat.modeNote = `「${modeLabel(wanted)}」 적용 실패 — ${error.message || error}`;
           changed(chat);
         },
       );
@@ -390,7 +390,7 @@ const claude = {
       }
       case "assistant": {
         if (message.error === "authentication_failed" || message.error === "oauth_org_not_allowed") {
-          needLogin(chat, "Claude 로그인이 만료됐어요");
+          needLogin(chat, "Claude 로그인 만료");
           return;
         }
         for (const part of message.message?.content || []) {
@@ -425,7 +425,7 @@ const claude = {
         return;
       case "result":
         if (message.is_error && message.subtype !== "success" && !chat.stopping) {
-          push(chat, { role: "note", text: message.result || "응답을 완료하지 못했어요" });
+          push(chat, { role: "note", text: message.result || "응답 미완료" });
         }
         turnEnded(chat, Boolean(message.is_error));
         return;
@@ -441,7 +441,7 @@ const claude = {
         if (!waiter) return;
         chat.waiting.delete(response.request_id);
         response.subtype === "error"
-          ? waiter.reject(new Error(response.error || "요청이 거절됐어요"))
+          ? waiter.reject(new Error(response.error || "요청 거절됨"))
           : waiter.resolve(response.response || {});
         return;
       }
@@ -487,7 +487,7 @@ const claude = {
     if (card.kind === "question") {
       response = { behavior: "allow", updatedInput: { ...card.input, answers: choice } };
     } else if (choice === "deny") {
-      response = { behavior: "deny", message: "사용자가 허용하지 않았어요" };
+      response = { behavior: "deny", message: "사용자가 허용하지 않음" };
     } else {
       response = { behavior: "allow", updatedInput: card.input };
       if (choice === "always" && card.always) response.updatedPermissions = card.always;
@@ -725,8 +725,8 @@ const codex = {
         turnEnded(chat, params.turn?.status === "failed");
         return;
       case "error":
-        if (params.error?.codexErrorInfo === "unauthorized") needLogin(chat, "ChatGPT 로그인이 만료됐어요");
-        else if (!params.willRetry) push(chat, { role: "note", text: params.error?.message || "오류가 났어요" });
+        if (params.error?.codexErrorInfo === "unauthorized") needLogin(chat, "ChatGPT 로그인 만료");
+        else if (!params.willRetry) push(chat, { role: "note", text: params.error?.message || "오류 발생" });
         changed(chat);
         return;
       case "serverRequest/resolved":
@@ -819,7 +819,7 @@ const codex = {
     const waiter = this.loginWaiter;
     this.loginWaiter = null;
     if (!waiter) return;
-    params.success ? waiter.resolve() : waiter.reject(new Error(params.error || "로그인하지 못했어요"));
+    params.success ? waiter.resolve() : waiter.reject(new Error(params.error || "로그인 실패"));
   },
 };
 
@@ -975,7 +975,7 @@ async function ensureOpen(chat) {
     rememberMode(chat);
   } catch (error) {
     chat.status = "closed";
-    push(chat, { role: "note", text: `열지 못했어요 — ${error.message || error}` });
+    push(chat, { role: "note", text: `열기 실패 — ${error.message || error}` });
     changed(chat);
     throw error;
   }
@@ -1002,7 +1002,7 @@ async function catchUp(chat) {
   if (chat.status === "idle") await close(chat);
   chat.items = items.map((item) => ({ ...item, old: true }));
   chat.seenAt = Date.now();
-  push(chat, { role: "note", text: "다른 앱에서 이어 간 대화까지 다시 불러와 이어 가요" });
+  push(chat, { role: "note", text: "다른 앱에서 이어 간 대화까지 다시 불러오는 중" });
   noteDiverge(chat);
   changed(chat);
 }
@@ -1022,7 +1022,7 @@ export async function send(chat, text, files = [], by = "", via = "") {
     // 휴대폰에서 온 말은 에이전트가 짧게 답하도록 표시를 붙인다(공유 지침에 적힌 약속)
     await DRIVERS[chat.agent].send(chat, via === "phone" ? `(휴대폰) ${text}` : text, files);
   } catch (error) {
-    push(chat, { role: "note", text: `보내지 못했어요 — ${error.message || error}` });
+    push(chat, { role: "note", text: `전송 실패 — ${error.message || error}` });
     chat.status = "idle";
     chat.queueHeld = chat.queue.length > 0;
     changed(chat);
@@ -1114,7 +1114,7 @@ export async function login(chat, { device = false, console = false } = {}) {
     await DRIVERS[chat.agent].login(chat, { device, console });
     await relaunch(chat);
   } catch (error) {
-    chat.login = { state: "need", message: `로그인하지 못했어요 — ${error.message || error}` };
+    chat.login = { state: "need", message: `로그인 실패 — ${error.message || error}` };
     changed(chat);
   }
 }
@@ -1136,7 +1136,7 @@ export async function loginCode(chat, code) {
 async function relaunch(chat) {
   chat.login = null;
   await close(chat);
-  push(chat, { role: "note", text: "로그인했어요 — 이어서 보내요" });
+  push(chat, { role: "note", text: "로그인 완료 — 메시지 전송 재개" });
   const retry = chat.retryText;
   if (retry) {
     chat.items.splice(chat.items.findLastIndex((item) => item.role === "me"), 1);
@@ -1204,7 +1204,7 @@ function exited(chat, payload) {
   chat.cards = [];
   if (wasWorking) {
     const tail = (payload.stderr || []).slice(-3).join(" / ");
-    push(chat, { role: "note", text: `에이전트가 멈췄어요${tail ? ` — ${tail}` : ""}` });
+    push(chat, { role: "note", text: `에이전트 중단됨${tail ? ` — ${tail}` : ""}` });
     chat.queueHeld = chat.queue.length > 0;
   }
   changed(chat);

@@ -7,7 +7,14 @@ import { settings, setSetting } from "./store.js";
 import { listForRemote, chatForRemote, remoteReady, recentFolders, commandsForRemote } from "./agentsessions.js";
 import { fullTextFor } from "./remotechat.js";
 import { state } from "./agentdata.js";
-import { serverUrl, serverKey, hasServer, setTestBase, connectServerDialog } from "./myserver.js";
+import {
+  serverUrl,
+  serverKey,
+  hasServer,
+  hasServerKey,
+  setTestBase,
+  connectServerDialog,
+} from "./myserver.js";
 import { toast } from "./ui.js";
 
 const RETRY = [3_000, 6_000, 12_000, 30_000];
@@ -72,7 +79,7 @@ export function remoteState() {
   const saved = config();
   return {
     on: Boolean(saved?.on),
-    server: serverUrl(),
+    server: hasServerKey() ? serverUrl() : "",
     connected,
     devices: Object.entries(saved?.devices || {}).map(([dev, item]) => ({
       dev,
@@ -108,7 +115,7 @@ async function ensureRoom() {
 
 /** 켜면 PC 창을 닫아도 휴대폰과 이어지도록 「윈도우 시작할 때 켜기」도 함께 켠다(끄면 함께 끈다) */
 export async function setRemoteOn(on) {
-  if (on && !hasServer() && !(await connectServerDialog())) return tell();
+  if (on && !hasServerKey() && !(await connectServerDialog())) return tell();
   const saved = on ? await ensureRoom() : config();
   if (!saved) return;
   saveConfig({ ...saved, on });
@@ -132,13 +139,15 @@ const wsUrl = (room) => `${serverUrl().replace(/^http/, "ws")}/rc/ws?room=${enco
 
 async function connect() {
   const saved = config();
-  if (!saved?.on || socket || !hasServer()) return;
+  if (!saved?.on || socket || !hasServerKey()) return;
   clearTimeout(retryTimer);
   const secret = await unprotect(saved.secret);
   for (const [dev, item] of Object.entries(saved.devices || {})) {
     if (!keys.has(dev)) keys.set(dev, await rc.importDeviceKey(await unprotect(item.key)));
   }
   const serverKeyNow = await serverKey();
+  // 키를 푸는 사이 다른 호출이 먼저 붙었으면 둘째 연결을 만들지 않는다(서버가 하나를 끊는다)
+  if (socket) return;
   pruned = false;
   const ws = new WebSocket(wsUrl(saved.room));
   socket = ws;
@@ -206,7 +215,7 @@ function pruneMissing() {
   const gone = Object.keys(config()?.devices || {}).filter((dev) => !registered.has(dev));
   if (!gone.length) return;
   for (const dev of gone) removeDevice(dev);
-  toast(`이 서버에 없는 기기 ${gone.length}개를 목록에서 뺐어요 — 다시 페어링해 주세요`);
+  toast(`이 서버에 등록되지 않은 기기 ${gone.length}개를 목록에서 제거했습니다 — 다시 페어링 필요`);
 }
 
 /* ── 기기가 보낸 말 ── */
@@ -240,10 +249,10 @@ async function fromDevice(dev, sealed) {
         watching.delete(dev);
         return;
       case "set": {
-        if (!["model", "effort", "mode"].includes(message.name)) return reply(false, "모르는 설정이에요");
+        if (!["model", "effort", "mode"].includes(message.name)) return reply(false, "알 수 없는 설정");
         const value = String(message.value || "");
         if (message.name === "mode" && !deviceAllows(dev) && !STRICT_MODES.has(value)) {
-          return reply(false, "이 기기는 명령 허용이 꺼져 있어 「수동」과 「기획」만 고를 수 있어요");
+          return reply(false, "이 기기는 명령 허용이 꺼져 있어 「수동」과 「기획」만 선택할 수 있습니다");
         }
         await chat.setOption(chatOfKey(message.key), message.name, value === "default" && message.name !== "model" ? "" : value);
         return reply(true);
@@ -255,23 +264,23 @@ async function fromDevice(dev, sealed) {
       case "answer": {
         const open = chatOfKey(message.key);
         const card = open.cards.find((item) => cardId(item) === message.card);
-        if (!card) return reply(false, "이미 처리된 카드예요");
+        if (!card) return reply(false, "이미 처리된 카드입니다");
         if (card.kind === "permission" && !deviceAllows(dev)) {
-          return reply(false, "이 기기는 명령 허용이 꺼져 있어요 — PC의 원격 제어 창에서 켤 수 있어요");
+          return reply(false, "이 기기의 명령 허용 꺼짐 — PC의 원격 제어 창에서 변경 가능");
         }
         await chat.answer(open, card, message.choice, by);
         return reply(true);
       }
       case "queue": {
         const open = chatOfKey(message.key);
-        if (!open.queue.some((item) => item.id === message.id)) return reply(false, "이미 보낸 메시지예요");
+        if (!open.queue.some((item) => item.id === message.id)) return reply(false, "이미 보낸 메시지입니다");
         if (message.act === "now") await chat.sendQueuedNow(open, message.id);
         else chat.takeQueued(open, message.id);
         return reply(true);
       }
       case "text": {
         const text = fullTextFor(chatOfKey(message.key), message.id);
-        if (text === null) return reply(false, "너무 긴 메시지예요 — PC에서 복사해 주세요");
+        if (text === null) return reply(false, "메시지 길이 초과 — PC에서 복사 필요");
         return toDevice(dev, { t: "ok", ref: message.ref, text });
       }
       case "stop":
@@ -282,7 +291,7 @@ async function fromDevice(dev, sealed) {
         const tools = await invoke("agentchat_tools").catch(() => ({}));
         const folders = recentFolders();
         const folder = folders.includes(message.cwd) ? message.cwd : tools.testFolder || settings.agentLastCwd || folders[0];
-        if (!folder) return reply(false, "이 PC에 이어 쓸 폴더가 아직 없어요 — PC에서 한 번 대화를 열어 주세요");
+        if (!folder) return reply(false, "이 PC에 사용할 폴더 기록이 없습니다. PC에서 대화를 한 번 시작하면 이용할 수 있습니다");
         const opened = chat.startChat(
           message.agent === "codex" ? "codex" : "claude",
           folder,
@@ -298,7 +307,7 @@ async function fromDevice(dev, sealed) {
         return reply(true);
       }
       default:
-        return reply(false, "모르는 요청이에요");
+        return reply(false, "알 수 없는 요청");
     }
   } catch (error) {
     return reply(false, String(error?.message || error));
@@ -406,7 +415,7 @@ export function startPairing(update) {
     if (!saved.on) await setRemoteOn(true);
     else connect();
     for (let waited = 0; !connected && waited < 10_000; waited += 200) await sleep(200);
-    if (!connected) throw new Error("중계 서버에 연결하지 못했어요 — 인터넷 연결을 확인해 주세요");
+    if (!connected) throw new Error("내 서버 연결 실패 — 인터넷 연결 확인 필요");
     const keysOnce = await rc.makePairKeys();
     const name = await pcName();
     let code = "";
@@ -418,9 +427,9 @@ export function startPairing(update) {
         body: JSON.stringify({ pcPub: keysOnce.publicKey, name }),
       });
       if (response.status === 201) code = candidate;
-      else if (response.status !== 409) throw new Error(`페어링을 시작하지 못했어요 (${response.status})`);
+      else if (response.status !== 409) throw new Error(`페어링 시작 실패 (${response.status})`);
     }
-    if (!code) throw new Error("페어링 코드를 만들지 못했어요");
+    if (!code) throw new Error("페어링 코드 생성 실패");
     update({ step: "code", code, link: pairLink(code) });
 
     // 기기가 번호를 넣고 답할 때까지(5분)
@@ -433,12 +442,12 @@ export function startPairing(update) {
       else if (response?.status === 404) break;
     }
     if (cancelled) return;
-    if (!answer) return update({ step: "fail", why: "5분 안에 기기가 연결되지 않았어요" });
+    if (!answer) return update({ step: "fail", why: "5분 안에 연결된 기기 없음" });
 
     const check = await rc.pairCheck(keysOnce.publicKey, answer.devPub);
     update({ step: "confirm", name: answer.devName || "기기", check });
     const yes = await new Promise((resolve) => (decide = resolve));
-    if (!yes || cancelled) return update({ step: "fail", why: "연결하지 않았어요" });
+    if (!yes || cancelled) return update({ step: "fail", why: "연결 거부됨" });
     const devName = answer.devName || "기기";
 
     const dev = rc.randomId(12);
@@ -447,7 +456,7 @@ export function startPairing(update) {
     frame({ t: "allow-dev", dev, tokenHash: await rc.hashToken(token), name: answer.devName || "기기" });
     // 중계가 기기 자리를 만든 뒤에 열쇠를 건네야 기기의 첫 접속이 인증에 걸리지 않는다
     for (let waited = 0; !registered.has(dev) && waited < 8_000; waited += 200) await sleep(200);
-    if (!registered.has(dev)) return update({ step: "fail", why: "중계 서버에 기기를 등록하지 못했어요 — 인터넷 연결을 확인해 주세요" });
+    if (!registered.has(dev)) return update({ step: "fail", why: "내 서버 기기 등록 실패 — 인터넷 연결 확인 필요" });
     const box = await rc.seal(await rc.pairKey(keysOnce.privateKey, answer.devPub, code), {
       room: saved.room,
       dev,
@@ -460,8 +469,8 @@ export function startPairing(update) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ room: saved.room, box }),
     });
-    if (done.status === 404) return update({ step: "fail", why: "확인 코드 시간(5분)이 지났어요 — 새 페어링 코드로 다시 해 주세요" });
-    if (done.status !== 201) return update({ step: "fail", why: `기기에 키를 전달하지 못했어요 (${done.status})` });
+    if (done.status === 404) return update({ step: "fail", why: "확인 코드 유효 시간(5분) 초과 — 새 페어링 코드 필요" });
+    if (done.status !== 201) return update({ step: "fail", why: `기기 키 전달 실패 (${done.status})` });
 
     // 같은 이름 기기를 다시 페어링하면 옛 자리를 지워 목록에 한 줄만 남긴다
     for (const [old, item] of Object.entries(config().devices || {})) {

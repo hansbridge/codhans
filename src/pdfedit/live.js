@@ -186,7 +186,7 @@ export class LivePage {
 
   insertAt(object, index) {
     if (!this.engine.api.FPDFPage_InsertObjectAtIndex(this.page, object, index)) {
-      throw new PdfEditError("insert", "새 내용을 쪽에 넣지 못했습니다");
+      throw new PdfEditError("insert", "새 내용을 쪽에 추가할 수 없음");
     }
     this.order.splice(index, 0, object);
   }

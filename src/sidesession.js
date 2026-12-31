@@ -78,7 +78,7 @@ export function askSide(open, title) {
   const across = el(
     "p.sm-note",
     { hidden: true },
-    "본세션과 에이전트가 달라 대화 내용을 글로 전달합니다. 작업 내역은 제외됩니다.",
+    "본세션과 에이전트가 달라 대화 내용을 텍스트로 전달하며 작업 내역은 제외됩니다.",
   );
   const model = el("select.field");
   const paintModels = () => {
@@ -100,9 +100,9 @@ export function askSide(open, title) {
   const from = choices(
     "sm-from",
     [
-      { value: "all", label: "대화 전체", note: "지금까지의 맥락을 그대로 이어받음" },
-      { value: "picked", label: "고른 메시지", note: "필요한 메시지만 전달" },
-      { value: "none", label: "새로 시작", note: "같은 폴더에서 빈 대화로" },
+      { value: "all", label: "대화 전체", note: "지금까지의 대화 맥락 전체 전달" },
+      { value: "picked", label: "선택한 메시지", note: "필요한 메시지만 전달" },
+      { value: "none", label: "새로 시작", note: "같은 폴더에서 새 대화 시작" },
     ],
     "all",
     paint,
@@ -149,7 +149,7 @@ export function askSide(open, title) {
     subject: title,
     body: el("div.sm-form", {}, [
       field("용도", use.node),
-      field("이어받을 내용", from.node),
+      field("대화 전달 범위", from.node),
       pickField,
       field("에이전트", agent.node),
       across,
@@ -202,7 +202,7 @@ export const sideLines = (open, act) =>
       el(
         "button.cv-tool",
         { type: "button", onclick: () => act.attach(key, title) },
-        "이 대화에 붙이기",
+        "이 대화에 추가",
       ),
       iconButton("close", "알림 닫기", () => act.dismiss(key)),
     ]),

@@ -49,7 +49,7 @@ pub fn preview_doc_url(
   folders: Vec<String>,
   name: String,
 ) -> Result<String, String> {
-  let folder = folders.first().cloned().ok_or("폴더를 찾을 수 없어요")?;
+  let folder = folders.first().cloned().ok_or("폴더를 찾을 수 없음")?;
   let source = DocFolders { ed: ed.0.clone(), folders };
   state.url(&folder, source, &name)
 }

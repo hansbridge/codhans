@@ -8,7 +8,7 @@ async function encodePng({ width, height, rgba }) {
     const context = canvas.getContext("2d");
     context.putImageData(new ImageData(rgba, width, height), 0, 0);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!blob) throw new Error("쪽 이미지를 인코딩하지 못했습니다");
+    if (!blob) throw new Error("쪽 이미지 변환 실패");
     return new Uint8Array(await blob.arrayBuffer());
   } finally {
     canvas.width = canvas.height = 0;

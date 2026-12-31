@@ -30,7 +30,7 @@ if (bad.length) {
     for (let step = file; step; step = from.get(step)) chain.unshift(step);
     console.error(`작업실 창이 편집기 전용 코드를 불러와요: ${chain.join(" → ")}`);
   }
-  console.error("작업실 창은 이 모듈이 찾는 요소가 없어 빈 화면이 돼요. 누를 때 import()로 싣거나 가벼운 파일로 나누세요.");
+  console.error("작업실 창에는 이 모듈이 찾는 요소가 없어 빈 화면이 됩니다. 누를 때 import()로 싣거나 가벼운 파일로 나눠야 합니다.");
   process.exit(1);
 }
 console.log(`작업실 검사 통과 — 모듈 ${from.size}개`);

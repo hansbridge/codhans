@@ -28,7 +28,7 @@ export class PictureStore {
     const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
     if (bytes[0] === 0xff && bytes[1] === 0xd8) return this.put(readJpeg(bytes));
     if (bytes[0] === 0x89 && bytes[1] === 0x50) return this.put(this.decodePng(bytes));
-    throw new PdfEditError("image", "읽을 수 없는 이미지 형식입니다");
+    throw new PdfEditError("image", "지원하지 않는 이미지 형식");
   }
 
   decodePng(bytes) {
@@ -39,7 +39,7 @@ export class PictureStore {
       const ok = this.engine.withBytes(bytes, (p) =>
         api.EPDFImageObj_SetPng(0, 0, object, p, bytes.length),
       );
-      if (!ok) throw new PdfEditError("image", "이미지를 읽지 못했습니다");
+      if (!ok) throw new PdfEditError("image", "이미지 읽기 실패");
       return this.pixelsOf(doc.handle, 0, object);
     } finally {
       api.FPDFPageObj_Destroy(object);
@@ -52,13 +52,13 @@ export class PictureStore {
     const { engine } = this;
     const { api } = engine;
     const size = engine.integers(2, (w, h) => api.FPDFImageObj_GetImagePixelSize(object, w, h));
-    if (!size?.[0] || !size[1]) throw new PdfEditError("image", "이미지의 크기를 알 수 없습니다");
+    if (!size?.[0] || !size[1]) throw new PdfEditError("image", "이미지 크기 확인 불가");
     const matrix = engine.matrix(object);
     const [width, height] = size;
     engine.setMatrix(object, [width, 0, 0, height, 0, 0]);
     const bitmap = api.FPDFImageObj_GetRenderedBitmap(handle, page, object);
     engine.setMatrix(object, matrix);
-    if (!bitmap) throw new PdfEditError("image", "이미지를 그리지 못했습니다");
+    if (!bitmap) throw new PdfEditError("image", "이미지 표시 실패");
     const picture = readBitmap(engine, bitmap);
     api.FPDFBitmap_Destroy(bitmap);
     return picture;
@@ -74,12 +74,12 @@ export class PictureStore {
       const ok = engine.withBytes(bytes, (p) =>
         api.EPDFImageObj_SetJpeg(0, 0, object, p, bytes.length),
       );
-      if (!ok) throw new PdfEditError("image", "이미지를 읽지 못했습니다");
+      if (!ok) throw new PdfEditError("image", "이미지 읽기 실패");
       return object;
     }
     const { width, height, rgba } = picture;
     const bitmap = api.FPDFBitmap_CreateEx(width, height, BGRA, 0, 0);
-    if (!bitmap) throw new PdfEditError("memory", "이미지를 다룰 메모리가 부족합니다");
+    if (!bitmap) throw new PdfEditError("memory", "이미지 처리에 필요한 메모리 부족");
     const stride = api.FPDFBitmap_GetStride(bitmap);
     const target = engine.bytes(api.FPDFBitmap_GetBuffer(bitmap), stride * height);
     for (let y = 0; y < height; y++) {
@@ -184,5 +184,5 @@ function readJpeg(bytes) {
     }
     i += 2 + bytes[i + 2] * 256 + bytes[i + 3];
   }
-  throw new PdfEditError("image", "이미지를 읽지 못했습니다");
+  throw new PdfEditError("image", "이미지 읽기 실패");
 }

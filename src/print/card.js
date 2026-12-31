@@ -109,7 +109,7 @@ export async function mayClose() {
   return Boolean(
     await confirmDialog(
       "인쇄 전송 중",
-      "지금 닫으면 전송하던 문서가 인쇄되지 않거나 일부만 인쇄될 수 있음.",
+      "지금 닫으면 전송 중인 문서가 인쇄되지 않거나 일부만 인쇄될 수 있습니다.",
       "닫기",
       { danger: true, safe: true },
     ),
@@ -208,7 +208,7 @@ const SHOW = {
       return show(job, {
         tone: "warn",
         title: "인쇄 취소 안 됨",
-        text: "프린터가 취소 요청을 받지 않음. 프린터 화면에서 작업 취소 필요.",
+        text: "프린터가 취소 요청을 받지 않아 프린터 화면에서 작업을 취소해야 합니다.",
         actions: [["닫기", () => remove(job)]],
       });
     }
@@ -232,11 +232,13 @@ const SHOW = {
   done(job, { pages: printed, reasons = [] }) {
     if (reasons.includes("job-completed-with-errors")) {
       const { pages, copies } = job.request;
-      const counted = printed ? ` 프린터가 알린 출력 ${printed} / ${pages.length * copies}쪽.` : "";
+      const counted = printed
+        ? ` 프린터가 보고한 출력 ${printed} / ${pages.length * copies}쪽.`
+        : "";
       finish(job, {
         tone: "warn",
         title: "인쇄 오류 발생",
-        text: `프린터가 오류와 함께 작업을 끝냄.${counted} 출력된 용지 확인 필요.`,
+        text: `오류로 프린터 작업이 종료됨.${counted} 출력된 용지 확인 필요.`,
         actions: [
           ["다시 인쇄", again(job)],
           ["닫기", () => remove(job)],
@@ -263,7 +265,7 @@ const SHOW = {
 
   canceled(job) {
     const { printer } = job.request;
-    const text = printer.via === VIA.usb ? "이미 전송된 쪽은 출력될 수 있음." : printer.name;
+    const text = printer.via === VIA.usb ? "이미 전송된 쪽은 출력될 수 있습니다." : printer.name;
     finishSoon(job, { tone: "idle", title: "인쇄 취소됨", text });
     return false;
   },
@@ -272,7 +274,7 @@ const SHOW = {
     finish(job, {
       tone: "bad",
       title: "프린터에서 인쇄 중단됨",
-      text: `${job.request.printer.name}에서 작업을 끝내지 못함. 출력된 용지 확인 필요.`,
+      text: `${job.request.printer.name} 작업 미완료. 출력된 용지 확인 필요.`,
       actions: [
         ["다시 인쇄", again(job), true],
         ["닫기", () => remove(job)],
@@ -291,7 +293,7 @@ const SHOW = {
     finish(job, {
       tone: "bad",
       title: "현재 네트워크에 없는 프린터",
-      text: `주소의 프린터가 등록된 ${printer.name}와 일치하지 않음. 인쇄 작업은 전송되지 않음.`,
+      text: `등록된 프린터 ${printer.name}의 주소와 일치하지 않아 인쇄 작업을 전송하지 않았습니다.`,
       actions: [
         ["프린터 선택", otherPrinter(job), true],
         ["주소 변경", () => changeAddress(job)],
@@ -301,7 +303,7 @@ const SHOW = {
   },
 
   rejected(job, { detail }) {
-    const code = detail.startsWith("0x") && `프린터가 작업을 거부함 (${detail}).`;
+    const code = detail.startsWith("0x") && `프린터에서 작업 거부됨 (${detail}).`;
     failed(job, REFUSALS[detail] || code || detail);
     return false;
   },
@@ -312,7 +314,7 @@ const SHOW = {
       return show(job, {
         tone: "warn",
         title: "전송 결과 확인 필요",
-        text: "전송 중 연결이 끊김. 프린터에 작업이 남아 있는지 확인하기 전에는 다시 보내지 않음.",
+        text: "전송 중 연결이 끊겼습니다. 중복 인쇄를 막기 위해 프린터에 남은 작업이 확인될 때까지 다시 전송하지 않습니다.",
         actions: [
           ["작업 확인", () => (job.checked = true), true],
           ["닫기", () => remove(job)],
@@ -335,10 +337,13 @@ const SHOW = {
 
 /** 프린터에 작업이 남아 있는지 물은 결과와, 다시 인쇄를 권할지 */
 const LEFT_OVER = {
-  unlisted: ["프린터가 작업 목록을 알려 주지 않음. 출력된 용지와 프린터 화면 확인 필요.", false],
-  silent: ["프린터에서 응답 없음. 연결되면 작업을 자동으로 다시 확인.", false],
-  waiting: ["프린터에 이 문서의 작업이 남아 있음. 인쇄가 이어지면 진행 상태로 바뀜.", false],
-  none: ["프린터에 남은 작업 없음. 출력된 용지가 없으면 다시 인쇄.", true],
+  unlisted: ["프린터가 작업 목록을 제공하지 않음. 출력된 용지와 프린터 화면 확인 필요.", false],
+  silent: ["프린터 응답 없음. 연결되면 작업 상태를 자동으로 다시 확인합니다.", false],
+  waiting: [
+    "프린터에 이 문서의 작업이 남아 있습니다. 인쇄가 재개되면 진행 상태가 표시됩니다.",
+    false,
+  ],
+  none: ["프린터에 남은 작업 없음. 출력된 용지가 없으면 다시 인쇄 필요.", true],
 };
 
 /* ── 실패 ── */
@@ -347,7 +352,7 @@ function failed(job, reason) {
   finish(job, {
     tone: "bad",
     title: "인쇄 실패",
-    text: `${reason || "원인을 확인할 수 없음."}\n인쇄 작업은 전송되지 않음.`,
+    text: `${reason || "원인 확인 불가."}\n인쇄 작업은 전송되지 않았습니다.`,
     actions: [
       ["다시 시도", again(job), true],
       ["다른 프린터", otherPrinter(job)],
@@ -359,7 +364,7 @@ function offline(job) {
   finish(job, {
     tone: "bad",
     title: "프린터 연결 안 됨",
-    text: `${job.request.printer.name}에서 응답 없음.\n인쇄 작업은 전송되지 않음.`,
+    text: `${job.request.printer.name} 응답 없음.\n인쇄 작업은 전송되지 않았습니다.`,
     actions: [
       ["다시 연결", () => reconnect(job), true],
       ["다른 프린터", otherPrinter(job)],

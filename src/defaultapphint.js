@@ -26,9 +26,8 @@ function done() {
 /** 안내 띠에 넣을 내용. 알릴 것이 없으면 null */
 export function defaultAppNotice(redraw) {
   if (!pending) return null;
-  const opener = pending.app ? `${pending.app}이(가) 열려요` : "윈도우가 앱을 고르라고 물어요";
   return [
-    el("span", {}, `.${pending.ext} 파일을 두 번 누르면 ${opener}`),
+    el("span", {}, `.${pending.ext} 파일의 기본 앱: ${pending.app || "지정 안 됨"}`),
     el("span.notice-actions", {}, [
       el(
         "button.link",
@@ -40,7 +39,7 @@ export function defaultAppNotice(redraw) {
             redraw();
           },
         },
-        "항상 코단스로 열기",
+        "기본 앱 변경",
       ),
       el(
         "button.link",

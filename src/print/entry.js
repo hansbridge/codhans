@@ -38,7 +38,7 @@ export function printDoc(doc = active) {
 const open = (doc) =>
   load()
     .then((print) => print.openPrint(doc))
-    .catch((error) => toast(`인쇄 창을 열 수 없음 — ${errorText(error)}`, { tone: "danger" }));
+    .catch((error) => toast(`인쇄 창 열기 실패 — ${errorText(error)}`, { tone: "danger" }));
 
 /** 열지 않은 파일을 바로 인쇄한다. 이미 열려 있으면 화면의 내용으로 */
 export async function printPath(path) {
@@ -51,7 +51,7 @@ export async function printPath(path) {
     const text = isText ? (await api.readText(path)).text.replace(/\r\n?/g, "\n") : "";
     await open({ path, name, kind, text, indent: detectIndent(text), dirty: false });
   } catch (error) {
-    toast(`인쇄할 파일을 읽을 수 없음 — ${errorText(error)}`, { tone: "danger" });
+    toast(`인쇄할 파일 읽기 실패 — ${errorText(error)}`, { tone: "danger" });
   }
 }
 

@@ -15,7 +15,7 @@ export function createFind({ sheet, onClose }) {
   const node = el("div.preview-bar.pdf-find", { hidden: true }, [
     field,
     count,
-    iconButton("chevronUp", "앞 결과", () => step(-1)),
+    iconButton("chevronUp", "이전 결과", () => step(-1)),
     iconButton("chevronDown", "다음 결과", () => step(1)),
     iconButton("close", "찾기 닫기", () => close()),
   ]);
@@ -80,7 +80,7 @@ export function createFind({ sheet, onClose }) {
       matches = [];
       return draw();
     }
-    count.textContent = "찾는 중";
+    count.textContent = "검색 중";
     for (let page = 0; page < sheet.count; page++) {
       found.push(...matchesIn(await sheet.load(page, "blocks"), page, wanted));
       if (mine !== turn || node.hidden) return;

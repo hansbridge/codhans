@@ -48,18 +48,18 @@ const STATUS_TEXT = {
 const GROUPS = [
   { state: "mine", title: "응답 대기" },
   { state: "working", title: "작업 중" },
-  { state: "rest", title: "나머지" },
+  { state: "rest", title: "그 밖의 세션" },
 ];
 // PC가 없을 때 중계에 쌓아 둘 만한 말. hello·open·close는 붙을 때마다 새로 보낸다
 const QUEUEABLE = new Set(["send", "answer", "stop", "new", "login", "queue"]);
 const PAIR_ERRORS = {
-  offer404: "페어링 코드가 없거나 5분이 지났어요. PC에서 새 페어링 코드를 받아 주세요.",
-  offer429: "이 페어링 코드로 너무 여러 번 시도했어요. PC에서 새 페어링 코드를 받아 주세요.",
-  answer409: "다른 기기가 먼저 이 페어링 코드로 연결했어요. PC에서 새 페어링 코드를 받아 주세요.",
-  denied: "PC에서 연결을 거부했거나 시간이 지났어요. PC에서 새 페어링 코드를 받아 주세요.",
-  timeout: "5분 안에 PC에서 연결을 누르지 않았어요. PC에서 새 페어링 코드를 받아 주세요.",
-  network: "중계 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.",
-  box: "받은 키를 복호화하지 못했어요. 처음부터 다시 연결해 주세요.",
+  offer404: "페어링 코드가 없거나 유효 시간(5분)이 지났습니다. PC에서 새 페어링 코드를 발급해야 합니다.",
+  offer429: "페어링 코드 입력 횟수를 초과했습니다. PC에서 새 페어링 코드를 발급해야 합니다.",
+  answer409: "다른 기기에서 이미 사용한 페어링 코드입니다. PC에서 새 페어링 코드를 발급해야 합니다.",
+  denied: "PC에서 연결을 거부했거나 유효 시간이 지났습니다. PC에서 새 페어링 코드를 발급해야 합니다.",
+  timeout: "5분 안에 PC에서 연결을 승인하지 않았습니다. PC에서 새 페어링 코드를 발급해야 합니다.",
+  network: "내 서버에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도해야 합니다.",
+  box: "받은 키를 복호화할 수 없어 처음부터 다시 연결해야 합니다.",
 };
 
 /* ── 상태 ── */
@@ -181,7 +181,7 @@ function copyButton(label, read) {
     try {
       await navigator.clipboard.writeText(await read());
     } catch (error) {
-      done = error.why || "복사하지 못했어요";
+      done = error.why || "복사 실패";
     }
     button.textContent = done;
     setTimeout(() => (button.textContent = label), 2000);
@@ -313,13 +313,19 @@ function showPairScreen(message = "", code = "") {
   view.root.replaceChildren(
     h("main.pair", {}, [
       h("p.brand", {}, "코단스 · 원격 제어"),
-      h("h1", {}, "PC와 연결해요"),
-      h("p.lead", {}, "PC 코단스의 「원격 제어」에 뜬 6자리 페어링 코드를 입력해 주세요."),
+      h("h1", {}, "PC 연결"),
+      h(
+        "p.lead",
+        {},
+        code.length === 6
+          ? "PC 화면의 페어링 코드가 입력되었습니다. PC에 표시될 이 기기의 이름을 확인하고 「연결」을 선택합니다."
+          : "이 기기에서 PC의 에이전트 대화를 이어 가기 위한 첫 연결입니다. PC 코단스의 「원격 제어」 → 「기기 페어링」에 표시된 6자리 코드를 입력합니다.",
+      ),
       form,
       h(
         "p.pair-own",
         {},
-        "본인 기기만 연결하세요. 연결한 기기는 PC의 에이전트 대화를 보고 이어서 보낼 수 있어요.",
+        "연결한 기기에서 PC의 에이전트 대화를 보고 메시지를 보낼 수 있으므로 본인 기기만 연결해야 합니다.",
       ),
       state.saved
         ? h(
@@ -328,19 +334,23 @@ function showPairScreen(message = "", code = "") {
             `「${state.saved.pc}」 연결로 돌아가기`,
           )
         : null,
-      h("p.pair-legal", {}, "코단스는 Anthropic·OpenAI와 관계없는 독립 도구예요"),
+      h("p.pair-legal", {}, "코단스는 Anthropic·OpenAI와 관계없는 독립 도구입니다"),
     ]),
   );
   (code.length === 6 ? button : codeInput).focus();
 }
 
 function showCheck(pcName, check, run) {
-  const timer = h("p.pair-message", { role: "status" }, "PC에서 연결을 기다리는 중…");
+  const timer = h("p.pair-message", { role: "status" }, "PC의 연결 승인 대기 중…");
   view.root.replaceChildren(
     h("main.pair", {}, [
-      h("p.brand", {}, `「${pcName || "PC"}」와 연결하는 중`),
+      h("p.brand", {}, `「${pcName || "PC"}」 연결 중`),
       h("p.check-number", { "aria-label": `확인 코드 ${check.split("").join(" ")}` }, check),
-      h("p.lead.strong", {}, "PC 화면의 확인 코드와 같은지 확인하고 PC에서 연결을 눌러 주세요."),
+      h(
+        "p.lead.strong",
+        {},
+        "PC 화면에도 같은 번호가 표시됩니다. 번호가 같으면 PC에서 「연결」을 선택합니다.",
+      ),
       timer,
       h(
         "button.plain",
@@ -356,14 +366,14 @@ function showCheck(pcName, check, run) {
       h(
         "p.pair-legal",
         {},
-        "확인 코드가 다르면 연결하지 말고 취소하세요. 누군가 중간에서 연결을 가로챘을 수 있어요.",
+        "확인 코드가 다르면 제3자가 연결을 가로챘을 수 있으므로 취소해야 합니다.",
       ),
     ]),
   );
   return (left) => {
     const seconds = Math.max(0, Math.ceil(left / 1000));
     const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-    timer.textContent = `PC에서 연결을 기다리는 중… ${clock} 남음`;
+    timer.textContent = `PC의 연결 승인 대기 중… ${clock} 남음`;
   };
 }
 
@@ -377,13 +387,13 @@ async function requestJson(path, options) {
 
 async function startPair(code, name, form) {
   if (!/^\d{6}$/.test(code)) {
-    form.note.textContent = "6자리 페어링 코드를 입력해 주세요.";
+    form.note.textContent = "6자리 페어링 코드 입력 필요";
     return;
   }
   const run = { cancelled: false };
   state.pairRun = run;
   form.button.disabled = true;
-  form.note.textContent = "PC를 찾는 중…";
+  form.note.textContent = "PC 검색 중…";
   try {
     const offerResponse = await requestJson(`/rc/pair/${code}`);
     if (offerResponse.status === 429) throw new Error(PAIR_ERRORS.offer429);
@@ -477,7 +487,7 @@ async function start() {
   try {
     state.deviceKey = await rc.importDeviceKey(state.saved.key);
   } catch {
-    forgetDevice("저장된 연결 정보가 손상됐어요. 다시 연결해 주세요.");
+    forgetDevice("저장된 연결 정보가 손상되어 다시 연결해야 합니다.");
     return;
   }
   buildShell();
@@ -534,12 +544,12 @@ function onClosed(code) {
   }
   if (code === 4003) {
     forgetDevice(
-      "이 기기의 연결 정보가 PC와 맞지 않아요. PC에서 새 페어링 코드를 받아 다시 연결해 주세요.",
+      "이 기기의 연결 정보가 PC와 일치하지 않습니다. PC에서 새 페어링 코드를 발급해 다시 연결해야 합니다.",
     );
     return;
   }
   if (code === 4004) {
-    forgetDevice("PC에서 이 기기의 연결을 해제했어요. 다시 쓰려면 새로 연결해 주세요.");
+    forgetDevice("PC에서 이 기기의 연결을 해제했습니다. 계속 사용하려면 다시 연결해야 합니다.");
     return;
   }
   if (code === 4000) {
@@ -655,7 +665,7 @@ function onMessage(message) {
       settle(message.ref, null, message);
       return;
     case "fail":
-      settle(message.ref, message.why || "원인을 알 수 없어요", message);
+      settle(message.ref, message.why || "원인 확인 불가", message);
   }
 }
 
@@ -704,20 +714,20 @@ function settle(ref, why, message) {
   if (!job) return;
   if (job.kind === "set") {
     state.pending.delete(ref);
-    state.optionNote = why ? `바꾸지 못했어요 — ${why}` : "";
+    state.optionNote = why ? `변경 실패 — ${why}` : "";
     updateChat();
     return;
   }
   if (job.kind === "new") {
     state.pending.delete(ref);
-    state.listNote = why ? `새 대화를 열지 못했어요 — ${why}` : "";
+    state.listNote = why ? `새 대화 열기 실패 — ${why}` : "";
     renderList();
     if (!why && message.key) openChat(message.key);
     return;
   }
   if (job.kind === "queue") {
     state.pending.delete(ref);
-    state.optionNote = why ? `대기 메시지를 처리하지 못했어요 — ${why}` : "";
+    state.optionNote = why ? `대기 메시지 처리 실패 — ${why}` : "";
     updateChat();
     return;
   }
@@ -732,11 +742,11 @@ function settle(ref, why, message) {
 }
 
 function jobText(job) {
-  if (job.status === "failed") return `보내지 못했어요 — ${job.why}`;
-  if (job.status === "sent") return "보냈어요";
-  if (!state.authed) return "연결되면 보내요";
-  if (state.pcOn === false) return "PC가 켜지면 전송돼요";
-  return "보내는 중…";
+  if (job.status === "failed") return `전송 실패 — ${job.why}`;
+  if (job.status === "sent") return "전송됨";
+  if (!state.authed) return "연결 후 전송";
+  if (state.pcOn === false) return "PC가 켜지면 전송";
+  return "전송 중…";
 }
 
 const findJob = (test) => [...state.pending.values()].reverse().find(test);
@@ -790,7 +800,7 @@ function paintCommands(chatView) {
         [h("strong", {}, `/${command.name}`), h("span", {}, command.note)],
       ),
     ),
-    matches.length > COMMAND_ROWS ? h("p.cmd-more", {}, `${matches.length}개 중 ${COMMAND_ROWS}개 — 더 쳐서 좁히세요`) : null,
+    matches.length > COMMAND_ROWS ? h("p.cmd-more", {}, `${matches.length}개 중 ${COMMAND_ROWS}개 표시 — 추가 입력으로 검색 범위 축소`) : null,
   );
 }
 
@@ -849,7 +859,7 @@ const wholeText = (key, item) =>
   item.cut
     ? new Promise((done, fail) => {
         if (!state.authed || state.pcOn === false) {
-          fail(Object.assign(new Error("offline"), { why: "PC와 연결되면 복사할 수 있어요" }));
+          fail(Object.assign(new Error("offline"), { why: "PC와 연결되면 복사 가능" }));
           return;
         }
         startJob({ kind: "text", key, done, fail }, { t: "text", key, id: item.id });
@@ -884,7 +894,7 @@ function newChat(agent, cwd) {
   state.newMenu = false;
   state.listNote =
     state.pcOn === false
-      ? `PC가 켜지면 ${AGENT_NAMES[agent]} 새 대화를 열어요`
+      ? `PC가 켜지면 ${AGENT_NAMES[agent]} 새 대화 시작`
       : `${AGENT_NAMES[agent]} 새 대화를 여는 중…`;
   renderList();
 }
@@ -914,29 +924,29 @@ function renderAll() {
 function bandContent() {
   if (state.link === "replaced") {
     return [
-      h("strong", {}, "다른 창에서 연결해 이 창은 중지됐어요"),
+      h("strong", {}, "다른 창에서 연결되어 이 창의 연결 중지됨"),
       h("button.band-button", { type: "button", onclick: reconnectNow }, "여기서 다시 연결"),
     ];
   }
   const seconds = Math.max(0, Math.ceil((state.retryAt - Date.now()) / 1000));
   if (state.link === "locked") {
     return [
-      h("strong", {}, "연결 시도가 많아 잠시 제한됐어요"),
-      h("span", {}, `${seconds}초 뒤 다시 연결해요`),
+      h("strong", {}, "연결 시도 횟수 초과로 일시 제한됨"),
+      h("span", {}, `${seconds}초 뒤 다시 연결`),
     ];
   }
   if (state.link === "waiting") {
     return [
-      h("strong", {}, "연결이 끊겼어요"),
-      h("span", {}, seconds ? `${seconds}초 뒤 다시 연결해요` : "다시 연결 중…"),
-      h("button.band-button", { type: "button", onclick: reconnectNow }, "지금 다시"),
+      h("strong", {}, "연결 끊김"),
+      h("span", {}, seconds ? `${seconds}초 뒤 다시 연결` : "다시 연결 중…"),
+      h("button.band-button", { type: "button", onclick: reconnectNow }, "지금 다시 연결"),
     ];
   }
   if (state.authed && state.pcOn === false) {
     const at = state.list?.at;
     return [
-      h("strong", {}, "PC의 코단스가 닫혀 있어요"),
-      h("span", {}, at ? `${timeAgo(at)} 마지막 동기화 상태 · 보낸 메시지는 코단스가 열리면 전송돼요` : "보낸 메시지는 코단스가 열리면 전송돼요"),
+      h("strong", {}, "PC의 코단스 종료됨"),
+      h("span", {}, at ? `마지막 동기화 ${timeAgo(at)} · 보낸 메시지는 코단스가 실행되면 전송됩니다` : "보낸 메시지는 코단스가 실행되면 전송됩니다"),
     ];
   }
   if (localStorage.getItem(HINT_KEY) === "show" && !pushOn()) {
@@ -945,7 +955,7 @@ function bandContent() {
       renderBand();
     };
     return [
-      h("strong", {}, "응답 대기가 생기면 알림으로 알려 드릴까요"),
+      h("strong", {}, "응답 대기 알림 사용"),
       h("span", {}, installHint()),
       h(
         "button.band-button",
@@ -977,8 +987,8 @@ const pushOn = () =>
 
 /** 아이폰은 홈 화면에 추가한 원격 화면에서만 알림을 받는다 */
 function installHint() {
-  if (isIos() && !standalone()) return "아이폰은 공유 → 「홈 화면에 추가」 뒤 거기서 열어 켜요";
-  if (!standalone()) return "홈 화면에 추가하면 앱처럼 열려요";
+  if (isIos() && !standalone()) return "아이폰은 공유 → 「홈 화면에 추가」로 만든 아이콘에서 설정 가능";
+  if (!standalone()) return "홈 화면에 추가하면 앱처럼 사용 가능";
   return "";
 }
 
@@ -1014,14 +1024,14 @@ async function syncPush() {
 async function enablePush() {
   if (!pushSupported()) {
     return isIos() && !standalone()
-      ? "아이폰은 공유 → 「홈 화면에 추가」로 만든 아이콘에서 열어야 알림을 켤 수 있어요"
-      : "이 브라우저는 알림을 받을 수 없어요";
+      ? "아이폰은 공유 → 「홈 화면에 추가」로 만든 아이콘에서 열어야 알림을 켤 수 있습니다"
+      : "알림을 지원하지 않는 브라우저";
   }
   const response = await requestJson("/rc/push-key");
   const { key } = await response.json();
-  if (!key) return "이 서버가 아직 PC 코단스와 연결되지 않아 알림 키가 없어요";
+  if (!key) return "서버가 PC 코단스와 연결되지 않아 알림 키 없음";
   if ((await Notification.requestPermission()) !== "granted") {
-    return "알림을 허용하지 않았어요 — 브라우저의 사이트 설정에서 켤 수 있어요";
+    return "알림 허용 안 됨 — 브라우저의 사이트 설정에서 변경 가능";
   }
   const registration = await pushRegistration();
   await navigator.serviceWorker.ready;
@@ -1029,7 +1039,7 @@ async function enablePush() {
     .subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) })
     .catch(() => null);
   if (!subscription) {
-    return "이 브라우저가 알림 등록을 막았어요 — 크롬이나 삼성 인터넷에서 열거나, 홈 화면에 추가한 아이콘으로 열어 다시 눌러 주세요";
+    return "브라우저에서 알림 등록 차단됨 — 크롬·삼성 인터넷 또는 홈 화면에 추가한 아이콘에서 다시 시도 필요";
   }
   localStorage.setItem(PUSH_KEY, "on");
   sendRaw({ t: "push-sub", sub: subscription.toJSON() });
@@ -1120,16 +1130,16 @@ function sessionRow(session, tree, depth = 0) {
 
 function listBody() {
   if (!state.list) {
-    let text = "PC에 연결하는 중…";
-    if (state.authed && state.pcOn) text = "PC에서 목록을 받는 중…";
+    let text = "PC 연결 중…";
+    if (state.authed && state.pcOn) text = "PC에서 목록 불러오는 중…";
     if (state.authed && state.pcOn === false) {
-      text = "PC가 꺼져 있고, 저장된 마지막 상태가 없어요. PC에서 코단스를 켜 주세요.";
+      text = "PC가 꺼져 있고 저장된 마지막 상태가 없습니다. PC에서 코단스 실행이 필요합니다.";
     }
     return [h("p.empty", {}, text)];
   }
   const sessions = state.list.sessions || [];
-  const reading = state.reading ? h("p.empty.reading", {}, "PC가 켜진 직후라 기록을 읽는 중이에요. 다 읽으면 목록이 자동으로 갱신돼요.") : null;
-  if (!sessions.length) return [reading || h("p.empty", {}, "PC에 세션이 아직 없어요.")];
+  const reading = state.reading ? h("p.empty.reading", {}, "PC에서 기록을 읽는 중이며, 완료되면 목록이 자동으로 갱신됩니다.") : null;
+  if (!sessions.length) return [reading || h("p.empty", {}, "PC에 세션이 없습니다.")];
 
   const tree = arrange(sessions);
   const groups = GROUPS.map((group) => {
@@ -1155,7 +1165,7 @@ function renderList() {
   if (state.newMenu?.agent) {
     const { agent } = state.newMenu;
     newMenu = h("div.new-menu.folders", {}, [
-      h("span", {}, `${AGENT_NAMES[agent]} — 어느 폴더에서 작업할까요`),
+      h("span", {}, `${AGENT_NAMES[agent]} — 작업 폴더 선택`),
       ...(state.list?.folders || []).map((path) =>
         h("button.plain.folder", { type: "button", title: path, onclick: () => newChat(agent, path) }, [
           h("strong", {}, folderName(path)),
@@ -1165,7 +1175,7 @@ function renderList() {
     ]);
   } else if (state.newMenu) {
     newMenu = h("div.new-menu", {}, [
-      h("span", {}, "어느 에이전트로 열까요"),
+      h("span", {}, "에이전트 선택"),
       ...Object.entries(AGENT_NAMES).map(([agent, label]) =>
         h("button.plain", { type: "button", onclick: () => pickAgent(agent) }, label),
       ),
@@ -1231,7 +1241,7 @@ function renderChatPane() {
   const key = state.openKey;
   if (!key) {
     view.chat = null;
-    view.chatPane.replaceChildren(h("p.empty.chat-empty", {}, "왼쪽 목록에서 대화를 골라 주세요."));
+    view.chatPane.replaceChildren(h("p.empty.chat-empty", {}, "왼쪽 목록에서 대화를 선택하면 내용이 표시됩니다."));
     return;
   }
 
@@ -1336,9 +1346,9 @@ function statusLine(chat, session) {
 }
 
 function emptyChatText() {
-  if (!state.authed) return "연결되면 대화를 불러와요.";
+  if (!state.authed) return "연결되면 대화를 불러옵니다.";
   if (state.pcOn === false)
-    return "PC가 꺼져 있어 대화를 불러오지 못했어요. 보낸 메시지는 PC가 켜지면 전송돼요.";
+    return "PC가 꺼져 있어 대화를 불러올 수 없습니다. 보낸 메시지는 PC가 켜지면 전송됩니다.";
   return "대화를 불러오는 중…";
 }
 
@@ -1362,7 +1372,7 @@ function updateChat() {
   renderWorking(chatView, chat);
   // 다른 앱에도 열린 세션은 막지 않는다 — PC가 보내기 전에 그쪽 말을 다시 읽어 온다
   const holder = chat?.held || "";
-  chatView.held.textContent = holder ? `${holder}에도 열려 있어요. 여기서 보낸 메시지는 그 앱에서 세션을 다시 열어야 보여요.` : "";
+  chatView.held.textContent = holder ? `이 세션은 ${holder}에도 열려 있습니다. 여기서 보낸 메시지는 해당 앱에서 세션을 다시 열어야 표시됩니다.` : "";
   chatView.held.hidden = !holder;
   chatView.optionNote.textContent = state.optionNote || "";
   chatView.optionNote.hidden = !state.optionNote;
@@ -1422,7 +1432,7 @@ function renderQueue(chatView, chat) {
             disabled: busy.has(item.id),
             onclick: () => queueAct(chatView.key, item.id, "drop"),
           },
-          "지우기",
+          "삭제",
         ),
       ]),
     ),
@@ -1484,7 +1494,7 @@ function logNodes(chatView, chat) {
 function messageNode(key, item) {
   if (item.role === "me") {
     const meta = [
-      item.by ? `${item.by}에서` : null,
+      item.by ? `${item.by}에서 전송` : null,
       item.files?.length ? `첨부 ${item.files.length}개` : null,
       item.quotes ? `전달된 메시지 ${item.quotes}건` : null,
       clockTime(item.time),
@@ -1591,7 +1601,7 @@ function permissionCard(key, card) {
   ].filter(Boolean);
 
   const node = h("section.card.permission", {}, [
-    h("p.card-kicker", {}, "허용할까요"),
+    h("p.card-kicker", {}, "허용 요청"),
     h("h3.card-title", {}, card.title || "도구 사용"),
     card.detail ? h("pre.card-detail", {}, card.detail) : null,
     card.reason ? h("p.card-reason", {}, card.reason) : null,
@@ -1603,7 +1613,7 @@ function permissionCard(key, card) {
     const allowed = chat.remoteApprove !== false;
     const busy = Boolean(job) && job.status !== "failed";
     for (const button of buttons) button.disabled = !allowed || busy;
-    if (!allowed) note.textContent = "이 기기는 명령 허용이 꺼져 있어요 — PC의 원격 제어 창에서 켤 수 있어요";
+    if (!allowed) note.textContent = "이 기기의 명령 허용 꺼짐 — PC의 원격 제어 창에서 변경 가능";
     else note.textContent = job ? jobText(job) : "";
   };
   return node;
@@ -1628,9 +1638,9 @@ function questionCard(key, card) {
     });
     const other = h("input.text-field", {
       type: question.secret ? "password" : "text",
-      placeholder: options.length ? "직접 쓰기" : "답",
+      placeholder: options.length ? "직접 입력" : "답변",
       autocomplete: "off",
-      "aria-label": "직접 쓰기",
+      "aria-label": "직접 입력",
     });
     const node = h("fieldset.question", {}, [
       question.header ? h("legend.question-head", {}, question.header) : null,
@@ -1642,7 +1652,7 @@ function questionCard(key, card) {
   });
 
   const note = h("p.card-note", { role: "status" });
-  const submitButton = h("button.primary", { type: "button" }, "답 보내기");
+  const submitButton = h("button.primary", { type: "button" }, "답변 보내기");
   submitButton.addEventListener("click", () => {
     const answers = {};
     for (const field of fields) {
@@ -1651,14 +1661,14 @@ function questionCard(key, card) {
       answers[field.id] = chosen.join(", ");
     }
     if (Object.values(answers).some((value) => !value)) {
-      note.textContent = "답하지 않은 질문이 있어요";
+      note.textContent = "답변하지 않은 질문이 있습니다";
       return;
     }
     answerCard(key, card, answers);
   });
 
   const node = h("section.card.question-card", {}, [
-    h("p.card-kicker", {}, "에이전트가 묻고 있어요"),
+    h("p.card-kicker", {}, "에이전트 질문"),
     ...fields.map((field) => field.node),
     h("div.card-actions", {}, [submitButton]),
     note,
@@ -1700,7 +1710,7 @@ function loginBar(chat, login) {
       h(
         "p",
         {},
-        url ? "아래 주소를 열고 이 코드를 넣어 주세요." : "로그인 화면에 이 코드를 넣어 주세요.",
+        url ? "아래 주소를 열어 이 코드를 입력합니다." : "로그인 화면에 이 코드를 입력합니다.",
       ),
       h("p.login-code", {}, login.code),
       h("div.card-actions", {}, [
@@ -1718,9 +1728,9 @@ function loginBar(chat, login) {
             onclick: () =>
               navigator.clipboard
                 ?.writeText(login.code)
-                .then(() => (note.textContent = "코드를 복사했어요"))
+                .then(() => (note.textContent = "코드 복사 완료"))
                 .catch(
-                  () => (note.textContent = "복사하지 못했어요. 코드를 길게 눌러 복사해 주세요"),
+                  () => (note.textContent = "복사 실패 · 코드를 길게 눌러 복사"),
                 ),
           },
           "코드 복사",
@@ -1729,15 +1739,15 @@ function loginBar(chat, login) {
     ];
   } else if (login.state === "browser" && safeUrl(login.manualUrl)) {
     const input = h("input.text-field", {
-      placeholder: "받은 코드 붙여 넣기",
+      placeholder: "받은 코드 붙여넣기",
       autocomplete: "off",
       autocapitalize: "off",
       spellcheck: "false",
       "aria-label": "받은 로그인 코드",
     });
     body = [
-      h("h3.card-title", {}, `${site}에 로그인해 주세요`),
-      h("p", {}, "주소를 열어 로그인하고, 마지막에 받은 코드를 여기에 붙여 넣어요."),
+      h("h3.card-title", {}, `${site} 로그인 필요`),
+      h("p", {}, "주소를 열어 로그인한 뒤 발급된 코드를 여기에 붙여넣습니다."),
       h("div.card-actions", {}, [
         h(
           "a.button.plain",
@@ -1753,27 +1763,27 @@ function loginBar(chat, login) {
             type: "button",
             onclick: () => input.value.trim() && sendLogin(key, input.value.trim()),
           },
-          "코드 넣기",
+          "코드 입력",
         ),
       ]),
     ];
   } else if (login.state === "browser") {
     body = [
-      h("h3.card-title", {}, `${site} 로그인 창을 PC 브라우저에 열었어요`),
-      h("p", {}, "PC에서 로그인을 마치면 자동으로 이어서 보내요."),
+      h("h3.card-title", {}, `PC 브라우저에 ${site} 로그인 창 열림`),
+      h("p", {}, "PC에서 로그인을 마치면 메시지가 자동으로 전송됩니다."),
       h("div.card-actions", {}, [
         h("button.plain", { type: "button", onclick: () => sendLogin(key) }, "이 기기에서 로그인"),
       ]),
     ];
   } else {
     body = [
-      h("h3.card-title", {}, login.message || `${site} 로그인이 만료됐어요`),
+      h("h3.card-title", {}, login.message || `${site} 로그인 만료`),
       h(
         "p",
         {},
         chat.agent === "codex"
-          ? "이 기기에서 넣을 로그인 코드를 받아요."
-          : "로그인 주소를 받아 이 기기에서 열고, 받은 코드를 붙여 넣어요.",
+          ? "이 기기에서 입력할 로그인 코드를 발급합니다."
+          : "로그인 주소를 이 기기에서 열고 발급된 코드를 붙여넣습니다.",
       ),
       h("div.card-actions", {}, [
         h("button.primary", { type: "button", onclick: () => sendLogin(key) }, "로그인 시작"),
@@ -1781,7 +1791,7 @@ function loginBar(chat, login) {
     ];
   }
   return {
-    node: h("section.card.login", {}, [h("p.card-kicker", {}, "로그인이 필요해요"), ...body, note]),
+    node: h("section.card.login", {}, [h("p.card-kicker", {}, "로그인 필요"), ...body, note]),
     note,
   };
 }
@@ -1792,21 +1802,21 @@ function renderWorking(chatView, chat) {
   const key = chatView.key;
   const working = chat?.status === "working" || chat?.status === "starting";
   const stopJob = findJob((job) => job.kind === "stop" && job.key === key);
-  let stopText = "멈추기";
-  if (stopJob?.status === "sending" || stopJob?.status === "sent") stopText = "멈추는 중…";
+  let stopText = "중지";
+  if (stopJob?.status === "sending" || stopJob?.status === "sent") stopText = "중지하는 중…";
   chatView.working.hidden = !working;
   chatView.working.replaceChildren(
     ...(working
       ? [
-          h("span", {}, chat.status === "starting" ? "여는 중이에요" : "작업 중이에요"),
+          h("span", {}, chat.status === "starting" ? "여는 중" : "작업 중"),
           stopJob?.status === "failed"
-            ? h("span.muted", {}, `멈추지 못했어요 — ${stopJob.why}`)
+            ? h("span.muted", {}, `중지 실패 — ${stopJob.why}`)
             : null,
           h(
             "button.plain.small",
             {
               type: "button",
-              disabled: stopText !== "멈추기",
+              disabled: stopText !== "중지",
               onclick: () => stopChat(key),
             },
             stopText,
@@ -1820,9 +1830,9 @@ function renderWorking(chatView, chat) {
 
 function linkText() {
   if (state.link === "open") {
-    return state.pcOn === false ? "중계 서버에 연결됨 · PC의 코단스 닫힘" : "PC와 연결됨";
+    return state.pcOn === false ? "내 서버에 연결됨 · PC의 코단스 종료됨" : "PC와 연결됨";
   }
-  if (state.link === "connecting") return "연결하는 중";
+  if (state.link === "connecting") return "연결 중";
   if (state.link === "replaced") return "다른 창에서 연결 중";
   return "다시 연결 중";
 }
@@ -1880,11 +1890,11 @@ function openSettings() {
           type: "button",
           onclick: () => {
             const sure = confirm(
-              "이 기기의 페어링을 해제할까요? 다시 쓰려면 PC에서 새 페어링 코드를 받아야 해요.",
+              "이 기기의 페어링을 해제합니다. 다시 사용하려면 PC에서 새 페어링 코드를 발급해야 합니다.",
             );
             if (!sure) return;
             close();
-            forgetDevice("이 기기의 페어링을 해제했어요.");
+            forgetDevice("이 기기의 페어링 해제 완료");
           },
         },
         "이 기기 페어링 해제",
@@ -1892,7 +1902,7 @@ function openSettings() {
       h(
         "p.sheet-note",
         {},
-        "이 기기에 저장된 연결 정보를 지워요. PC의 기기 목록에서도 빼려면 PC에서 해제해 주세요.",
+        "이 기기에 저장된 연결 정보를 삭제합니다. PC의 기기 목록에서도 제거하려면 PC에서 해제해야 합니다.",
       ),
       h("button.plain.sheet-close", { type: "button", onclick: close }, "닫기"),
     ]),
@@ -1937,7 +1947,7 @@ if (history.state?.chat) history.replaceState(null, "");
 if (hashCode || !state.saved) {
   const notice =
     hashCode && state.saved
-      ? `지금은 「${state.saved.pc}」와 연결돼 있어요. 새로 연결하면 바뀌어요.`
+      ? `현재 「${state.saved.pc}」에 연결되어 있으며, 새로 연결하면 연결 대상이 바뀝니다.`
       : "";
   showPairScreen(notice, hashCode || "");
 } else {

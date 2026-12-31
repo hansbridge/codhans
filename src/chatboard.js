@@ -84,7 +84,7 @@ export function createBoard({
     if (made?.before === before) return made.node;
     const line = el(`div.cb-bar.${direction}`, {
       role: "separator",
-      title: "끌어서 크기 조절 — 두 번 누르면 같은 크기",
+      title: "드래그해 크기 조절 · 더블클릭하면 같은 크기로 정렬",
     });
     line.addEventListener("pointerdown", (event) => {
       event.preventDefault();

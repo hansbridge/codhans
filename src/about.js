@@ -51,7 +51,7 @@ export async function showAbout() {
       brandSymbol("about-sym"),
       el("div", {}, [
         el("h2", {}, APP_NAME),
-        el("p.about-desc", {}, "마크다운·코드를 가볍게 열어 보고 고치는 편집기"),
+        el("p.about-desc", {}, "마크다운·코드 열람과 편집을 위한 가벼운 편집기"),
         el("p.about-version", {}, version ? `버전 ${versionLabel(version)}` : ""),
       ]),
     ]),

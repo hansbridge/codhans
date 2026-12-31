@@ -50,7 +50,7 @@ fn pour(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 fn check(path: &Path, bytes: &[u8]) -> io::Result<()> {
   let same = fs::read(path)? == bytes;
-  same.then_some(()).ok_or_else(|| io::Error::other("저장한 내용이 원래 내용과 달라요"))
+  same.then_some(()).ok_or_else(|| io::Error::other("저장한 내용이 원래 내용과 다름"))
 }
 
 /// 화면이 바이트를 그대로 보낸다. 경로는 머리글 x-path에 퍼센트 인코딩으로 온다
@@ -58,9 +58,9 @@ fn check(path: &Path, bytes: &[u8]) -> io::Result<()> {
 #[tauri::command(async)]
 pub fn write_file_bytes(request: ipc::Request<'_>) -> Result<f64, String> {
   let path = request.headers().get("x-path").and_then(|value| value.to_str().ok());
-  let path = crate::preview::percent_decode(path.ok_or("저장할 자리가 없어요")?);
+  let path = crate::preview::percent_decode(path.ok_or("저장할 위치 없음")?);
   let ipc::InvokeBody::Raw(bytes) = request.body() else {
-    return Err("저장할 내용을 받지 못했어요".into());
+    return Err("저장할 내용을 받지 못함".into());
   };
   overwrite(Path::new(&path), bytes)
 }
@@ -146,7 +146,7 @@ pub fn kept_originals(app: AppHandle, path: String) -> Result<Vec<Kept>, String>
 
 /// 이름은 늘 숫자다. 다른 자리를 가리키는 이름은 받지 않는다
 fn kept_file(app: &AppHandle, path: &str, id: &str) -> Result<PathBuf, String> {
-  let id: u64 = id.parse().map_err(|_| "보관한 원본을 찾을 수 없어요")?;
+  let id: u64 = id.parse().map_err(|_| "보관한 원본을 찾을 수 없음")?;
   Ok(kept_dir(app, path)?.join(id.to_string()))
 }
 

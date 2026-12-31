@@ -71,7 +71,7 @@ const HELPER_SCRIPT: &str = r#"<script data-hanseditor>
     parent.postMessage({ hb: "open", link: plain ? href : link.pathname.slice(1) }, "*");
   });
   const report = (message) => parent.postMessage({ hb: "error", message: String(message) }, "*");
-  addEventListener("error", (event) => report(event.message || "리소스를 불러오지 못했어요"));
+  addEventListener("error", (event) => report(event.message || "리소스 불러오기 실패"));
   addEventListener("unhandledrejection", (event) => report(event.reason));
   const originalError = console.error;
   console.error = (...args) => {
@@ -268,7 +268,7 @@ fn handle(request: Request, source: &dyn Source, port: u16, overlays: &Overlays)
     .iter()
     .any(|header| header.field.equiv("Host") && allowed.contains(&header.value.to_string()));
 
-  let not_found = || Response::from_string("찾을 수 없어요").with_status_code(404);
+  let not_found = || Response::from_string("페이지를 찾을 수 없음").with_status_code(404);
   if !host_ok {
     let _ = request.respond(Response::from_string("forbidden").with_status_code(403));
     return;
@@ -334,7 +334,7 @@ fn ensure_server(inner: &mut Inner, folder: &str, source: impl Source + 'static)
     .server_addr()
     .to_ip()
     .map(|address| address.port())
-    .ok_or("주소를 열지 못했어요")?;
+    .ok_or("주소 열기 실패")?;
   inner.servers.insert(folder.to_string(), port);
 
   let overlays = inner.overlays.clone();
@@ -353,7 +353,7 @@ fn ensure_server(inner: &mut Inner, folder: &str, source: impl Source + 'static)
 #[tauri::command]
 pub fn preview_url(state: State<PreviewState>, path: String) -> Result<String, String> {
   let file = PathBuf::from(&path);
-  let root = file.parent().ok_or("폴더를 찾을 수 없어요")?;
+  let root = file.parent().ok_or("폴더를 찾을 수 없음")?;
   let name = file
     .file_name()
     .map(|name| name.to_string_lossy().into_owned())

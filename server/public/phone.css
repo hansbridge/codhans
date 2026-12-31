@@ -335,3 +335,18 @@ mark {
   width: 100%;
   border: 0;
 }
+
+/* 배포 직후 안내: 주소가 잘리지 않게 한 줄을 다 쓴다 */
+.address {
+  flex-wrap: wrap;
+}
+
+.address input {
+  flex: 1 1 100%;
+  font-size: 15px;
+}
+
+.address + ol {
+  padding-left: 20px;
+  line-height: 1.7;
+}

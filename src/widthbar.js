@@ -26,7 +26,7 @@ export function createWidthBar({ host, name, side, label, fallback, min, max }) 
       tabIndex: 0,
       "aria-orientation": "vertical",
       "aria-label": `${label} 폭`,
-      title: `끌어서 ${label} 폭 조절 — 두 번 누르면 처음 폭`,
+      title: `드래그해 ${label} 폭 조절 · 더블클릭하면 기본 폭`,
     },
     toggle,
   );

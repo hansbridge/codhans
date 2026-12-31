@@ -38,7 +38,7 @@ export async function pickPlace(name, folder) {
   for (;;) {
     const path = await askPlace(name, folder);
     if (!path || !isOpen(path)) return path;
-    toast("코단스에 열려 있는 파일. 다른 이름 필요", { tone: "danger" });
+    toast("코단스에 열려 있는 파일 · 다른 이름 필요", { tone: "danger" });
   }
 }
 

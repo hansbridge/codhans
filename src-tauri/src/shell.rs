@@ -20,7 +20,7 @@ function global:prompt {
   $last = $Error[0]
   if ($last -and -not [object]::ReferenceEquals($last, $global:__hbLastError) -and
       "$last" -match '액세스가 거부|Access to the path|Access is denied|requires elevation') {
-    Write-Host '관리자 권한이 필요해요. ↑ 키로 방금 명령을 불러와 맨 앞에 sudo 를 붙여 Enter — 확인 창 한 번 뒤 여기서 실행돼요' -ForegroundColor Yellow
+    Write-Host '관리자 권한 필요 — ↑ 키로 명령을 불러와 맨 앞에 sudo 를 입력하고 Enter · 확인 창에서 승인하면 이 터미널에서 실행됩니다' -ForegroundColor Yellow
   }
   $global:__hbLastError = $last
   $location = $executionContext.SessionState.Path.CurrentLocation.ProviderPath
@@ -29,7 +29,7 @@ function global:prompt {
 function global:sudo {
   $line = $MyInvocation.Line.Substring($MyInvocation.OffsetInLine - 1) -replace '^sudo\s*', ''
   if (-not $line.Trim()) {
-    Write-Host '사용법: sudo 명령 — 관리자 권한으로 실행하고 결과를 여기에 보여 줘요. 입력을 묻는 명령은 안 돼요' -ForegroundColor Yellow
+    Write-Host '사용법: sudo 명령 — 관리자 권한으로 실행하고 결과를 이 터미널에 표시합니다. 입력을 요구하는 명령은 지원하지 않습니다' -ForegroundColor Yellow
     return
   }
   $log = Join-Path $env:TEMP "hb-sudo-$PID-$(Get-Random).log"
@@ -39,12 +39,12 @@ function global:sudo {
   # $line을 따로 한 줄에 둔다 — --%(뒤를 그대로 넘김)가 같은 줄의 닫는 괄호까지 먹지 않게
   $body = "$encoding`nSet-Location -LiteralPath '$here'`n& {`n$line`n} *>&1 | Out-String -Width 220 | Set-Content -LiteralPath '$log' -Encoding UTF8"
   $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($body))
-  Write-Host '관리자 권한으로 실행하는 중… 끝나면 결과가 한꺼번에 표시돼요' -ForegroundColor DarkGray
+  Write-Host '관리자 권한으로 실행 중… 완료되면 결과가 한 번에 표시됩니다' -ForegroundColor DarkGray
   try {
     Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -ErrorAction Stop `
       -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded
   } catch {
-    Write-Host '관리자 권한을 받지 못했어요 — 확인 창에서 「예」를 눌러야 실행돼요' -ForegroundColor Yellow
+    Write-Host '관리자 권한 승인 안 됨 — 확인 창에서 「예」를 선택해야 실행됩니다' -ForegroundColor Yellow
     return
   }
   if (Test-Path -LiteralPath $log) {

@@ -39,7 +39,7 @@ function picture(doc, all, className) {
       node.classList.add("gone");
       node.disabled = true;
       node.title = "";
-      node.replaceChildren(icon("image"), el("span", {}, `${doc.name} — 원본이 없어요`));
+      node.replaceChildren(icon("image"), el("span", {}, `${doc.name} — 원본 없음`));
     });
   return node;
 }
@@ -287,7 +287,7 @@ function busyWords({ loading, status, stopping }) {
   if (loading) return "지난 대화를 불러오는 중";
   if (status === "starting") return "연결 중";
   if (status !== "working") return "";
-  return stopping ? "멈추는 중" : "작업 중";
+  return stopping ? "중지하는 중" : "작업 중";
 }
 
 const isPlainComment = (text) => text.length < COMMENT_LIMIT && !STRUCTURED.test(text);

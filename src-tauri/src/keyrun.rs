@@ -56,11 +56,11 @@ fn has_word(text: &str, word: &str) -> bool {
 pub fn printing(command: &str, envs: &[String]) -> Option<String> {
   let lower = command.to_lowercase();
   if lower.contains("getenvironmentvariables") {
-    return Some("환경 변수 전체를 읽는 명령이에요".into());
+    return Some("환경 변수 전체를 읽는 명령".into());
   }
   for marker in ["process.env)", "process.env,", "os.environ)", "os.environ,"] {
     if lower.contains(marker) {
-      return Some("환경 변수 전체를 출력하는 명령이에요".into());
+      return Some("환경 변수 전체를 출력하는 명령".into());
     }
   }
   for segment in lower.split(['\n', '\r', ';', '|', '&']) {
@@ -83,7 +83,7 @@ pub fn printing(command: &str, envs: &[String]) -> Option<String> {
       word => ENV_DRIVE_READERS.contains(&word) && segment.contains("env:"),
     };
     if dumps {
-      return Some(format!("환경 변수를 출력하는 명령이에요({first})"));
+      return Some(format!("환경 변수를 출력하는 명령({first})"));
     }
 
     let Some(env) = envs.iter().find(|env| has_word(segment, env)) else {
@@ -94,7 +94,7 @@ pub fn printing(command: &str, envs: &[String]) -> Option<String> {
     let bare = segment.starts_with(['"', '\'']) || (segment.starts_with('$') && !segment.contains('='));
     let cmd_bare = segment.trim_matches('"') == format!("%{env}%");
     if speaks || bare || cmd_bare {
-      return Some(format!("키 값({})을 화면에 출력할 수 있는 명령이에요", env.to_uppercase()));
+      return Some(format!("키 값({})을 화면에 출력할 수 있는 명령", env.to_uppercase()));
     }
   }
   None
@@ -201,12 +201,12 @@ fn command_for(shell: &str, command: &str) -> Result<Command, String> {
       Ok(process)
     }
     "bash" => {
-      let bash = bash_path().ok_or("이 PC에서 bash(Git Bash)를 찾지 못했어요 — shell을 powershell이나 cmd로 하세요")?;
+      let bash = bash_path().ok_or("이 PC에 bash(Git Bash) 없음 — shell을 powershell 또는 cmd로 지정")?;
       let mut process = Command::new(bash);
       process.args(["-c", command]);
       Ok(process)
     }
-    _ => Err("shell은 powershell·cmd·bash 중 하나예요".into()),
+    _ => Err("shell은 powershell·cmd·bash 중 하나여야 함".into()),
   }
 }
 
@@ -249,11 +249,11 @@ fn execute(shell: &str, command: &str, cwd: &Path, envs: &[(String, String)], li
     .stderr(Stdio::piped())
     .creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED)
     .spawn()
-    .map_err(|err| format!("명령을 시작하지 못했어요: {err}"))?;
+    .map_err(|err| format!("명령 시작 실패: {err}"))?;
   let bundle = job::contain(&child);
   job::resume(&child);
-  let stdout = drain(child.stdout.take().ok_or("출력 스트림이 없어요")?);
-  let stderr = drain(child.stderr.take().ok_or("출력 스트림이 없어요")?);
+  let stdout = drain(child.stdout.take().ok_or("출력 스트림 없음")?);
+  let stderr = drain(child.stderr.take().ok_or("출력 스트림 없음")?);
 
   let deadline = started + limit;
   let (code, timed_out) = loop {
@@ -295,7 +295,7 @@ fn tail(text: &str) -> String {
 pub fn run(app: &AppHandle, agent: &str, session: &str, agent_cwd: &str, args: &Value) -> Result<String, String> {
   let command = args["command"].as_str().map(str::trim).unwrap_or("");
   if command.is_empty() {
-    return Err("command(실행할 명령)를 적어 주세요".into());
+    return Err("command(실행할 명령) 입력 필요".into());
   }
   let shell = args["shell"].as_str().unwrap_or("powershell").to_lowercase();
   let given = PathBuf::from(args["cwd"].as_str().unwrap_or(""));
@@ -308,7 +308,7 @@ pub fn run(app: &AppHandle, agent: &str, session: &str, agent_cwd: &str, args: &
   };
   let cwd: PathBuf = cwd.components().collect();
   if !cwd.is_dir() {
-    return Err(format!("없는 폴더예요: {}", cwd.display()));
+    return Err(format!("존재하지 않는 폴더: {}", cwd.display()));
   }
   let limit = args["timeout"].as_u64().unwrap_or(DEFAULT_TIMEOUT).clamp(5, 3600);
   let specs: Vec<&str> = args["keys"]
@@ -316,7 +316,7 @@ pub fn run(app: &AppHandle, agent: &str, session: &str, agent_cwd: &str, args: &
     .map(|keys| keys.iter().filter_map(Value::as_str).map(str::trim).filter(|key| !key.is_empty()).collect())
     .unwrap_or_default();
   if specs.is_empty() {
-    return Err("keys(넣을 키 이름)를 하나 이상 적어 주세요. 이름은 key_list로 봐요".into());
+    return Err("keys(사용할 키 이름) 하나 이상 입력 필요. 이름은 key_list로 조회".into());
   }
 
   // 「환경변수=이름」이면 그 이름의 값을 그 환경 변수로 넣는다
@@ -328,12 +328,12 @@ pub fn run(app: &AppHandle, agent: &str, session: &str, agent_cwd: &str, args: &
       None => (None, spec),
     };
     let item = keyvault::find(name)
-      .ok_or_else(|| format!("보관함에 「{name}」가 없어요 — key_list로 이름을 보거나 key_request로 사용자에게 요청하세요"))?;
+      .ok_or_else(|| format!("보관함에 「{name}」 없음 — key_list로 이름을 조회하거나 key_request로 사용자에게 요청"))?;
     if item.kind == "login" {
-      return Err(format!("「{name}」는 로그인이라 명령에 넣지 않아요(사용자만 작업실에서 입력해요)"));
+      return Err(format!("「{name}」 항목은 로그인 정보라 명령에 사용할 수 없음(사용자만 작업실에서 입력 가능)"));
     }
     if !keyvault::usable(&item, &cwd) {
-      return Err(format!("「{name}」는 {} 레포에서만 써요", item.repo));
+      return Err(format!("「{name}」 항목은 {} 레포에서만 사용 가능", item.repo));
     }
     envs.extend(keyvault::env_values(&item, rename)?);
     names.push(item.name);
@@ -366,12 +366,12 @@ pub fn run(app: &AppHandle, agent: &str, session: &str, agent_cwd: &str, args: &
       Some(false) => {
         log("denied", json!({ "reason": reason }));
         return Ok(format!(
-          "실행하지 않았어요 — {reason}. 사용자가 거부했어요. 값을 출력하지 않는 방법(값을 쓰는 도구에 환경 변수로만 넘기기)으로 바꿔 주세요."
+          "실행하지 않음 — {reason}. 사용자가 거부했습니다. 값을 출력하지 않는 방법(값을 쓰는 도구에 환경 변수로만 전달)으로 변경해야 합니다."
         ));
       }
       None => {
         log("timeout", json!({ "reason": reason }));
-        return Ok(format!("실행하지 않았어요 — {reason}. 사용자가 15분 안에 허용하지 않았어요."));
+        return Ok(format!("실행하지 않음 — {reason}. 사용자가 15분 안에 허용하지 않았습니다."));
       }
     },
   };
@@ -394,17 +394,17 @@ pub fn run(app: &AppHandle, agent: &str, session: &str, agent_cwd: &str, args: &
   );
 
   let head = if finished.timed_out {
-    format!("{limit}초가 지나 명령을 멈췄어요(자식 프로세스까지)")
+    format!("제한 시간 {limit}초를 초과해 명령을 종료함(자식 프로세스 포함)")
   } else {
     format!(
-      "명령을 마쳤어요 · 종료 코드 {} · {:.1}초",
+      "명령 실행 완료 · 종료 코드 {} · {:.1}초",
       finished.code.map(|code| code.to_string()).unwrap_or_else(|| "없음".into()),
       finished.elapsed.as_secs_f64()
     )
   };
   let allowed = if decision == "allowed" { " · 사용자가 허용함" } else { "" };
   let mut answer = vec![format!(
-    "{head} · 넣은 키 {} (값은 {MASK}로 가림){allowed}",
+    "{head} · 사용한 키 {} (값은 {MASK}로 가림){allowed}",
     names.join(", ")
   )];
   for (label, text) in [("표준 출력", &finished.stdout), ("오류 출력", &finished.stderr)] {

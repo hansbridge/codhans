@@ -273,10 +273,10 @@ export async function openSheet(
       target,
       item("복사", () => send()),
       item("수식으로 복사", () => send(true)),
-      item("그림으로 복사", () =>
+      item("이미지로 복사", () =>
         copyImage(s, g, ranges, writeImage)
-          .then(() => notice("그림 복사 완료"))
-          .catch(() => notice("그림 복사 실패 · 선택 범위와 클립보드 권한 확인")),
+          .then(() => notice("이미지 복사 완료"))
+          .catch(() => notice("이미지 복사 실패 · 선택 범위와 클립보드 권한 확인")),
       ),
       item("모두 선택", selectAll),
       item(add ? "다중 선택 해제" : "다중 선택", () => {
@@ -422,7 +422,7 @@ export async function openSheet(
   );
 
   for (const [i, tab] of sheets.entries()) {
-    tabs.append(button(tab.name, () => activate(i).catch(() => notice("시트를 열 수 없습니다."))));
+    tabs.append(button(tab.name, () => activate(i).catch(() => notice("시트를 열 수 없음"))));
   }
   await activate(sheets[place - 1] ? place - 1 : active);
   signal?.throwIfAborted();

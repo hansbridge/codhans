@@ -139,7 +139,7 @@ export function copyButton(label, text, title = label) {
       await navigator.clipboard.writeText(text());
       show("done", "check", "복사됨");
     } catch {
-      show("failed", "alert", "복사 실패 — 다시 누르기");
+      show("failed", "alert", "복사 실패 — 다시 시도");
     }
   });
   return button;
@@ -223,7 +223,7 @@ export async function saveCode(source, { name, extension }) {
     await api.writeText(path, source, "UTF-8");
     toast("저장 완료", { actionLabel: "열기", action: () => opener.files([path]) });
   } catch (error) {
-    toast(`저장하지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    toast(`저장 실패 — ${errorText(error)}`, { tone: "danger" });
   }
 }
 
@@ -450,7 +450,7 @@ export function createText({ cwd = () => "", picture = null, art = null } = {}) 
 
 async function openAt(link, path, line) {
   const kind = await api.pathKind(path).catch(() => "missing");
-  if (kind === "missing") return toast(`파일이 없어요 — ${path}`, { tone: "danger" });
+  if (kind === "missing") return toast(`파일 없음 — ${path}`, { tone: "danger" });
   tellLeaving(link);
   await opener.files([path], line);
 }

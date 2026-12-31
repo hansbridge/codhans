@@ -577,11 +577,11 @@ fn web_url(address: &str) -> Result<Url, String> {
   };
   let url: Url = full
     .parse()
-    .map_err(|_| format!("주소를 알아볼 수 없어요: {address}"))?;
+    .map_err(|_| format!("주소 형식 오류: {address}"))?;
   match url.scheme() {
     "http" | "https" => Ok(url),
     "about" if url.as_str() == "about:blank" => Ok(url),
-    _ => Err(format!("작업실 브라우저는 웹 주소만 열어요: {address}")),
+    _ => Err(format!("작업실 브라우저는 웹 주소만 지원: {address}")),
   }
 }
 
@@ -645,7 +645,7 @@ pub fn create_tab(
   activate: bool,
 ) -> Result<u32, String> {
   let _creating = CREATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-  let window = app.get_window(WINDOW).ok_or("작업실이 닫혀 있어요")?;
+  let window = app.get_window(WINDOW).ok_or("작업실이 닫혀 있음")?;
   let url = web_url(address)?;
   let before = page_ids();
 
@@ -711,7 +711,7 @@ pub fn create_tab(
   if !alive {
     let _ = webview.close();
     publish();
-    return Err("탭을 만드는 사이에 닫혔어요".into());
+    return Err("탭 생성 중 작업실이 닫힘".into());
   }
   show_active(app);
   if pinned {
@@ -762,7 +762,7 @@ pub fn select(app: &AppHandle, id: u32) {
 pub fn close_tab(app: &AppHandle, id: u32) -> Result<(), String> {
   let (kind, last_browser, was_active, pinned) = {
     let room = room();
-    let tab = room.tabs.iter().find(|tab| tab.id == id).ok_or("없는 탭이에요")?;
+    let tab = room.tabs.iter().find(|tab| tab.id == id).ok_or("존재하지 않는 탭")?;
     let browsers = room.tabs.iter().filter(|tab| tab.kind == "browser").count();
     (
       tab.kind,
@@ -1113,7 +1113,7 @@ pub fn start_login(app: &AppHandle, id: u32) -> Result<(), String> {
       .requests
       .iter()
       .find(|item| item.id == id)
-      .ok_or("없는 요청이에요")?;
+      .ok_or("알 수 없는 요청")?;
     let tab = item
       .tab
       .filter(|tab| room.tabs.iter().any(|open| open.id == *tab));
@@ -1506,7 +1506,7 @@ pub fn workroom_navigate(app: AppHandle, address: String) -> Result<(), String> 
   };
   let webview = active
     .and_then(|id| app.get_webview(&tab_label(id)))
-    .ok_or("브라우저 탭을 먼저 골라 주세요")?;
+    .ok_or("브라우저 탭 선택 필요")?;
   webview.navigate(url).map_err(|err| err.to_string())
 }
 

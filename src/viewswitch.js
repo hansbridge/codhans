@@ -17,7 +17,7 @@ const VIEWS = {
   },
   ai: {
     label: "AI",
-    title: "AI 화면 — 세션과 대화·기다리는 질문·최근 활동·내가 한 말·문서 (Ctrl+Shift+D로 전환)",
+    title: "AI 화면 — 세션·답변 대기 질문·최근 활동·내가 한 말·문서 (Ctrl+Shift+D로 전환)",
     open: () => isDocsViewOpen() || showDocsView(),
     // 질문과 답을 비스듬히 포갠 종이 두 장. 회사 심벌과 기울기가 같다
     shape:

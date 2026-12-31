@@ -213,7 +213,7 @@ export function colorButton(title, color, onPick, { none = false } = {}) {
           button,
           el("div.pe-colors", {}, [
             el("div.pe-swatches", {}, swatches),
-            el("label.pe-free", {}, [free, "직접 고르기"]),
+            el("label.pe-free", {}, [free, "직접 선택"]),
             none ? choiceRow("없음", !color, () => onPick(null)) : null,
           ]),
         );

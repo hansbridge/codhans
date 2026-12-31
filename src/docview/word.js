@@ -144,7 +144,7 @@ function normalizePage(section, natural) {
   for (const link of section.querySelectorAll("a")) link.removeAttribute("href");
   for (const img of section.querySelectorAll('img[src="data:,"]')) {
     img.removeAttribute("src");
-    img.alt = "외부 또는 누락된 그림";
+    img.alt = "외부 또는 누락된 이미지";
   }
   for (const element of section.querySelectorAll("[style]")) normalizeStyle(element.style, natural);
   for (const image of section.querySelectorAll("svg image")) {
@@ -318,7 +318,7 @@ export async function word(host, { bytes, signal }) {
   signal.throwIfAborted();
   const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
   const sections = nodes.filter((node) => node.nodeName === "SECTION");
-  if (!sections.length) throw new Error("워드 본문을 찾을 수 없습니다.");
+  if (!sections.length) throw new Error("워드 본문을 찾을 수 없음");
   // 한글 웹 문단을 워드에서 가져온 문서는 동아시아 레이아웃의 추가 행간을 반영한다.
   const eastAsian = doc.settingsPart?._xmlDocument?.querySelector("compat > useFELayout");
   const webSpacing = styles.some((style) =>

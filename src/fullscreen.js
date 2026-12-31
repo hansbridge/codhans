@@ -114,7 +114,7 @@ function closePanels() {
 function makeGrip(side, name) {
   const grip = el(`button.full-grip.${side}`, {
     type: "button",
-    title: `${name} — 위아래로 끌어 자리를 옮길 수 있어요`,
+    title: `${name} — 위아래로 드래그해 위치 변경`,
     "aria-label": name,
   });
   const inward = side === "left" ? 1 : -1;
@@ -247,7 +247,7 @@ function railItems(doc) {
     items.push({ label: "배율", icon: "zoom", run: (button) => openZoomPanel(button, zoomer) });
   }
   if (panes.length > 1) {
-    items.push({ label: "두 칸", icon: "split", on: isBoth(), run: () => showBoth(!isBoth()) });
+    items.push({ label: "분할 화면", icon: "split", on: isBoth(), run: () => showBoth(!isBoth()) });
   }
   if (canEdit(doc)) items.push({ label: "도구", icon: "tools", on: toolsPinned, run: toggleTools });
   items.push(

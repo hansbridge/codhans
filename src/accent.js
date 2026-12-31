@@ -177,7 +177,7 @@ export function openAccentPicker(anchor) {
         openColorDialog();
       }),
       "EyeDropper" in window
-        ? row("pipette", "스포이트 — 화면에서 색 집기", async () => {
+        ? row("pipette", "스포이트 — 화면에서 색 추출", async () => {
             closeLayer();
             try {
               const { sRGBHex } = await new window.EyeDropper().open();

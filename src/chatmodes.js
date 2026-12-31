@@ -21,7 +21,7 @@ export const MODES = [
   {
     value: "full",
     label: "모두 허용",
-    note: "확인 없이 실행. 이 PC 전체에 쓰기 가능",
+    note: "확인 없이 실행 · 이 PC 전체에 쓰기 가능",
     claude: "bypassPermissions",
     codex: {
       approvalPolicy: "never",
@@ -33,7 +33,7 @@ export const MODES = [
   {
     value: "auto",
     label: "자동",
-    note: "작업 폴더 안은 바로 실행, 그 밖은 자동 검토",
+    note: "작업 폴더 안은 즉시 실행, 그 밖은 자동 검토",
     claude: "auto",
     codex: {
       approvalPolicy: "on-request",
@@ -45,7 +45,7 @@ export const MODES = [
   {
     value: "edits",
     label: "편집 자동 수락",
-    note: "파일 수정은 바로 반영, 그 밖의 작업은 확인",
+    note: "파일 수정은 즉시 반영, 그 밖의 작업은 확인",
     claude: "acceptEdits",
     codex: {
       approvalPolicy: "on-request",
@@ -69,7 +69,7 @@ export const MODES = [
   {
     value: "plan",
     label: "기획",
-    note: "읽기와 조사만. 파일 변경 없음",
+    note: "읽기와 조사만 · 파일 변경 없음",
     claude: "plan",
     codex: {
       approvalPolicy: "never",

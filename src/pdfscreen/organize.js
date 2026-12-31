@@ -231,7 +231,7 @@ export function createOrganizer({ doc, pdf, attempt, folder, onOpen, onCount }) 
     const made = await attempt(() => pdf.exportPages(list, { check: true }));
     if (!made) return;
     if (made.problems.some(({ kind }) => kind !== "outside")) {
-      return toast("내보내지 않음 — 만든 파일이 화면의 내용과 다름", { tone: "danger" });
+      return toast("내보내기 중단 — 만든 파일이 화면의 내용과 다름", { tone: "danger" });
     }
     const range = list.length === 1 ? `${list[0] + 1}쪽` : `${list[0] + 1}-${list.at(-1) + 1}쪽`;
     const name = doc.name.replace(/(\.pdf)?$/i, `_${range}.pdf`);
@@ -239,7 +239,7 @@ export function createOrganizer({ doc, pdf, attempt, folder, onOpen, onCount }) 
       const path = await exportFile(name, folder(), made.bytes);
       if (path) toast(`${list.length}쪽 내보내기 완료`);
     } catch (error) {
-      toast(`내보내지 못함 — ${errorText(error)}`, { tone: "danger" });
+      toast(`내보내기 실패 — ${errorText(error)}`, { tone: "danger" });
     }
   }
 
@@ -252,7 +252,7 @@ export function createOrganizer({ doc, pdf, attempt, folder, onOpen, onCount }) 
         [iconEl(iconName), label],
       );
     strip.replaceChildren(
-      action("filePlus", "PDF 끼워 넣기", importPdf, { needs: false }),
+      action("filePlus", "PDF 삽입", importPdf, { needs: false }),
       action("image", "이미지를 페이지로", importImage, { needs: false }),
       action("newFile", "빈 페이지", () => attempt(() => pdf.insertBlankPage(insertAt())), {
         needs: false,

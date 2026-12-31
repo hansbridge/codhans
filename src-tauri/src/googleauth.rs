@@ -19,7 +19,7 @@ const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const WAIT: Duration = Duration::from_secs(5 * 60);
 const B64URL: base64::engine::GeneralPurpose = base64::engine::general_purpose::URL_SAFE_NO_PAD;
-pub const CANCELLED: &str = "구글 허용을 취소했어요";
+pub const CANCELLED: &str = "구글 계정 연동 취소됨";
 
 /// 쓸 곳 — 에이전트는 짧은 이름으로, 화면은 주소로 고른다
 const SCOPES: [(&str, &str); 3] = [
@@ -113,7 +113,7 @@ impl Drop for Waiting {
 fn begin() -> Result<(Waiting, Arc<AtomicBool>), String> {
   let mut slot = WAITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
   if slot.is_some() {
-    return Err("이미 구글 연동을 기다리는 중이에요 — 브라우저에서 허용하거나 취소해 주세요".into());
+    return Err("이미 구글 연동 대기 중 — 브라우저에서 허용 또는 취소 필요".into());
   }
   let flag = Arc::new(AtomicBool::new(false));
   *slot = Some(flag.clone());
@@ -173,7 +173,7 @@ fn connect(input: ConnectInput) -> Result<Value, String> {
 /// 다시 연결은 저장된 항목에서, 새 연결은 양식에서 이름·클라이언트 정보·쓸 곳을 모은다
 fn plan(input: &ConnectInput) -> Result<Plan, String> {
   let stored = match &input.id {
-    Some(id) => Some(keyvault::get(id).ok_or("보관함에 없는 항목이에요")?),
+    Some(id) => Some(keyvault::get(id).ok_or("보관함에 없는 항목")?),
     None => keyvault::find(input.name.trim()),
   }
   .filter(|item| item.kind == "google");
@@ -222,21 +222,21 @@ fn plan(input: &ConnectInput) -> Result<Plan, String> {
     scopes,
   };
   if !keyvault::valid_name(&plan.name) {
-    return Err("이름은 영문·숫자·_ . - 로 64자까지 적어 주세요".into());
+    return Err("이름은 영문·숫자·_ . - 조합으로 64자까지 입력 가능".into());
   }
   if plan.client_id.is_empty() || plan.client_secret.is_empty() {
-    return Err("클라이언트 ID와 보안 비밀을 넣어 주세요".into());
+    return Err("클라이언트 ID와 보안 비밀 입력 필요".into());
   }
   if plan.scopes.is_empty() {
-    return Err("사용할 서비스를 하나 이상 선택해 주세요".into());
+    return Err("사용할 서비스를 하나 이상 선택해야 함".into());
   }
   if input.ask.is_some_and(|id| keyvault::ask_of(id).is_none()) {
-    return Err("이미 완료된 요청이에요".into());
+    return Err("이미 완료된 요청".into());
   }
   let clash =
     keyvault::find(&plan.name).is_some_and(|other| input.id.as_ref().is_some_and(|id| *id != other.id));
   if clash {
-    return Err(format!("「{}」 이름이 이미 있어요", plan.name));
+    return Err(format!("이미 사용 중인 이름: 「{}」", plan.name));
   }
   Ok(plan)
 }
@@ -245,7 +245,7 @@ fn plan(input: &ConnectInput) -> Result<Plan, String> {
 fn listen() -> Result<(Server, u16), String> {
   for _ in 0..20 {
     let server =
-      Server::http("127.0.0.1:0").map_err(|err| format!("인증 응답을 받을 로컬 포트를 열지 못했어요 — {err}"))?;
+      Server::http("127.0.0.1:0").map_err(|err| format!("인증 응답을 받을 로컬 포트 열기 실패 — {err}"))?;
     let port = server
       .server_addr()
       .to_ip()
@@ -255,7 +255,7 @@ fn listen() -> Result<(Server, u16), String> {
       return Ok((server, port));
     }
   }
-  Err("인증 응답을 받을 로컬 포트를 열지 못했어요".into())
+  Err("인증 응답을 받을 로컬 포트 열기 실패".into())
 }
 
 fn random<const N: usize>() -> [u8; N] {
@@ -271,7 +271,7 @@ fn open(url: &str) -> Result<(), String> {
     fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
     return fs::write(dir.join("google_auth_url.txt"), url).map_err(|err| err.to_string());
   }
-  tauri_plugin_opener::open_url(url, None::<&str>).map_err(|err| format!("브라우저를 열지 못했어요 — {err}"))
+  tauri_plugin_opener::open_url(url, None::<&str>).map_err(|err| format!("브라우저 열기 실패 — {err}"))
 }
 
 /// code나 error가 든 요청 하나만 받는다(파비콘 같은 다른 요청은 흘려보낸다). 브라우저 답은 토큰을 받은 뒤에 한다
@@ -282,12 +282,12 @@ fn wait(server: &Server, state: &str, cancelled: &AtomicBool) -> Result<(Request
       return Err(CANCELLED.into());
     }
     if Instant::now() >= deadline {
-      return Err("5분 안에 허용하지 않아 중단했어요 — 다시 눌러 주세요".into());
+      return Err("5분 안에 허용하지 않아 연동 중단됨 — 다시 시도 필요".into());
     }
     let request = match server.recv_timeout(Duration::from_millis(300)) {
       Ok(Some(request)) => request,
       Ok(None) => continue,
-      Err(err) => return Err(format!("인증 응답을 받지 못했어요 — {err}")),
+      Err(err) => return Err(format!("인증 응답 수신 실패 — {err}")),
     };
     let query: HashMap<String, String> = Url::parse(&format!("http://127.0.0.1{}", request.url()))
       .map(|url| url.query_pairs().into_owned().collect())
@@ -298,14 +298,14 @@ fn wait(server: &Server, state: &str, cancelled: &AtomicBool) -> Result<(Request
     }
     let judged = match (query.get("state"), query.get("error"), query.get("code")) {
       (given, ..) if given.map(String::as_str) != Some(state) => Err(
-        "구글 인증 응답의 state 값이 맞지 않아 연결하지 않았어요 — 다시 눌러 주세요".to_string(),
+        "구글 인증 응답의 state 값이 일치하지 않아 연동 중단됨 — 다시 시도 필요".to_string(),
       ),
       (_, Some(error), _) if error == "access_denied" => {
-        Err("구글 동의 화면에서 거부했어요 — 연결하지 않았어요".to_string())
+        Err("구글 동의 화면에서 거부되어 연동 중단됨".to_string())
       }
-      (_, Some(error), _) => Err(format!("구글 동의 화면에서 오류가 났어요 — {error}")),
+      (_, Some(error), _) => Err(format!("구글 동의 화면 오류 — {error}")),
       (_, None, Some(code)) => Ok(code.clone()),
-      _ => Err("구글이 인증 코드를 보내지 않았어요".to_string()),
+      _ => Err("구글에서 인증 코드를 받지 못함".to_string()),
     };
     return match judged {
       Ok(code) => Ok((request, code)),
@@ -319,9 +319,9 @@ fn wait(server: &Server, state: &str, cancelled: &AtomicBool) -> Result<(Request
 
 fn answer_browser(request: Request, connected: bool) {
   let (title, line) = if connected {
-    ("연결됐어요", "코단스로 돌아가세요. 이 탭은 닫아도 돼요.")
+    ("연결 완료", "코단스에서 계속 진행할 수 있으며 이 탭은 닫아도 됩니다.")
   } else {
-    ("연결하지 못했어요", "코단스로 돌아가 안내를 확인해 주세요.")
+    ("연결 실패", "자세한 안내는 코단스에서 확인할 수 있습니다.")
   };
   let page = format!(
     "<!doctype html><meta charset=\"utf-8\"><title>코단스 — {title}</title>\
@@ -356,14 +356,14 @@ fn exchange(plan: &Plan, code: &str, redirect: &str, verifier: &str) -> Result<T
     .filter(|access| status == 200 && !access.is_empty())
     .ok_or_else(|| {
       format!(
-        "구글이 토큰을 발급하지 않았어요 — {}",
+        "구글 토큰 발급 실패 — {}",
         keyrefresh::reason(status, &answer)
       )
     })?;
   let refresh = answer["refresh_token"]
     .as_str()
     .filter(|refresh| !refresh.is_empty())
-    .ok_or("구글이 리프레시 토큰을 발급하지 않았어요 — 다시 연동해 주세요")?;
+    .ok_or("구글 리프레시 토큰 발급 실패 — 다시 연동 필요")?;
   let granted: Vec<String> = answer["scope"]
     .as_str()
     .unwrap_or("")

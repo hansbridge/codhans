@@ -166,7 +166,7 @@ pub struct StartOptions {
 }
 
 fn claude_command(app: &AppHandle, cwd: &str, options: &StartOptions) -> Result<Command, String> {
-  let exe = claude_exe().ok_or("Claude Code를 찾지 못했어요 — Claude 앱을 설치하고 Code 탭을 한 번 열면 생겨요")?;
+  let exe = claude_exe().ok_or("Claude Code 없음 — Claude 앱 설치 후 Code 탭을 한 번 열면 사용 가능")?;
   let mut command = Command::new(exe);
   command.args([
     "-p",
@@ -216,7 +216,7 @@ fn claude_command(app: &AppHandle, cwd: &str, options: &StartOptions) -> Result<
 }
 
 fn codex_command(cwd: &str) -> Result<Command, String> {
-  let exe = codex_exe().ok_or("Codex를 찾지 못했어요 — Codex 앱을 설치하면 돼요")?;
+  let exe = codex_exe().ok_or("Codex 없음 — Codex 앱을 설치하면 사용 가능")?;
   let mut command = Command::new(exe);
   command.arg("app-server").current_dir(cwd);
   Ok(command)
@@ -232,7 +232,7 @@ pub fn agentchat_start(
   options: Option<StartOptions>,
 ) -> Result<u32, String> {
   if chats().contains_key(&chat) {
-    return Err("이미 열려 있는 대화예요".into());
+    return Err("이미 열려 있는 대화".into());
   }
   let options = options.unwrap_or_default();
   // 이어 하는 Claude 세션은 처음 일하던 폴더에서 띄워야 기록을 찾는다
@@ -245,7 +245,7 @@ pub fn agentchat_start(
   let mut command = match kind.as_str() {
     "claude" => claude_command(&app, &cwd, &options)?,
     "codex" => codex_command(&cwd)?,
-    _ => return Err(format!("모르는 에이전트예요: {kind}")),
+    _ => return Err(format!("지원하지 않는 에이전트: {kind}")),
   };
 
   // 멈춘 채로 만들어 묶음에 넣은 뒤 깨운다 — 에이전트가 띄운 명령까지 앱과 함께 꺼지게
@@ -255,14 +255,14 @@ pub fn agentchat_start(
     .stderr(Stdio::piped())
     .creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED)
     .spawn()
-    .map_err(|err| format!("에이전트를 실행하지 못했어요: {err}"))?;
+    .map_err(|err| format!("에이전트 실행 실패: {err}"))?;
   let job = job::contain(&child);
   job::resume(&child);
 
   let pid = child.id();
-  let stdin = child.stdin.take().ok_or("입력 스트림을 열지 못했어요")?;
-  let stdout = child.stdout.take().ok_or("출력 스트림을 열지 못했어요")?;
-  let stderr = child.stderr.take().ok_or("오류 스트림을 열지 못했어요")?;
+  let stdin = child.stdin.take().ok_or("입력 스트림 열기 실패")?;
+  let stdout = child.stdout.take().ok_or("출력 스트림 열기 실패")?;
+  let stderr = child.stderr.take().ok_or("오류 스트림 열기 실패")?;
   chats().insert(chat.clone(), Chat { pid, stdin, job });
 
   let tail = std::sync::Arc::new(Mutex::new(VecDeque::new()));
@@ -341,13 +341,13 @@ fn close_job(handle: isize) {
 #[tauri::command]
 pub fn agentchat_write(chat: String, line: String) -> Result<(), String> {
   let mut chats = chats();
-  let open = chats.get_mut(&chat).ok_or("닫힌 대화예요")?;
+  let open = chats.get_mut(&chat).ok_or("닫힌 대화")?;
   open
     .stdin
     .write_all(line.trim_end().as_bytes())
     .and_then(|_| open.stdin.write_all(b"\n"))
     .and_then(|_| open.stdin.flush())
-    .map_err(|err| format!("보내지 못했어요: {err}"))
+    .map_err(|err| format!("전송 실패: {err}"))
 }
 
 /// 대화를 내린다. 에이전트가 띄운 명령까지 함께 꺼진다. 세션 기록은 에이전트 쪽에 남아 이어 쓸 수 있다.
@@ -395,7 +395,7 @@ pub async fn agentchat_guide_draft(text: String) -> Result<String, String> {
 }
 
 fn summarize(text: &str, prompt: &str) -> Result<String, String> {
-  let exe = claude_exe().ok_or("Claude Code를 찾지 못했어요 — Claude 앱을 설치하고 Code 탭을 한 번 열면 생겨요")?;
+  let exe = claude_exe().ok_or("Claude Code 없음 — Claude 앱 설치 후 Code 탭을 한 번 열면 사용 가능")?;
   let mut command = Command::new(exe);
   command.args([
     "-p",
@@ -420,11 +420,11 @@ fn summarize(text: &str, prompt: &str) -> Result<String, String> {
     .stderr(Stdio::piped())
     .creation_flags(CREATE_NO_WINDOW)
     .spawn()
-    .map_err(|err| format!("요약을 시작하지 못했어요: {err}"))?;
+    .map_err(|err| format!("요약 시작 실패: {err}"))?;
   if let Some(mut stdin) = child.stdin.take() {
     stdin
       .write_all(text.as_bytes())
-      .map_err(|err| format!("요약할 내용을 전달하지 못했어요: {err}"))?;
+      .map_err(|err| format!("요약할 내용 전달 실패: {err}"))?;
   }
   let output = child.wait_with_output().map_err(|err| err.to_string())?;
   let answer = String::from_utf8_lossy(&output.stdout).trim().to_string();
@@ -450,7 +450,7 @@ pub fn agentchat_open() -> HashMap<String, u32> {
 /// 수가 늘면 작업 표시줄 단추를 한 번 깜빡인다.
 #[tauri::command]
 pub fn agentchat_badge(app: AppHandle, png: Option<Vec<u8>>, flash: bool) -> Result<(), String> {
-  let window = app.get_webview_window("main").ok_or("편집기 창이 없어요")?;
+  let window = app.get_webview_window("main").ok_or("편집기 창 없음")?;
   let icon = match png {
     Some(bytes) => Some(Image::from_bytes(&bytes).map_err(|err| err.to_string())?),
     None => None,
@@ -471,7 +471,7 @@ static INBOX_NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 /// 화면에 말을 넘기고, 화면이 받았는지(다른 곳에서 열려 있으면 거절) 5초까지 기다린다
 pub fn inbox(app: &AppHandle, session: &str, agent: &str, text: &str, by: &str) -> (bool, String) {
   if session.is_empty() || text.trim().is_empty() {
-    return (false, "세션과 메시지가 필요해요".into());
+    return (false, "세션과 메시지 필요".into());
   }
   let id = INBOX_NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
   let (sender, receiver) = std::sync::mpsc::channel();
@@ -481,9 +481,9 @@ pub fn inbox(app: &AppHandle, session: &str, agent: &str, text: &str, by: &str) 
   let result = if sent {
     receiver
       .recv_timeout(std::time::Duration::from_secs(5))
-      .unwrap_or((false, "앱이 응답하지 않아요".into()))
+      .unwrap_or((false, "앱 응답 없음".into()))
   } else {
-    (false, "앱 화면이 없어요".into())
+    (false, "앱 화면 없음".into())
   };
   INBOX.lock().unwrap().remove(&id);
   result

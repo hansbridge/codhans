@@ -17,11 +17,11 @@ export const connectionLost = (path, error) =>
 function showLoginCode(code, url) {
   let close = () => {};
   let canceled = false;
-  const status = el("div.gh-status", {}, "버튼을 누르면 코드가 복사되고 깃허브가 열려요.");
+  const status = el("div.gh-status", {}, "버튼을 누르면 코드가 복사되고 깃허브 페이지가 열립니다.");
   const body = el("div.gh-login", {}, [el("div.gh-code", {}, code), status]);
   dialog({
     subject: "깃허브 연결 · 읽기 전용",
-    title: "이 코드를 깃허브에 넣어 주세요",
+    title: "깃허브에 입력할 코드",
     body,
     bind: (finish) => (close = finish),
     buttons: [
@@ -36,9 +36,9 @@ function showLoginCode(code, url) {
           // 깃허브는 주소로 코드를 미리 채워 주지 않는다(12-07 휴대폰 시험). 붙여 넣는 자리를 짚어 준다
           status.replaceChildren(
             el("ol.gh-steps", {}, [
-              el("li", {}, "깃허브에서 Continue를 눌러요"),
-              el("li", {}, "첫 칸에 붙여넣기 — 휴대폰은 길게 눌러요. 여덟 칸이 한 번에 채워져요"),
-              el("li", {}, "Continue → Authorize를 누르고 여기로 돌아오면 바로 열려요"),
+              el("li", {}, "깃허브에서 Continue 선택"),
+              el("li", {}, "첫 칸에 붙여넣기 — 휴대폰은 길게 누르기 · 여덟 칸 자동 입력"),
+              el("li", {}, "Continue → Authorize 선택 후 코단스로 돌아오면 연결 완료"),
             ]),
           );
         },
@@ -59,8 +59,8 @@ export async function connectPlace(path) {
     else await github.login(showLoginCode);
     return path;
   } catch (error) {
-    if (error?.code === "CANCELED") toast(`${serviceName(path)} 연결을 취소했어요`);
-    else toast(`다시 열지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    if (error?.code === "CANCELED") toast(`${serviceName(path)} 연결 취소됨`);
+    else toast(`다시 열기 실패 — ${errorText(error)}`, { tone: "danger" });
     return null;
   }
 }
@@ -70,12 +70,12 @@ const serviceName = (path) => (drive.isDrive(path) ? "구글 드라이브" : "�
 /** 「권한이 사라졌어요 → 다시 고르기」·「구글 드라이브·깃허브 연결이 만료됐어요 → 다시 연결」. 되면 retry(이어서 열 주소)로 하던 일을 다시 한다 */
 export function lostToast(path, retry) {
   const picked = isUri(path);
-  toast(picked ? `「${basename(path)}」 권한이 사라졌어요` : `${serviceName(path)} 연결이 만료됐어요`, {
+  toast(picked ? `「${basename(path)}」 접근 권한 만료` : `${serviceName(path)} 연결 만료`, {
     action: async () => {
       const next = await connectPlace(path);
       if (next) retry(next);
     },
-    actionLabel: picked ? "다시 고르기" : "다시 연결",
+    actionLabel: picked ? "다시 선택" : "다시 연결",
     duration: 10_000,
   });
 }

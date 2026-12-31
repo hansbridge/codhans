@@ -18,7 +18,7 @@ import { el, icon, iconButton, toast } from "./ui.js";
 import { ART, LABEL, answer } from "./windowtalk.js";
 
 const VERSION_LIMIT = 30;
-const UNTITLED = { html: "화면", svg: "그림", mermaid: "다이어그램", md: "문서", pdf: "PDF" };
+const UNTITLED = { html: "화면", svg: "이미지", mermaid: "다이어그램", md: "문서", pdf: "PDF" };
 
 /* ── 대화에서 자료와 그 버전들 찾기 ── */
 
@@ -91,7 +91,7 @@ async function openWindow(art) {
   localStorage.setItem(`hanseditor.artfrom:${label}`, LABEL);
   await invoke("chat_window_open", { label, atCursor: false }).catch((error) => {
     outside.delete(label);
-    toast(`새 창을 열지 못했어요 — ${error}`, { tone: "danger" });
+    toast(`새 창 열기 실패 — ${error}`, { tone: "danger" });
   });
 }
 
@@ -212,7 +212,7 @@ export function createArtPane({ onclose = null } = {}) {
   function diffNode(before) {
     const lines = foldSame(lineDiff(before.source, current().source));
     if (!lines.some(({ mark }) => mark === "+" || mark === "-")) {
-      return el("p.art-broken", {}, "이전 버전과 내용이 같아요");
+      return el("p.art-broken", {}, "이전 버전과 동일");
     }
     return el(
       "pre.art-code.art-diff",
@@ -260,8 +260,8 @@ export function createArtPane({ onclose = null } = {}) {
     allow.setAttribute("aria-pressed", String(allowed));
     allow.lastChild.textContent = allowed ? "외부 자료 허용됨" : "외부 자료 이번만 허용";
     allow.title = allowed
-      ? "다시 누르면 외부 연결을 막아요"
-      : "웹 이미지·글꼴·스크립트를 이번 한 번 불러와요. 앱과 파일에는 닿지 못해요";
+      ? "다시 누르면 외부 연결 차단"
+      : "웹 이미지·글꼴·스크립트를 이번 한 번만 불러옵니다. 앱과 파일에는 접근할 수 없습니다";
     actions.replaceChildren(
       ...(art.path
         ? [
@@ -321,7 +321,7 @@ export async function fileArt(path) {
   try {
     return await artFromFile(path);
   } catch (error) {
-    toast(`파일을 읽지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    toast(`파일 읽기 실패 — ${errorText(error)}`, { tone: "danger" });
     return null;
   }
 }

@@ -92,7 +92,7 @@ fn backup(path: &Path, prefix: &str, extension: &str) -> Result<Option<PathBuf>,
   );
   let target = backup_dir().join(name);
   fs::create_dir_all(backup_dir()).map_err(|err| err.to_string())?;
-  fs::copy(path, &target).map_err(|err| format!("원본을 백업하지 못했어요: {err}"))?;
+  fs::copy(path, &target).map_err(|err| format!("원본 백업 실패: {err}"))?;
   Ok(Some(target))
 }
 
@@ -134,7 +134,7 @@ fn claude_read(path: &Path) -> Result<(Value, String), String> {
   if text.trim().is_empty() {
     return Ok((json!({}), text));
   }
-  let doc = serde_json::from_str(&text).map_err(|err| format!("설정 파일을 읽지 못했어요: {err}"))?;
+  let doc = serde_json::from_str(&text).map_err(|err| format!("설정 파일 읽기 실패: {err}"))?;
   Ok((doc, text))
 }
 
@@ -182,9 +182,9 @@ fn claude_link(path: &Path) -> Result<Option<PathBuf>, String> {
     &json!({ "hadServers": doc.get("mcpServers").is_some(), "entries": previous }),
   )?;
 
-  let root = doc.as_object_mut().ok_or("설정 파일 형식이 예상과 달라요")?;
+  let root = doc.as_object_mut().ok_or("설정 파일 형식 오류")?;
   let servers = root.entry("mcpServers").or_insert_with(|| json!({}));
-  let servers = servers.as_object_mut().ok_or("mcpServers 형식이 예상과 달라요")?;
+  let servers = servers.as_object_mut().ok_or("mcpServers 형식 오류")?;
   for (name, command, args) in entries("claude") {
     servers.insert(name.into(), claude_value(&command, &args));
   }
@@ -196,7 +196,7 @@ fn claude_unlink(path: &Path) -> Result<(), String> {
   let (mut doc, original) = claude_read(path)?;
   backup(path, "claude", "json")?;
   let before = read_before("claude").unwrap_or_default();
-  let root = doc.as_object_mut().ok_or("설정 파일 형식이 예상과 달라요")?;
+  let root = doc.as_object_mut().ok_or("설정 파일 형식 오류")?;
   if let Some(servers) = root.get_mut("mcpServers").and_then(Value::as_object_mut) {
     for name in NAMES {
       match before["entries"].get(name).filter(|value| !value.is_null()) {
@@ -405,7 +405,7 @@ pub fn agent_link(id: String) -> Result<String, String> {
   let saved = match id.as_str() {
     "claude" => claude_link(&path)?,
     "codex" => codex_link(&path)?,
-    _ => return Err("모르는 에이전트예요".into()),
+    _ => return Err("지원하지 않는 에이전트".into()),
   };
   Ok(
     saved
@@ -421,7 +421,7 @@ pub fn agent_unlink(id: String) -> Result<(), String> {
   match id.as_str() {
     "claude" => claude_unlink(&path),
     "codex" => codex_unlink(&path),
-    _ => Err("모르는 에이전트예요".into()),
+    _ => Err("지원하지 않는 에이전트".into()),
   }
 }
 

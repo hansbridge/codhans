@@ -115,7 +115,7 @@ if ($Bridge) {
   $bridgeExit = $LASTEXITCODE
   Pop-Location
   if ($bridgeExit -ne 0) { throw '넘어가는 판 올리기 실패' }
-  "넘어가는 판을 걸었어요: 옛 판 → $download"
+  "이전 버전용 업데이트 연결 완료: 이전 버전 → $download"
 }
 
 if ($Install) {

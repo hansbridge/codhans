@@ -22,7 +22,7 @@ class PdfDocument {
     this.serial = 0;
     this.worker.onmessage = ({ data }) => this.receive(data);
     this.worker.onerror = (event) => {
-      this.fail(new PdfEditError("engine", event.message || "PDF 엔진을 시작하지 못했습니다"));
+      this.fail(new PdfEditError("engine", event.message || "PDF 엔진 시작 실패"));
     };
   }
 
@@ -33,8 +33,8 @@ class PdfDocument {
   }
 
   call(method, args, signal) {
-    if (!this.worker) return Promise.reject(new PdfEditError("closed", "닫은 문서입니다"));
-    if (signal?.aborted) return Promise.reject(new PdfEditError("aborted", "취소했습니다"));
+    if (!this.worker) return Promise.reject(new PdfEditError("closed", "닫힌 문서"));
+    if (signal?.aborted) return Promise.reject(new PdfEditError("aborted", "취소됨"));
     const id = ++this.serial;
     return new Promise((resolve, reject) => {
       this.calls.set(id, { resolve, reject });
@@ -75,7 +75,7 @@ class PdfDocument {
   close() {
     this.worker?.terminate();
     this.worker = null;
-    this.fail(new PdfEditError("closed", "닫은 문서입니다"));
+    this.fail(new PdfEditError("closed", "닫힌 문서"));
   }
 }
 

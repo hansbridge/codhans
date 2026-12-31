@@ -127,7 +127,7 @@ export function openSigns(anchor, onPick) {
         "button",
         {
           type: "button",
-          title: "이 서명 넣기",
+          title: "이 서명 사용",
           onclick: () => {
             closeLayer();
             onPick(sign);

@@ -51,7 +51,7 @@ export function createRows({ pdf, sheet, attempt, onAdded }) {
     const choices = made.detail?.choices || Object.keys(CHOICES);
     const overflow = await dialog({
       title: "이 쪽에 들어가지 않는 행",
-      body: "행을 추가하면 아래 내용이 쪽을 넘침.",
+      body: "행을 추가하면 아래 내용이 쪽을 벗어납니다.",
       buttons: [
         ...choices.map((key, index) => ({ ...CHOICES[key], primary: index === 0 })),
         { label: "취소", value: null },

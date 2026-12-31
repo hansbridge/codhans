@@ -226,14 +226,14 @@ async function createSession(shell = settings.defaultShell, cwd = bridge.folder(
     try {
       term.paste(await navigator.clipboard.readText());
     } catch {
-      toast("Ctrl+V로 붙여 넣어 주세요");
+      toast("클립보드 읽기 실패 · Ctrl+V로 붙여넣기 가능");
     }
   });
 
   try {
     await startPty(session, cwd);
   } catch (error) {
-    term.write(`\x1b[31m터미널을 시작하지 못했어요 — ${errorText(error)}\x1b[0m\r\n`);
+    term.write(`\x1b[31m터미널 시작 실패 — ${errorText(error)}\x1b[0m\r\n`);
   }
   renderHead();
   term.focus();
@@ -292,7 +292,7 @@ listen("pty-exit", ({ payload }) => {
   const session = sessions.find((item) => item.id === payload);
   if (!session) return;
   session.exited = true;
-  session.term.write("\r\n\x1b[90m[셸이 종료됐어요 — Enter를 누르면 다시 시작]\x1b[0m\r\n");
+  session.term.write("\r\n\x1b[90m[셸 종료됨 — Enter를 누르면 다시 시작]\x1b[0m\r\n");
 });
 
 /* ── 바깥에서 쓰는 동작 ── */
@@ -469,7 +469,7 @@ function renderHead() {
   head.replaceChildren(
     el("div.term-tabs", {}, tabs),
     iconButton("plus", `새 터미널 (${shellName(settings.defaultShell)})`, () => createSession()),
-    iconButton("chevronDown", "터미널 종류 고르기", (event) =>
+    iconButton("chevronDown", "터미널 종류 선택", (event) =>
       menuAt(event.currentTarget, [
         ...shells.map((shell) => ({
           label: `${shell.name} 열기`,
@@ -501,7 +501,7 @@ function renderHead() {
       { type: "button", title: "빠른 명령 (Ctrl+Q)", onclick: openQuick },
       [icon("zap"), el("span", {}, "빠른 명령")],
     ),
-    iconButton("folderInput", "탐색기에서 고른 폴더로 이동", () => {
+    iconButton("folderInput", "탐색기에서 선택한 폴더로 이동", () => {
       const folder = bridge.folder();
       if (folder) cdTerminal(folder);
     }),
@@ -512,7 +512,7 @@ function renderHead() {
       renderHead();
       requestAnimationFrame(fitCurrent);
     }),
-    iconButton("close", "터미널 숨기기 (Ctrl+`) — 셸은 계속 실행돼요", () => setOpen(false)),
+    iconButton("close", "터미널 숨기기 (Ctrl+`) — 셸은 계속 실행", () => setOpen(false)),
   );
 }
 

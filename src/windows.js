@@ -73,7 +73,7 @@ export async function moveToNewWindow(doc, pane, atCursor = false) {
 export async function moveToWindow(label, doc, pane, point) {
   await hooks.keepPdfs(doc);
   const taken = await ask(label, "tab-drop", { tab: packTab(doc, pane), point });
-  if (!taken) throw "그 창이 응답하지 않아요";
+  if (!taken) throw "해당 창 응답 없음";
   await giveAway(doc, pane);
 }
 
@@ -98,7 +98,7 @@ export async function closeExtraWindow() {
   await hooks.keepPdfs();
   const tabs = packUnsaved();
   if (tabs.length && !(await ask(FIRST, "take-tabs", { tabs }))) {
-    toast("저장하지 않은 글을 옮기지 못해 창을 닫지 않았어요", { tone: "danger" });
+    toast("창 닫기 보류 — 저장하지 않은 내용을 옮기지 못함", { tone: "danger" });
     return;
   }
   await closeForGood();

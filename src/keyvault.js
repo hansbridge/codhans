@@ -116,7 +116,7 @@ function valueText(item) {
 
 /** 값 칸 — 누르면 잠깐(10초) 값을 보이고 다시 가린다 */
 function valueCell(item) {
-  const cell = el("button.vault-value", { type: "button", title: "누르면 10초 동안 보여요" });
+  const cell = el("button.vault-value", { type: "button", title: "클릭하면 10초 동안 표시" });
   const hide = () => setChildren(cell, ...[].concat(valueText(item)));
   cell.addEventListener("click", async () => {
     if (cell.classList.contains("peek")) return (hide(), cell.classList.remove("peek"));
@@ -169,7 +169,7 @@ function useCell(item, today) {
 async function fill(item) {
   try {
     await invoke("vault_fill", { id: item.id });
-    toast(`작업실 로그인 칸에 「${item.title}」를 채웠어요`);
+    toast(`작업실 로그인 칸에 「${item.title}」 입력 완료`);
   } catch (error) {
     toast(String(error), { tone: "danger" });
   }
@@ -178,7 +178,7 @@ async function fill(item) {
 function actionCell(item) {
   const [label, action] =
     item.kind === "login"
-      ? ["작업실에 채우기", () => fill(item)]
+      ? ["작업실에 자동 입력", () => fill(item)]
       : item.kind === "google"
         ? ["다시 연동", () => reconnectGoogle(item).then(refresh)]
         : isAuto(item)
@@ -265,7 +265,7 @@ function render() {
       el("div", {}, [
         el("h1", {}, `보관함 ${items.length}`),
         el("p.vault-lead", {}, [
-          "에이전트가 쓰는 키·토큰·로그인을 한곳에 모았어요. 에이전트는 변수 이름으로만 참조해요.",
+          "에이전트가 사용하는 키·토큰·로그인 정보를 관리합니다. 에이전트는 변수 이름으로만 참조합니다.",
           warn ? el("b", {}, ` ${warn}`) : null,
         ]),
       ]),
@@ -284,13 +284,13 @@ function render() {
         : el(
             "p.vault-empty",
             {},
-            "아직 없어요. 에이전트가 키를 요청하면 입력 창이 뜨고, 입력한 값이 여기 저장돼요.",
+            "저장된 항목이 없습니다. 에이전트가 키를 요청하면 입력 창이 열리고, 입력한 값이 여기에 저장됩니다.",
           ),
     ]),
     el(
       "p.vault-foot",
       {},
-      "값은 이 PC의 윈도우 계정으로 암호화돼요. 파일을 다른 PC로 옮겨도 열리지 않아요. 값 칸을 누르면 10초 동안 보여요.",
+      "값은 이 PC의 윈도우 계정으로 암호화되어 파일을 다른 PC로 옮겨도 열 수 없습니다. 값 칸을 클릭하면 10초 동안 표시됩니다.",
     ),
   );
 }
@@ -349,7 +349,7 @@ async function edit(item) {
       spellcheck: false,
       placeholder: "변수 이름(예: cloudflare_pages_token)",
     }),
-    memo: el("input.field", { value: item?.memo || "", placeholder: "어디에 쓰는지(선택)" }),
+    memo: el("input.field", { value: item?.memo || "", placeholder: "용도(선택)" }),
     site: el("input.field", { value: item?.site || "", placeholder: "https://…" }),
     expires: el("input.field", { type: "date", value: item?.expires || "" }),
     repo: el("input.field", {
@@ -358,7 +358,7 @@ async function edit(item) {
     }),
   };
   const valuesHost = el("div.vault-values");
-  const siteBlock = formField("사이트 주소", inputs.site, "작업실 로그인 칸에 채울 사이트");
+  const siteBlock = formField("사이트 주소", inputs.site, "작업실에서 로그인 정보를 입력할 사이트");
   const expiresBlock = formField("만료일", inputs.expires);
 
   let scopes = null;
@@ -396,9 +396,9 @@ async function edit(item) {
             autocomplete: "off",
             spellcheck: false,
             dataset: { field: field.id },
-            placeholder: adding || kind !== item.kind ? "" : "바꾸지 않으려면 비워 두세요",
+            placeholder: adding || kind !== item.kind ? "" : "변경하지 않으려면 비워 두기",
           }),
-          field.kind === "secret" ? "에이전트에게는 보이지 않아요" : field.hint,
+          field.kind === "secret" ? "에이전트에게 표시되지 않음" : field.hint,
         ),
       ]);
     const google = kind === "google";
@@ -429,7 +429,7 @@ async function edit(item) {
       el(
         "span",
         {},
-        google ? "구글 OAuth 앱이 「테스트」 상태면 7일마다 만료돼요" : "모르면 비워 두세요",
+        google ? "구글 OAuth 앱이 「테스트」 상태면 7일마다 만료" : "모르는 경우 비워 두기",
       ),
     );
   };
@@ -467,7 +467,7 @@ async function edit(item) {
     formField("레포", inputs.repo),
     formField("메모", inputs.memo),
     item?.envs?.length
-      ? el("p.vault-envs", {}, `명령에 들어가는 환경 변수 — ${item.envs.join(", ")}`)
+      ? el("p.vault-envs", {}, `명령에 사용되는 환경 변수 — ${item.envs.join(", ")}`)
       : null,
   ]);
 
@@ -488,7 +488,7 @@ async function edit(item) {
         },
       });
       close(true);
-      toast(adding ? "보관함에 저장했어요" : "수정했어요");
+      toast(adding ? "보관함 저장 완료" : "수정 완료");
       refresh();
     } catch (error) {
       toast(String(error), { tone: "danger" });
@@ -497,7 +497,7 @@ async function edit(item) {
   const remove = async () => {
     const sure = await confirmDialog(
       "보관함 항목 삭제",
-      "보관한 값까지 삭제해요. 이 이름을 쓰는 에이전트 명령은 더 이상 실행되지 않아요. 되돌릴 수 없어요.",
+      "보관한 값까지 삭제되며 복구할 수 없습니다. 이 이름을 사용하는 에이전트 명령은 더 이상 실행되지 않습니다.",
       "삭제",
       { danger: true, safe: true, subject: item.title },
     );
@@ -505,7 +505,7 @@ async function edit(item) {
     try {
       await invoke("vault_delete", { id: item.id });
       close(true);
-      toast("삭제했어요");
+      toast("삭제 완료");
       refresh();
     } catch (error) {
       toast(String(error), { tone: "danger" });
@@ -514,7 +514,7 @@ async function edit(item) {
   const renew = async () => {
     try {
       await invoke("vault_refresh_now", { id: item.id });
-      toast("새 토큰을 받았어요");
+      toast("새 토큰 발급 완료");
     } catch (error) {
       toast(String(error), { tone: "danger" });
     }
@@ -603,7 +603,7 @@ export function initVault() {
   listen("vault-run-ask", ({ payload }) => {
     runToast?.remove();
     runToast = toast(
-      `${agentName(payload.agent)}가 키 값이 출력될 수 있는 명령을 실행하려 해요 — 작업실 「응답 대기」에서 허용하거나 거부해 주세요`,
+      `키 값이 출력될 수 있는 명령 실행 요청 — ${agentName(payload.agent)} · 작업실 「응답 대기」에서 허용 또는 거부 필요`,
       { duration: 15000 },
     );
   });

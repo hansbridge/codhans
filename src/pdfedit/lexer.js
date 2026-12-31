@@ -248,7 +248,7 @@ export function serialize(value) {
     for (const [key, item] of value) text += `${formatName(key)} ${serialize(item)}\n`;
     return text + ">>";
   }
-  throw new TypeError("PDF로 쓸 수 없는 값");
+  throw new TypeError("PDF에 사용할 수 없는 값");
 }
 
 /** PDF 문자열에 유니코드를 담는 방식. 앞에 순서 표시를 붙인 UTF-16BE다 */

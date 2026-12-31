@@ -55,7 +55,7 @@ export async function recognizePage(image, recognize, {
     const prepared = preparePage(image, { ...settings, rotation: angle });
     const native = prepared.unchanged && baseline ? baseline : await recognize(prepared);
     if (native.width !== prepared.width || native.height !== prepared.height) {
-      throw new RangeError("인식 이미지 크기와 위치 좌표의 기준이 일치하지 않습니다");
+      throw new RangeError("인식 이미지 크기와 위치 좌표의 기준 불일치");
     }
     const score = recognitionScore(native);
     if (!best || score > best.score) {

@@ -18,8 +18,7 @@ export const INSTALL_URL = "https://github.com/apps/hanseditor-reader/installati
 export const isGithub = (path) => typeof path === "string" && path.startsWith(PREFIX);
 export const isAvailable = () => Boolean(CLIENT_ID);
 
-const READ_ONLY =
-  "깃허브 파일은 읽기 전용이에요 — 「다른 이름으로 저장」으로 내 컴퓨터에 남길 수 있어요";
+const READ_ONLY = "깃허브 파일은 읽기 전용 — 「다른 이름으로 저장」으로 내 컴퓨터에 저장 가능";
 
 /* ── 주소: github://~ · github://주인/저장소 · github://주인/저장소@브랜치/폴더/파일 ── */
 
@@ -114,22 +113,22 @@ async function request(url, options) {
   const reply = await send(url, options);
   if (reply.status === 401) {
     await forgetToken();
-    throw new Error("깃허브 연결이 만료됐어요 — 다시 연결해 주세요");
+    throw new Error("깃허브 연결 만료 — 다시 연결 필요");
   }
   if (reply.status === 404) {
     const why = isConnected()
-      ? "깃허브에 없는 경로예요"
-      : "공개 저장소에 없는 경로예요. 비공개 저장소는 내 깃허브를 연결하면 열려요";
+      ? "깃허브에 없는 경로"
+      : "공개 저장소에 없는 경로입니다. 비공개 저장소는 내 깃허브를 연결해야 볼 수 있습니다";
     throw Object.assign(new Error(why), { missing: true });
   }
   if (reply.status >= 400) {
     const message = safeJson(reply.body)?.message || `HTTP ${reply.status}`;
     if (!isConnected() && /rate limit/i.test(message)) {
       throw new Error(
-        "로그인 없이 한 시간에 볼 수 있는 횟수를 다 썼어요. 내 깃허브를 연결하면 이어서 볼 수 있어요",
+        "로그인 없이 조회할 수 있는 시간당 횟수 초과 · 내 깃허브를 연결하면 계속 이용 가능",
       );
     }
-    throw new Error(`깃허브가 요청을 거부했어요 — ${message}`);
+    throw new Error(`깃허브 요청 거부됨 — ${message}`);
   }
   return reply.body;
 }
@@ -257,11 +256,11 @@ export async function login(show) {
     if (reply.error === "slow_down") wait += 5000;
     else if (reply.error !== "authorization_pending") {
       view.done();
-      throw new Error(reply.error === "access_denied" ? "깃허브에서 거부했어요" : reply.error);
+      throw new Error(reply.error === "access_denied" ? "깃허브에서 거부됨" : reply.error);
     }
   }
   view.done();
-  throw new Error("코드 입력 시간이 초과됐어요. 다시 해 주세요");
+  throw new Error("코드 입력 시간 초과 · 다시 시도 필요");
 }
 
 /* ── 주소로 열기: 공개 저장소는 로그인 없이 ── */
@@ -289,7 +288,7 @@ export async function openAddress(text) {
   const [owner, name = "", kind, ...tail] = rest.split("/").filter(Boolean).map(decodeURIComponent);
   const repo = name.replace(/\.git$/, "");
   if (![owner, repo].every((part) => /^[\w.-]+$/.test(part || ""))) {
-    throw new Error("깃허브 저장소 주소를 확인해 주세요");
+    throw new Error("깃허브 저장소 주소 확인 필요");
   }
   if (tail.length && (kind === "tree" || kind === "blob")) {
     const { branch, file } = await splitBranch(owner, repo, tail);
@@ -404,7 +403,7 @@ export async function listDir(path) {
   const all = isConnected() ? null : await publicDir(at);
   if (all) return all.sort(byFolderThenName);
   const items = await getJson(contentsUrl(at));
-  if (!Array.isArray(items)) throw new Error("폴더가 아니에요");
+  if (!Array.isArray(items)) throw new Error("폴더가 아닌 경로");
   return items
     .map((item) => entry(`${path}/${item.name}`, item.name, item.type === "dir", item))
     .sort(byFolderThenName);

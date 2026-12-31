@@ -10,7 +10,7 @@ export const GOOGLE_SCOPES = [
 ];
 const CLIENT_HELP =
   "구글 클라우드 → API 및 서비스 → 사용자 인증 정보 → OAuth 클라이언트 ID 만들기 → 유형 데스크톱 앱";
-const CANCELLED = "구글 연동을 취소했어요";
+const CANCELLED = "구글 계정 연동 취소됨";
 const KNOWN = GOOGLE_SCOPES.map((scope) => scope.url);
 
 /** 클라이언트 ID 이름 줄 끝의 ⓘ — 누르면 칸 아래에 만드는 곳 한 줄을 펴고 접는다 */
@@ -49,7 +49,7 @@ export function scopePicker(chosen) {
   });
   const element = [
     el("div.ask-field", {}, [
-      el("span.ask-label", {}, [el("b", {}, "사용할 서비스"), el("span", {}, "선택한 서비스만 권한을 요청해요")]),
+      el("span.ask-label", {}, [el("b", {}, "사용할 서비스"), el("span", {}, "선택한 서비스의 권한만 요청")]),
       el("div.vault-kinds", {}, boxes),
     ]),
     el("label.ask-field", {}, [
@@ -79,7 +79,7 @@ export function directBlock(children) {
 }
 
 function connected(result) {
-  toast(result.account ? `구글 계정을 연동했어요 — ${result.account}` : "구글 계정을 연동했어요");
+  toast(result.account ? `구글 계정 연동 완료 — ${result.account}` : "구글 계정 연동 완료");
 }
 
 function failed(error) {
@@ -94,7 +94,7 @@ export function connectButton(read, done, settled = () => {}) {
   const waitNote = el(
     "span.google-wait",
     { hidden: true },
-    "브라우저에서 「허용」을 눌러 주세요 · 최대 5분 대기",
+    "브라우저에서 「허용」 선택 · 최대 5분 대기",
   );
   const cancel = el(
     "button.link.muted",
@@ -127,8 +127,8 @@ export async function reconnectGoogle(item) {
   let close;
   const waiting = dialog({
     subject: "보관함",
-    title: "브라우저에서 허용을 눌러 주세요",
-    body: `「${item.title}」를 다시 연동해요. 기본 브라우저에 구글 동의 화면을 열었어요. 최대 5분 기다려요.`,
+    title: "브라우저에서 「허용」 선택",
+    body: `「${item.title}」 다시 연동 · 기본 브라우저에 열린 구글 동의 화면에서 허용 · 최대 5분 대기`,
     buttons: [{ label: "취소", value: "cancel" }],
     bind: (finish) => (close = finish),
   });

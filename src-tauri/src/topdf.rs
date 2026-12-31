@@ -64,7 +64,7 @@ async fn ask(window: &WebviewWindow, method: &'static str, options: Value) -> An
 /// 페이지가 알림 창·새 창·내려받기를 띄우지 못하게 한 보이지 않는 창
 fn hidden_window(app: &AppHandle, loaded: oneshot::Sender<()>) -> Result<WebviewWindow, String> {
   // 화면 엔진 실행 인자가 다르면 같은 프로필로 창을 더 열 수 없어 첫 창의 설정을 물려받는다
-  let mut config = app.config().app.windows.first().cloned().ok_or("창 설정이 없어요")?;
+  let mut config = app.config().app.windows.first().cloned().ok_or("창 설정 없음")?;
   config.label = LABEL.into();
   config.url = WebviewUrl::External("about:blank".parse().map_err(|_| "주소 오류")?);
   config.visible = false;
@@ -133,7 +133,7 @@ async fn make(
     }),
   )
   .await?;
-  let data = answer["data"].as_str().ok_or("PDF 내용이 비어 있어요")?;
+  let data = answer["data"].as_str().ok_or("PDF 내용 없음")?;
   STANDARD.decode(data).map_err(|error| error.to_string())
 }
 

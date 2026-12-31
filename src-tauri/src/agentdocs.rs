@@ -1724,7 +1724,7 @@ fn build_output(index: &Index, home: &str, unlinks: &[String]) -> Output {
 #[tauri::command]
 pub async fn agent_docs(app: AppHandle) -> Result<Output, String> {
   if SCANNING.swap(true, Ordering::SeqCst) {
-    return Err("이미 기록을 읽는 중이에요".into());
+    return Err("이미 기록을 읽는 중".into());
   }
   let result = tauri::async_runtime::spawn_blocking(move || {
     let _low = Background::begin();
@@ -1759,27 +1759,27 @@ pub async fn agent_image(path: String) -> Result<tauri::ipc::Response, String> {
 
 fn image_bytes(path: &str) -> Result<Vec<u8>, String> {
   let Some(shot) = path.strip_prefix(SHOT) else {
-    let size = fs::metadata(path).map_err(|_| "찾을 수 없는 이미지예요")?.len();
+    let size = fs::metadata(path).map_err(|_| "찾을 수 없는 이미지")?.len();
     if size > IMAGE_LIMIT {
-      return Err("20MB가 넘는 이미지는 여기서 표시하지 않아요".into());
+      return Err("20MB를 초과하는 이미지는 표시 불가".into());
     }
     return fs::read(path).map_err(|err| err.to_string());
   };
   let mut parts = shot.split('|');
   let (Some(file), Some(at), Some(nth)) = (parts.next(), parts.next(), parts.next()) else {
-    return Err("스크린샷 주소가 맞지 않아요".into());
+    return Err("스크린샷 주소 오류".into());
   };
   let lower = file.to_lowercase();
   if !lower.contains("\\.claude\\projects\\") || !lower.ends_with(".jsonl") {
-    return Err("작업 기록 밖의 스크린샷은 읽지 않아요".into());
+    return Err("작업 기록 밖의 스크린샷은 표시 불가".into());
   }
-  let mut reader = BufReader::new(fs::File::open(file).map_err(|_| "작업 기록이 지워졌어요")?);
+  let mut reader = BufReader::new(fs::File::open(file).map_err(|_| "작업 기록 삭제됨")?);
   reader
-    .seek(SeekFrom::Start(at.parse().map_err(|_| "위치가 맞지 않아요")?))
+    .seek(SeekFrom::Start(at.parse().map_err(|_| "스크린샷 위치 오류")?))
     .map_err(|err| err.to_string())?;
   let mut line = Vec::new();
   reader.read_until(b'\n', &mut line).map_err(|err| err.to_string())?;
-  let value: Value = serde_json::from_slice(&line).map_err(|_| "작업 기록이 바뀌었어요")?;
+  let value: Value = serde_json::from_slice(&line).map_err(|_| "작업 기록 변경됨")?;
   let nth: usize = nth.parse().unwrap_or(0);
   let data = value["message"]["content"]
     .as_array()
@@ -1793,7 +1793,7 @@ fn image_bytes(path: &str) -> Result<Vec<u8>, String> {
     .filter(|part| part.get("type").and_then(Value::as_str) == Some("image"))
     .nth(nth)
     .and_then(|part| part["source"]["data"].as_str())
-    .ok_or("스크린샷을 찾지 못했어요")?;
+    .ok_or("스크린샷을 찾을 수 없음")?;
   use base64::Engine;
   base64::engine::general_purpose::STANDARD
     .decode(data)

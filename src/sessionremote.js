@@ -21,10 +21,10 @@ export function showRemote(on) {
   redraw();
 }
 
-const needsServer = () => IS_ANDROID && (askServer || !remotePageUrl());
+const needsServer = () => (IS_ANDROID && askServer) || !remotePageUrl();
 
-/** 휴대폰 첫 화면: PC에서 켠 「원격 제어」의 서버 주소를 받아 그 페이지를 연다 */
-function phoneServerForm() {
+/** 보기만 하는 기기의 첫 화면: PC에서 켠 「원격 제어」의 서버 주소를 받아 그 페이지를 연다. 서버 키는 필요 없다 */
+function serverForm() {
   const input = el("input.field", {
     type: "url",
     placeholder: "https://codhans-server.내계정.workers.dev",
@@ -36,7 +36,7 @@ function phoneServerForm() {
     event.preventDefault();
     const text = input.value;
     if (!savePhoneServer(text)) {
-      note.textContent = "서버 주소를 확인해 주세요";
+      note.textContent = "서버 주소 확인 필요";
       return;
     }
     phonePair = text.match(/#pair=\w+/)?.[0] || "";
@@ -45,16 +45,24 @@ function phoneServerForm() {
     redraw();
   };
   return el("form.rm-address", { onsubmit: open }, [
-    el("h3", {}, "PC 에이전트 세션 원격 제어"),
+    el("h3", {}, IS_ANDROID ? "PC 에이전트 세션 원격 제어" : "다른 PC 원격 제어"),
     el(
       "p",
       {},
-      "PC 코단스 「원격 제어」의 페어링 창에 보이는 서버 주소를 입력해요. PC가 켜져 있어야 해요.",
+      "PC에서 진행 중인 에이전트 대화를 이 기기에서 이어 갑니다. 두 기기는 내 서버를 거쳐 연결되므로, 대화가 있는 PC의 「원격 제어」 창에 표시된 서버 주소를 먼저 입력합니다. 그 PC는 켜져 있어야 합니다.",
     ),
     el("label.cl-field", {}, [el("span", {}, "서버 주소"), input, note]),
     el("button.btn.primary", { type: "submit" }, "연결"),
-    el("p.rm-or", {}, "아직 연결할 PC가 없다면"),
-    el("button.btn.rm-try", { type: "button", onclick: () => showDemo(true) }, "예시로 둘러보기"),
+    ...(IS_ANDROID
+      ? [
+          el("p.rm-or", {}, "연결할 PC가 없는 경우"),
+          el(
+            "button.btn.rm-try",
+            { type: "button", onclick: () => showDemo(true) },
+            "예시로 둘러보기",
+          ),
+        ]
+      : []),
   ]);
 }
 
@@ -90,26 +98,25 @@ const phoneBar = () =>
     el("button.btn", { type: "button", onclick: changeServer }, "서버 주소 변경"),
   ]);
 
+const desktopBar = () =>
+  el("header.rm-pane-head", {}, [
+    el("button.btn", { type: "button", onclick: () => showRemote(false) }, [
+      icon("chevronLeft"),
+      "이 PC의 세션",
+    ]),
+    el("span", {}, "제어할 PC의 「원격 제어」 → 「기기 페어링」에 표시된 코드 입력"),
+  ]);
+
 function remotePane() {
   if (state.demo) return demoPane();
-  if (needsServer()) return phoneServerForm();
+  if (needsServer())
+    return IS_ANDROID ? serverForm() : el("div.rm-pane", {}, [desktopBar(), serverForm()]);
   remoteFrame ||= el("iframe.rm-frame", {
     title: "다른 PC 원격 제어",
     src: `${remotePageUrl()}?theme=${settings.theme}${IS_ANDROID ? "&app=phone" : ""}${phonePair}`,
     allow: "clipboard-write",
   });
-  return el("div.rm-pane", {}, [
-    IS_ANDROID
-      ? phoneBar()
-      : el("header.rm-pane-head", {}, [
-          el("button.btn", { type: "button", onclick: () => showRemote(false) }, [
-            icon("chevronLeft"),
-            "이 PC의 세션",
-          ]),
-          el("span", {}, "다른 PC에서 「원격 제어」를 켜고 이 기기를 페어링해요"),
-        ]),
-    remoteFrame,
-  ]);
+  return el("div.rm-pane", {}, [IS_ANDROID ? phoneBar() : desktopBar(), remoteFrame]);
 }
 
 /** 이미 띄운 화면이면 그대로 두고, 아니면 바꿔 넣는다 */

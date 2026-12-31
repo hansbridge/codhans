@@ -24,7 +24,7 @@ const KINDS = {
 const store = process.argv[2];
 const drive = process.argv.includes("--drive");
 const kind = KINDS[store];
-if (!kind) throw new Error("play 또는 github 를 주세요");
+if (!kind) throw new Error("play 또는 github 지정 필요");
 
 const run = (command, cwd) =>
   execFileSync(command, {

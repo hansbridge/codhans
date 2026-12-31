@@ -52,7 +52,7 @@ pub fn printers_list() -> Vec<Value> {
 
 #[tauri::command(async)]
 pub fn printer_abilities(name: String) -> Result<Value, String> {
-  let about = winprint::abilities(&name).ok_or("프린터 정보를 읽지 못했어요")?;
+  let about = winprint::abilities(&name).ok_or("프린터 정보 읽기 실패")?;
   Ok(json!({ "color": about.color, "duplex": about.duplex, "sheet": sheet_json(&about.sheet) }))
 }
 
@@ -106,7 +106,7 @@ pub fn printers_send(
   } else {
     winprint::setup(&order.printer, &order.sides, order.color)
   };
-  let setup = setup.ok_or("프린터 설정을 읽지 못했어요")?;
+  let setup = setup.ok_or("프린터 설정 읽기 실패")?;
   let ticket = winprint::Order {
     printer: order.printer,
     name: order.name,

@@ -190,8 +190,9 @@ function modeMenu(anchor, open) {
   const when =
     open.agent === "codex" && open.status !== "closed"
       ? "이 세션에만 적용 · 다음 메시지부터"
-      : "이 세션에만 적용 · 바로 반영";
-  const about = open.agent === "codex" ? "Codex가 실행하는 명령의 인터넷 접속은 막지 않아요" : null;
+      : "이 세션에만 적용 · 즉시 반영";
+  const about =
+    open.agent === "codex" ? "Codex가 실행하는 명령의 인터넷 접속은 차단되지 않음" : null;
   popover(
     anchor,
     el("div.cv-modes", { role: "menu" }, [
@@ -216,8 +217,8 @@ function queueRow(open, item, index, edit) {
     el("span.cv-queue-text", { title: item.text }, `${item.text || "첨부만"}${files}`),
     item.by ? el("small", {}, item.by) : null,
     button("send", "바로 보내기", () => chat.sendQueuedNow(open, item.id)),
-    button("pencil", "고치기", () => edit(item)),
-    button("trash", "지우기", () => chat.takeQueued(open, item.id)),
+    button("pencil", "편집", () => edit(item)),
+    button("trash", "삭제", () => chat.takeQueued(open, item.id)),
   ]);
 }
 
@@ -231,7 +232,7 @@ export function createComposer({ onSend = () => {} } = {}) {
   const grip = el("div.cv-grip", {
     role: "separator",
     tabIndex: 0,
-    title: "끌어서 입력창 높이 조절 — 두 번 누르면 자동",
+    title: "드래그해 입력창 높이 조절 · 더블클릭하면 자동 높이",
     "aria-orientation": "horizontal",
     "aria-label": "입력창 높이",
   });
@@ -250,7 +251,7 @@ export function createComposer({ onSend = () => {} } = {}) {
   const mode = el("button.cv-mode", { type: "button", onclick: () => modeMenu(mode, open) });
   const stop = el("button.btn.cv-stop", { type: "button", onclick: () => chat.interrupt(open) }, [
     icon("stop"),
-    "멈추기",
+    "중지",
   ]);
   const sendLabel = el("span");
   const send = el("button.btn.primary.cv-send", { type: "button", onclick: submit }, [
@@ -262,7 +263,7 @@ export function createComposer({ onSend = () => {} } = {}) {
     files,
     input,
     el("div.cv-compose-bar", {}, [
-      iconButton("attach", "파일 첨부 — 붙여넣기(Ctrl+V)나 끌어 놓기도 돼요", attach),
+      iconButton("attach", "파일 첨부 — 붙여넣기(Ctrl+V)·끌어 놓기 지원", attach),
       el(
         "button.cv-slash",
         { type: "button", title: "명령 — 스킬·/compact 등", onclick: slash },
@@ -315,7 +316,7 @@ export function createComposer({ onSend = () => {} } = {}) {
     const draft = draftOf(open);
     if (!input.value.trim() && !draft.files.length) return;
     if (!draft.files.every(isReady)) {
-      toast("첨부가 아직 끝나지 않았어요 — 실패한 첨부는 다시 시도하거나 빼 주세요");
+      toast("첨부가 끝나지 않았습니다. 실패한 첨부는 다시 시도하거나 제거해야 합니다");
       return;
     }
     const { files: picked } = draft;
@@ -367,7 +368,7 @@ export function createComposer({ onSend = () => {} } = {}) {
   async function attach() {
     const picked = await pickFiles({
       multiple: true,
-      title: "첨부할 파일 고르기",
+      title: "첨부 파일 선택",
       defaultPath: open.cwd,
     });
     if (picked) addFiles(open, [].concat(picked), filesChanged);
@@ -418,7 +419,13 @@ export function createComposer({ onSend = () => {} } = {}) {
         ),
       ),
       ...(matches.length > COMMAND_ROWS
-        ? [el("p.cv-cmd-more", {}, `${matches.length}개 중 ${COMMAND_ROWS}개 — 더 입력해 좁히세요`)]
+        ? [
+            el(
+              "p.cv-cmd-more",
+              {},
+              `${matches.length}개 중 ${COMMAND_ROWS}개 표시 — 추가 입력으로 검색 범위 축소`,
+            ),
+          ]
         : []),
     );
   }
@@ -525,8 +532,8 @@ export function createComposer({ onSend = () => {} } = {}) {
     queueKey = next;
     queueBox.hidden = !open.queue.length;
     queueHead.textContent = open.queueHeld
-      ? `대기 메시지 ${open.queue.length} · 앞 응답이 끝나지 않아 멈춰 있어요`
-      : `대기 메시지 ${open.queue.length} · 응답이 끝나면 순서대로 보내요`;
+      ? `대기 메시지 ${open.queue.length} · 앞 응답이 끝나지 않아 전송 중지됨`
+      : `대기 메시지 ${open.queue.length} · 응답이 끝나면 순서대로 전송`;
     queue.replaceChildren(...open.queue.map((item, index) => queueRow(open, item, index, edit)));
   }
 
@@ -540,7 +547,7 @@ export function createComposer({ onSend = () => {} } = {}) {
       mode.replaceChildren(icon("shield"), el("span", {}, text), icon("chevronDown"));
       mode.title = open.mode
         ? "권한 모드 — 이 세션에 적용된 값"
-        : "권한 모드 — 이 세션에 저장된 값을 그대로 써요. 대화를 이어 가면 실제 값이 보여요";
+        : "권한 모드 — 이 세션에 저장된 값 사용 · 대화를 이어 가면 실제 값 표시";
     }
     if (problem.textContent !== open.modeNote) problem.textContent = open.modeNote;
     problem.hidden = !open.modeNote;
@@ -567,7 +574,7 @@ export function createComposer({ onSend = () => {} } = {}) {
     }
     const busy = open.status === "working" || open.status === "starting";
     const hint = busy
-      ? "응답 중이에요 — 지금 보내면 대기 메시지로 들어가요"
+      ? "응답 중 — 지금 보내면 대기 메시지로 추가됩니다"
       : "메시지 입력 (Enter 보내기 · Shift+Enter 줄바꿈 · / 명령)";
     if (input.placeholder !== hint) input.placeholder = hint;
     stop.hidden = !busy;

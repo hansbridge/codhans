@@ -28,13 +28,13 @@ export class TableTool {
 
   table(index) {
     const table = this.reading.analysis.tables[index];
-    if (!table) throw new PdfEditError("table", "표를 찾지 못했습니다", { table: index });
+    if (!table) throw new PdfEditError("table", "표를 찾을 수 없음", { table: index });
     return table;
   }
 
   row(table, index) {
     const row = table.rows[index];
-    if (!row) throw new PdfEditError("table", "행을 찾지 못했습니다", { row: index });
+    if (!row) throw new PdfEditError("table", "행을 찾을 수 없음", { row: index });
     return row;
   }
 
@@ -335,7 +335,7 @@ export class TableTool {
     this.row(table, row);
     if (!table.auto)
       throw new PdfEditError("row", rowReason(table.reason), { reason: table.reason });
-    if (table.rows.length < 2) throw new PdfEditError("row", "마지막 남은 행은 지울 수 없습니다");
+    if (table.rows.length < 2) throw new PdfEditError("row", "마지막 행은 삭제할 수 없음");
     const found = this.rowContents(table, row);
     const { top, bottom } = found;
     const height = bottom - top;
@@ -509,7 +509,7 @@ export class TableTool {
       }
       if (o.y0 - scope.low > by + 3) break;
       if (o.y1 + by > page.height) {
-        throw new PdfEditError("overflow", "내용을 밀면 쪽을 넘칩니다", { choices: ["shrink"] });
+        throw new PdfEditError("overflow", "내용을 이동하면 쪽을 벗어남", { choices: ["shrink"] });
       }
       draft.transform(id, this.shift(by), o.clipped);
       scope.low = Math.max(scope.low, o.y1);
@@ -531,7 +531,7 @@ export class TableTool {
     const { page } = scope;
     const limit = page.height - MARGIN;
     const seam = table.ys.findLastIndex((y) => y <= limit);
-    if (seam < 1) throw new PdfEditError("overflow", "한 행이 쪽보다 높아 나눌 수 없습니다");
+    if (seam < 1) throw new PdfEditError("overflow", "한 행이 쪽보다 높아 나눌 수 없음");
     const line = page.objects.find(
       (o) => o.y1 - o.y0 <= 2.2 && Math.abs((o.y0 + o.y1) / 2 - table.ys[seam]) < 1.6,
     );
@@ -585,7 +585,7 @@ export class TableTool {
     const cell = table.cells.find(
       (c) => row >= c.row && row < c.row + c.rowSpan && col >= c.col && col < c.col + c.colSpan,
     );
-    if (!cell) throw new PdfEditError("table", "칸을 찾지 못했습니다", { row, col });
+    if (!cell) throw new PdfEditError("table", "칸을 찾을 수 없음", { row, col });
     return cell;
   }
 
@@ -618,7 +618,7 @@ export class TableTool {
       .sort((a, b) => far(a) - far(b));
     const same = filled.find((c) => c.col === cell.col && c.colSpan === cell.colSpan);
     const source = same ?? filled[0];
-    if (!source) throw new PdfEditError("table", "표에 글이 없어 글자 모양을 정할 수 없습니다");
+    if (!source) throw new PdfEditError("table", "표에 텍스트가 없어 글자 서식을 정할 수 없음");
     const [block] = this.blocksIn(source);
     const char = block.lines[0].chars.find((c) => c.char.trim());
     const style = this.text.styleOf(char);
@@ -648,15 +648,15 @@ export const writable = (cells) =>
 const outOfSide = (o, scope) => scope.side && (o.x1 <= scope.left || o.x0 >= scope.right);
 
 const REASONS = {
-  "병합 또는 불완전한 행": "합친 칸이 걸친 행이라 새 행의 칸을 나눌 수 없습니다",
-  "행 높이 부족": "행이 너무 낮아 같은 높이의 행을 넣을 수 없습니다",
-  "삽입 경계 횡단 개체": "행 경계를 가로지르는 내용이 있어 벌리면 끊어집니다",
-  "삽입 경계 횡단 주석": "행 경계를 가로지르는 주석이 있어 벌리면 어긋납니다",
-  "불완전한 경계": "표의 선이 끊겨 있어 칸을 정할 수 없습니다",
-  "복합 경로": "표의 선이 하나로 묶여 있어 일부만 옮길 수 없습니다",
-  "선 없는 정렬 후보": "선이 없어 표의 범위를 정할 수 없습니다",
-  "칸을 가로지르는 글": "글이 칸을 넘어 이어져 있어 표로 다룰 수 없습니다",
-  "내용 배치 근거 부족": "칸에 든 내용이 적어 표인지 정할 수 없습니다",
+  "병합 또는 불완전한 행": "병합된 칸이 포함된 행으로 새 행의 칸을 나눌 수 없음",
+  "행 높이 부족": "행이 너무 낮아 같은 높이의 행을 추가할 수 없음",
+  "삽입 경계 횡단 개체": "행 경계에 걸친 내용이 있어 행을 추가하면 내용이 잘림",
+  "삽입 경계 횡단 주석": "행 경계에 걸친 주석이 있어 행을 추가하면 위치가 어긋남",
+  "불완전한 경계": "표의 선이 끊겨 있어 칸을 구분할 수 없음",
+  "복합 경로": "표의 선이 하나로 묶여 있어 일부만 이동할 수 없음",
+  "선 없는 정렬 후보": "선이 없어 표의 범위를 정할 수 없음",
+  "칸을 가로지르는 글": "텍스트가 칸을 벗어나 있어 표로 편집할 수 없음",
+  "내용 배치 근거 부족": "칸의 내용이 부족해 표인지 판단할 수 없음",
 };
 
 export const rowReason = (reason) => REASONS[reason] ?? reason;

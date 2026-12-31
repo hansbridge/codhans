@@ -255,7 +255,7 @@ function applyFilter(name, data, parameters, file) {
   }
   if (name === "ASCII85Decode" || name === "A85") return unascii85(data);
   if (name === "RunLengthDecode" || name === "RL") return unrun(data);
-  throw new Error("풀 수 없는 압축: " + name);
+  throw new Error("지원하지 않는 압축 형식: " + name);
 }
 
 function join(chunks) {

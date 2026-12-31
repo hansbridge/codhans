@@ -44,7 +44,7 @@ pub fn request(
     }
   }
 
-  let end = find(&raw, b"\r\n\r\n").ok_or_else(|| io::Error::other("응답이 비었어요"))?;
+  let end = find(&raw, b"\r\n\r\n").ok_or_else(|| io::Error::other("응답 내용 없음"))?;
   let head = String::from_utf8_lossy(&raw[..end]);
   let status = head
     .split_whitespace()

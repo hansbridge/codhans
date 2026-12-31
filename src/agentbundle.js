@@ -78,11 +78,11 @@ async function askNewPassword(folder) {
     const ok = await dialog({
       title: "휴대폰용 암호화 파일 켜기",
       body: el("div.cl-body", {}, [
-        el("p", {}, `${folder} 에 「AI」 자료를 암호화한 파일 하나를 저장해요.`),
+        el("p", {}, `「AI」 자료를 암호화한 파일 저장 위치: ${folder}`),
         el(
           "p.muted",
           {},
-          "구글 드라이브처럼 휴대폰과 동기화되는 폴더를 고르면, 휴대폰 코단스에서 이 비밀번호로 열 수 있어요. 새 기록을 읽을 때마다 파일이 갱신돼요.",
+          "구글 드라이브처럼 휴대폰과 동기화되는 폴더를 지정하면 휴대폰 코단스에서 이 비밀번호로 열 수 있습니다. 파일은 새 기록을 읽을 때마다 갱신됩니다.",
         ),
         first,
         second,
@@ -94,8 +94,8 @@ async function askNewPassword(folder) {
       ],
     });
     if (!ok) return null;
-    if (first.value.length < 8) error = "8자 이상으로 정해 주세요";
-    else if (first.value !== second.value) error = "비밀번호가 일치하지 않아요";
+    if (first.value.length < 8) error = "비밀번호 8자 이상 입력 필요";
+    else if (first.value !== second.value) error = "비밀번호 불일치";
     else return first.value;
   }
 }
@@ -108,12 +108,12 @@ export async function bundleDialog(local) {
       body: el("div.cl-body", {}, [
         el("p", {}, config().path),
         failure
-          ? el("p.cl-error", {}, `파일을 저장하지 못해 휴대폰에는 이전 내용이 보여요 — ${failure}`)
+          ? el("p.cl-error", {}, `파일 저장 실패로 휴대폰에 이전 내용이 표시됩니다 — ${failure}`)
           : null,
         el(
           "p.muted",
           {},
-          "새 기록을 읽을 때마다 이 파일을 갱신해요. 끄면 파일은 그대로 남아요.",
+          "새 기록을 읽을 때마다 이 파일이 갱신됩니다. 기능을 꺼도 파일은 삭제되지 않습니다.",
         ),
       ]),
       buttons: [
@@ -126,21 +126,21 @@ export async function bundleDialog(local) {
       lastWritten = "";
       try {
         await writeBundle(local);
-        toast("휴대폰용 암호화 파일을 다시 저장했어요");
+        toast("휴대폰용 암호화 파일 저장 완료");
       } catch {
-        toast(`이번에도 저장하지 못했어요 — ${failure}`, { tone: "danger" });
+        toast(`휴대폰용 암호화 파일 저장 실패 — ${failure}`, { tone: "danger" });
       }
     } else if (choice === "off") {
       setSetting("agentBundle", null);
       keys = null;
       lastWritten = "";
       setFailure("");
-      toast("휴대폰용 암호화 파일을 껐어요");
+      toast("휴대폰용 암호화 파일 꺼짐");
     }
     return;
   }
 
-  const folder = await pickFolder({ directory: true, title: "암호화 파일을 둘 폴더" });
+  const folder = await pickFolder({ directory: true, title: "암호화 파일 저장 폴더" });
   if (!folder) return;
   const password = await askNewPassword(folder);
   if (!password) return;
@@ -158,9 +158,9 @@ export async function bundleDialog(local) {
   lastWritten = "";
   try {
     await writeBundle(local);
-    toast("켰어요. 휴대폰 코단스의 「AI」에서 이 파일을 여세요");
+    toast("휴대폰용 암호화 파일 켜짐 · 휴대폰 코단스의 「AI」에서 열람");
   } catch (error) {
-    toast(`파일을 저장하지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    toast(`파일 저장 실패 — ${errorText(error)}`, { tone: "danger" });
   }
 }
 
@@ -188,7 +188,7 @@ async function askPassword(meta, pc) {
       await saveBase(meta.salt, base);
       return base;
     } catch {
-      error = "비밀번호가 맞지 않아요";
+      error = "비밀번호 불일치";
     }
   }
 }
@@ -206,7 +206,7 @@ export async function openBundle({ pick = false } = {}) {
   if (!uri) return null;
 
   const file = JSON.parse((await api.readText(uri)).text);
-  if (file.kind !== KIND) throw new Error("코단스 에이전트 암호화 파일이 아니에요");
+  if (file.kind !== KIND) throw new Error("코단스 에이전트 암호화 파일이 아닙니다");
 
   const base = (await savedBase(file.meta.salt)) || (await askPassword(file.meta, file.pc));
   if (!base) return null;

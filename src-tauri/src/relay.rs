@@ -142,7 +142,7 @@ async fn handle(app: AppHandle, mut stream: TcpStream) {
     return respond(
       &mut stream,
       403,
-      r#"{"error":"이 PC의 프로그램만 연결할 수 있어요"}"#,
+      r#"{"error":"이 PC의 프로그램만 연결 가능"}"#,
     )
     .await;
   }
@@ -150,7 +150,7 @@ async fn handle(app: AppHandle, mut stream: TcpStream) {
     return respond(
       &mut stream,
       404,
-      r#"{"error":"주소 앞에 에이전트 이름을 붙여 주세요(/claude/…)"}"#,
+      r#"{"error":"주소 앞에 에이전트 이름 필요(/claude/…)"}"#,
     )
     .await;
   };
@@ -191,14 +191,14 @@ async fn ensure_browser(app: &AppHandle) -> Result<(), String> {
   let handle = app.clone();
   blocking(move || workroom::open(&handle, true))
     .await
-    .ok_or("작업실을 열지 못했어요")??;
+    .ok_or("작업실 열기 실패")??;
   for _ in 0..150 {
     if browser_up().await {
       return Ok(());
     }
     tokio::time::sleep(Duration::from_millis(100)).await;
   }
-  Err("작업실 브라우저가 열리지 않았어요".into())
+  Err("작업실 브라우저 열기 실패".into())
 }
 
 /// 브라우저 통로의 주소를 중계 주소로 바꿔 돌려준다
@@ -225,13 +225,13 @@ async fn json_answer(app: &AppHandle, agent: &str, path: &str) -> Result<String,
     workroom::record(agent, "new-tab", &address);
     let target = blocking(move || {
       let id = workroom::create_tab(&handle, Some(owner), None, &address, false, true)?;
-      workroom::target_of(id).ok_or_else(|| "탭 번호를 찾지 못했어요".to_string())
+      workroom::target_of(id).ok_or_else(|| "탭 번호를 찾을 수 없음".to_string())
     })
     .await
-    .ok_or("탭을 만들지 못했어요")??;
+    .ok_or("탭 생성 실패")??;
     let list = blocking(|| localhttp::get(workroom::browser_port(), "/json/list"))
       .await
-      .ok_or("목록을 받지 못했어요")?
+      .ok_or("목록 불러오기 실패")?
       .map_err(|err| err.to_string())?;
     let list: Vec<Value> = serde_json::from_str(&list).unwrap_or_default();
     let entry = list
@@ -259,7 +259,7 @@ async fn json_answer(app: &AppHandle, agent: &str, path: &str) -> Result<String,
   let path = path.to_string();
   let body = blocking(move || localhttp::get(workroom::browser_port(), &path))
     .await
-    .ok_or("목록을 받지 못했어요")?
+    .ok_or("목록 불러오기 실패")?
     .map_err(|err| err.to_string())?;
   Ok(rewrite(&body, agent))
 }
@@ -291,7 +291,7 @@ async fn bridge(
   let Ok((browser, _)) =
     tokio_tungstenite::connect_async_with_config(&upstream, Some(socket_config()), true).await
   else {
-    return respond(&mut stream, 503, r#"{"error":"작업실 브라우저에 연결하지 못했어요"}"#).await;
+    return respond(&mut stream, 503, r#"{"error":"작업실 브라우저 연결 실패"}"#).await;
   };
 
   let answer = format!(
@@ -556,10 +556,10 @@ fn create_target(
     let (owner, handle) = (agent.clone(), app.clone());
     let created = blocking(move || {
       let id = workroom::create_tab(&handle, Some(owner), Some(link_id), &url, false, true)?;
-      workroom::target_of(id).ok_or_else(|| "새 탭 번호를 찾지 못했어요".to_string())
+      workroom::target_of(id).ok_or_else(|| "새 탭 번호를 찾을 수 없음".to_string())
     })
     .await
-    .unwrap_or_else(|| Err("새 탭을 만들지 못했어요".into()));
+    .unwrap_or_else(|| Err("새 탭 생성 실패".into()));
 
     // 만드는 사이에 에이전트 연결이 끊겼으면 그 몫의 탭은 거둔다 — 주인 없는 빈 탭으로 남지 않게
     if reply.is_closed() {
@@ -589,7 +589,7 @@ fn create_target(
 
 fn close_target(app: &AppHandle, id: u32, pinned: bool, message: Value, reply: &UnboundedSender<String>) {
   if pinned {
-    let body = json!({ "error": { "code": -32000, "message": "사용자가 고정한 탭이라 닫지 않았어요" } });
+    let body = json!({ "error": { "code": -32000, "message": "사용자가 고정한 탭이라 닫지 않음" } });
     let _ = reply.send(answer_for(&message, body));
     return;
   }
@@ -599,7 +599,7 @@ fn close_target(app: &AppHandle, id: u32, pinned: bool, message: Value, reply: &
     let body = match closed {
       Some(Ok(())) => json!({ "result": { "success": true } }),
       Some(Err(err)) => json!({ "error": { "code": -32000, "message": err } }),
-      None => json!({ "error": { "code": -32000, "message": "탭을 닫지 못했어요" } }),
+      None => json!({ "error": { "code": -32000, "message": "탭 닫기 실패" } }),
     };
     let _ = reply.send(answer_for(&message, body));
   });

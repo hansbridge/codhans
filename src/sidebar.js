@@ -43,7 +43,7 @@ export function renderSideTabs() {
 
 const handle = el(
   "button.side-handle",
-  { type: "button", title: "사이드바 열기 — 위아래로 드래그해 위치를 옮길 수 있어요" },
+  { type: "button", title: "사이드바 열기 — 위아래로 드래그해 위치 변경" },
   [icon("chevronRight")],
 );
 

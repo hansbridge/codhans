@@ -156,7 +156,7 @@ export function summary(g, ranges) {
       }
     }
   }
-  const label = "선택 " + number.format(count) + "칸";
+  const label = "선택 " + number.format(count) + "셀";
   return n ? label + "　평균 " + number.format(sum / n) + "　합계 " + number.format(sum) : label;
 }
 
@@ -228,7 +228,7 @@ export async function copyImage(s, g, ranges, writeImage) {
     }
   }
   const png = new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("그림 크기 초과")))),
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("이미지 크기 초과")))),
   );
   if (writeImage) await writeImage(await png);
   else await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);

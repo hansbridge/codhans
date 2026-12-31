@@ -157,7 +157,7 @@ export async function openPdf(stage, options) {
     findBar,
     query,
     matches,
-    iconButton("chevronUp", "앞 결과", () => find(true, true)),
+    iconButton("chevronUp", "이전 결과", () => find(true, true)),
     iconButton("chevronDown", "다음 결과", () => find(true)),
     iconButton("close", "찾기 닫기", () => toggleFind()),
   );

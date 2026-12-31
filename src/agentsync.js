@@ -8,7 +8,13 @@ import * as vault from "./cloudcrypto.js";
 import { slimRecords } from "./agentslim.js";
 import { el, dialog, toast } from "./ui.js";
 import { openPath } from "./docs.js";
-import { serverUrl, hasServer, serverFetch, connectServerDialog } from "./myserver.js";
+import {
+  serverUrl,
+  hasServer,
+  hasServerKey,
+  serverFetch,
+  connectServerDialog,
+} from "./myserver.js";
 
 const FILES_KEY = "hanseditor:cloudfiles";
 /** 문서 사본은 휴대폰에서 열어 볼 만한 것만, 최근 30일 것만 올린다 */
@@ -34,7 +40,7 @@ const config = () => settings.cloud || null;
 /* ── 저장소 창구 ── */
 
 async function call(path, { method = "GET", body, headers = {}, raw = false } = {}) {
-  if (!hasServer()) throw Object.assign(new Error("내 서버가 없어요"), { status: 0 });
+  if (!hasServer()) throw Object.assign(new Error("연결된 내 서버 없음"), { status: 0 });
   const response = await fetch(`${serverUrl()}${path}`, {
     method,
     body,
@@ -207,7 +213,7 @@ export async function syncAfterLoad(local) {
     uploadMarksSoon();
     state.remote.failed = "";
   } catch (error) {
-    state.remote.failed = error.status === 401 ? "키가 맞지 않음" : "연결 안 됨";
+    state.remote.failed = error.status === 401 ? "키 불일치" : "연결 안 됨";
   }
 }
 
@@ -227,7 +233,7 @@ export const isConnected = () => Boolean(config());
 /** 다른 PC에만 있는 문서: 올라온 사본을 내려받아 열어 본다. */
 hooks.openRemote = async (doc) => {
   if (!doc.file || !(await restoreKeys())) {
-    toast(`${doc.device}에만 있는 문서이고, 사본이 업로드되지 않았어요`);
+    toast(`${doc.device}에만 있는 문서 · 사본이 업로드되지 않음`);
     return;
   }
   try {
@@ -237,7 +243,7 @@ hooks.openRemote = async (doc) => {
     });
     TEXT_TYPES.has(extname(doc.name)) ? openPath(path) : api.openDefault(path);
   } catch (error) {
-    toast(`사본을 열지 못했어요 — ${errorText(error)}`);
+    toast(`사본 열기 실패 — ${errorText(error)}`);
   }
 };
 
@@ -284,12 +290,12 @@ async function finishConnect(dk, name) {
 
 async function showRecovery(recovery) {
   await dialog({
-    title: "복구 키 — 지금 한 번만 보여 드려요",
+    title: "복구 키 — 한 번만 표시됨",
     body: el("div.cl-body", {}, [
       el(
         "p.cl-lead",
         {},
-        "비밀번호를 잊으시면 이 키로만 잠금 해제할 수 있어요. 비밀번호 관리 앱이나 종이에 옮겨 두세요.",
+        "비밀번호를 잊은 경우 이 키로만 잠금을 해제할 수 있습니다. 비밀번호 관리 앱이나 종이에 보관해야 합니다.",
       ),
       el("p.cl-recovery", {}, recovery),
     ]),
@@ -301,7 +307,7 @@ async function showRecovery(recovery) {
           return showRecovery(recovery);
         },
       },
-      { label: "보관했어요", value: true, primary: true },
+      { label: "보관 완료", value: true, primary: true },
     ],
   });
 }
@@ -310,22 +316,18 @@ async function showRecovery(recovery) {
 async function recoverFlow(meta, name) {
   const recovery = el("input.field", { placeholder: "XXXX-XXXX-…", spellcheck: false });
   const first = passwordInput("8자 이상");
-  const second = passwordInput("한 번 더");
+  const second = passwordInput("다시 입력");
   let error = "";
   for (;;) {
     const ok = await askStep(
       "복구 키로 잠금 해제",
-      [
-        field("복구 키", recovery),
-        field("새 비밀번호", first),
-        field("새 비밀번호 확인", second),
-      ],
+      [field("복구 키", recovery), field("새 비밀번호", first), field("새 비밀번호 확인", second)],
       "잠금 해제",
       error,
     );
     if (!ok) return false;
     if (first.value.length < 8 || first.value !== second.value) {
-      error = "새 비밀번호는 8자 이상, 두 칸이 같아야 해요";
+      error = "새 비밀번호 8자 이상, 두 입력란 일치 필요";
       continue;
     }
     try {
@@ -337,7 +339,7 @@ async function recoverFlow(meta, name) {
       return true;
     } catch {
       keys = null;
-      error = "복구 키가 맞지 않아요";
+      error = "복구 키 불일치";
     }
   }
 }
@@ -351,10 +353,10 @@ async function askName(name) {
         el(
           "p.cl-lead",
           {},
-          "이 PC의 「AI」 자료를 암호화해 내 서버에 업로드해요. " +
-            "복호화하는 비밀번호는 내 기기에만 있어요.",
+          "이 PC의 「AI」 기록을 내 서버에 올리고, 같은 서버에 연결한 다른 PC의 기록을 함께 표시합니다. " +
+            "기록은 이 PC에서 암호화한 뒤 업로드하며, 복호화 비밀번호는 내 기기에만 저장됩니다.",
         ),
-        field("이 PC 이름", name, "다른 기기에서 이 이름으로 보여요. 예: 회사 PC, 집 PC"),
+        field("이 PC 이름", name, "다른 기기에 표시되는 이름 · 예: 회사 PC, 집 PC"),
       ],
       "다음",
       error,
@@ -365,17 +367,17 @@ async function askName(name) {
       if (response.ok) return await response.json();
       error =
         response.status === 401 || response.status === 403
-          ? "서버 키가 맞지 않아요. 원격 제어 창의 「내 서버 → 변경」에서 키를 다시 입력해 주세요"
+          ? "서버 키가 일치하지 않습니다. 원격 제어 창의 「내 서버 → 변경」에서 키를 다시 입력해야 합니다"
           : `내 서버 응답 ${response.status}`;
     } catch {
-      error = "내 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요";
+      error = "내 서버 연결 실패 · 인터넷 연결 확인 필요";
     }
   }
 }
 
 async function createFlow(deviceName) {
   const first = passwordInput("8자 이상");
-  const second = passwordInput("한 번 더");
+  const second = passwordInput("다시 입력");
   let error = "";
   for (;;) {
     const ok = await askStep(
@@ -384,7 +386,7 @@ async function createFlow(deviceName) {
         el(
           "p.cl-lead",
           {},
-          "처음 한 번 정해요. 다른 PC·휴대폰에서 처음 열 때 이 비밀번호를 넣어요.",
+          "기록을 암호화하는 비밀번호입니다. 다른 PC나 휴대폰에서 기록을 처음 열 때 입력하며, 서버에는 저장되지 않아 분실하면 복구 키로만 열 수 있습니다.",
         ),
         field("비밀번호", first),
         field("비밀번호 확인", second),
@@ -394,13 +396,16 @@ async function createFlow(deviceName) {
     );
     if (!ok) return false;
     if (first.value.length < 8 || first.value !== second.value) {
-      error = "8자 이상, 두 칸이 같아야 해요";
+      error = "비밀번호 8자 이상, 두 입력란 일치 필요";
       continue;
     }
     const created = await vault.createVault(first.value);
-    const response = await serverFetch("/api/meta", { method: "PUT", body: JSON.stringify(created.meta) });
+    const response = await serverFetch("/api/meta", {
+      method: "PUT",
+      body: JSON.stringify(created.meta),
+    });
     if (!response.ok) {
-      error = `동기화 공간을 만들지 못했어요 (내 서버 응답 ${response.status})`;
+      error = `동기화 공간 생성 실패 (내 서버 응답 ${response.status})`;
       continue;
     }
     await finishConnect(created.dk, deviceName);
@@ -415,7 +420,7 @@ async function unlockFlow(meta, deviceName) {
   let error = "";
   for (;;) {
     const ok = await askStep("암호화 비밀번호", [field("비밀번호", password)], "잠금 해제", error, {
-      label: "비밀번호를 잊었어요",
+      label: "비밀번호 분실",
       value: "recover",
     });
     if (ok === "recover") return recoverFlow(meta, deviceName);
@@ -425,16 +430,19 @@ async function unlockFlow(meta, deviceName) {
       await finishConnect(dk, deviceName);
       return true;
     } catch {
-      error = "비밀번호가 맞지 않아요";
+      error = "비밀번호 불일치";
     }
   }
 }
+
+const SERVER_LEAD =
+  "PC마다 따로 쌓이는 「AI」 기록을 한곳에서 보려면 기록을 보관할 내 서버가 필요합니다. 이 PC를 서버에 먼저 등록합니다.";
 
 export async function connectDialog() {
   const name = el("input.field", {
     value: config()?.deviceName || (await invoke("computer_name")),
   });
-  if (!hasServer() && !(await connectServerDialog())) return;
+  if (!hasServerKey() && !(await connectServerDialog(SERVER_LEAD))) return;
   const found = await askName(name);
   if (!found) return;
 
@@ -442,7 +450,7 @@ export async function connectDialog() {
   const done = found.meta ? await unlockFlow(found.meta, deviceName) : await createFlow(deviceName);
   if (!done) return;
 
-  toast("동기화를 켰어요. 이 PC 자료를 암호화해 업로드해요");
+  toast("동기화 켜짐 · 이 PC 자료를 암호화해 업로드하는 중");
   document.dispatchEvent(new CustomEvent("cloud-connected"));
 }
 
@@ -469,10 +477,10 @@ export async function cloudSettingsDialog(projects) {
       el(
         "p.cl-lead",
         {},
-        `휴대폰에서는 ${serverUrl().replace(/^https:\/\//, "")} 을 열고 서버 키와 비밀번호를 넣으세요.`,
+        `휴대폰 열람 주소: ${serverUrl().replace(/^https:\/\//, "")} · 서버 키와 비밀번호 필요`,
       ),
       el("h3.cl-h", {}, "동기화 제외 프로젝트"),
-      el("p.cl-note", {}, "선택한 프로젝트의 질문·메시지·문서는 이 PC에만 둬요."),
+      el("p.cl-note", {}, "선택한 프로젝트의 질문·메시지·문서는 이 PC에만 저장됩니다."),
       el("div.cl-projects", {}, boxes),
     ]),
     buttons: [
@@ -502,7 +510,7 @@ export async function cloudSettingsDialog(projects) {
     localStorage.removeItem(FILES_KEY);
     keys = null;
     state.remote = { marks: [], devices: [] };
-    toast("이 PC 동기화를 해제했어요. 서버의 이 PC 목록도 삭제했어요");
+    toast("이 PC 동기화 해제 완료 · 서버의 이 PC 목록도 삭제됨");
     document.dispatchEvent(new CustomEvent("cloud-connected"));
   }
 }

@@ -139,7 +139,7 @@ function startTabDrag(event, doc, from) {
         else await moveToNewWindow(doc, from, true);
       }
     } catch (error) {
-      toast(`탭을 옮기지 못했어요 — ${error}`, { tone: "danger" });
+      toast(`탭 이동 실패 — ${error}`, { tone: "danger" });
     }
   };
 

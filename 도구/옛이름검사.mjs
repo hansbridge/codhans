@@ -21,7 +21,7 @@ const WORDY = new Set(["return", "typeof", "case", "do", "else", "in", "of", "ne
 function oldNames() {
   const text = fs.readFileSync(path.join(ROOT, "용어집.md"), "utf8");
   const section = text.split(/^## /m).find((part) => part.startsWith("바꾼 이름"));
-  if (!section) throw new Error("용어집.md에 「## 바꾼 이름」 표가 없어요");
+  if (!section) throw new Error("용어집.md에 「## 바꾼 이름」 표 없음");
   const names = [];
   for (const row of section.split(/\r?\n/).filter((line) => line.startsWith("|")).slice(2)) {
     const [now, old] = row.split("|").slice(1, 3);
@@ -161,7 +161,7 @@ for (const file of targets()) {
 }
 
 if (found.length) {
-  console.error(`옛 이름이 화면 글자에 ${found.length}곳 남아 있어요. 용어집.md의 화면 이름으로 바꿔 주세요.`);
+  console.error(`화면 글자에 남은 옛 이름 ${found.length}곳 — 용어집.md의 화면 이름으로 변경 필요`);
   console.error(found.join("\n"));
   process.exit(1);
 }

@@ -121,13 +121,13 @@ function unlockScreen(meta, message = "") {
   app.replaceChildren(
     el("section.unlock", {}, [
       el("h1", {}, "에이전트"),
-      el("p", {}, "PC에서 정한 암호화 비밀번호를 입력해 주세요. 이 휴대폰은 한 번 잠금 해제하면 기억해요."),
+      el("p", {}, "PC에서 설정한 암호화 비밀번호를 입력하면 잠금이 해제되고, 이 휴대폰에서는 다시 묻지 않습니다."),
       message ? el("p.warn", {}, message) : null,
       form,
       el(
         "button.textbutton",
         { type: "button", onclick: () => recoverScreen(meta) },
-        "비밀번호를 잊었어요 — 복구 키로 잠금 해제",
+        "비밀번호 분실 — 복구 키로 잠금 해제",
       ),
     ]),
   );
@@ -152,7 +152,7 @@ function recoverScreen(meta, message = "") {
   const submit = async (event) => {
     event.preventDefault();
     if (first.value.length < 8 || first.value !== second.value) {
-      return recoverScreen(meta, "새 비밀번호는 8자 이상, 두 칸이 같아야 해요");
+      return recoverScreen(meta, "새 비밀번호 8자 이상, 두 입력란 일치 필요");
     }
     try {
       const dk = await vault.unlockWithRecovery(meta, recovery.value);
@@ -163,7 +163,7 @@ function recoverScreen(meta, message = "") {
       });
       start();
     } catch {
-      recoverScreen(meta, "복구 키가 맞지 않아요");
+      recoverScreen(meta, "복구 키 불일치");
     }
   };
   app.replaceChildren(
@@ -172,11 +172,11 @@ function recoverScreen(meta, message = "") {
       el(
         "p",
         {},
-        "처음 설정할 때 받은 복구 키와 새 비밀번호를 입력해 주세요. 다른 기기도 새 비밀번호로 잠금 해제해요.",
+        "처음 설정할 때 받은 복구 키와 새 비밀번호를 입력합니다. 다른 기기에서도 새 비밀번호로 잠금을 해제합니다.",
       ),
       message ? el("p.warn", {}, message) : null,
       el("form", { onsubmit: submit }, [recovery, first, second, el("button", {}, "잠금 해제")]),
-      el("button.textbutton", { type: "button", onclick: () => unlockScreen(meta) }, "돌아가기"),
+      el("button.textbutton", { type: "button", onclick: () => unlockScreen(meta) }, "뒤로"),
     ]),
   );
 }
@@ -188,19 +188,19 @@ async function keep(dk) {
 }
 
 async function tryPassword(meta, password) {
-  app.replaceChildren(el("p.empty", {}, "잠금 해제하는 중…"));
+  app.replaceChildren(el("p.empty", {}, "잠금 해제 중…"));
   try {
     await keep(await vault.unlockWithPassword(meta, password));
     load();
   } catch {
-    unlockScreen(meta, "비밀번호가 맞지 않아요");
+    unlockScreen(meta, "비밀번호 불일치");
   }
 }
 
 /* ── 자료 ── */
 
 async function load() {
-  app.replaceChildren(el("p.empty", {}, "내려받는 중…"));
+  app.replaceChildren(el("p.empty", {}, "다운로드 중…"));
   try {
     const { items } = await call("/api/list");
     const devices = [];
@@ -224,7 +224,7 @@ async function load() {
       keys = null;
       return start();
     }
-    app.replaceChildren(el("p.empty", {}, "내려받지 못했어요. 잠시 뒤 다시 열어 주세요."));
+    app.replaceChildren(el("p.empty", {}, "다운로드 실패 · 잠시 후 다시 열기"));
   }
 }
 
@@ -257,7 +257,7 @@ document.addEventListener("visibilitychange", () => {
 
 async function openDoc(doc) {
   if (doc.link) return window.open(doc.path, "_blank");
-  if (!doc.file) return alert(`${doc.device}에만 있는 문서이고, 사본이 업로드되지 않았어요.`);
+  if (!doc.file) return alert(`${doc.device}에만 있는 문서 · 사본이 업로드되지 않음`);
   const bytes = await vault.openBytes(
     keys,
     await call(`/api/o/files/${doc.file}.bin`, { raw: true }),
@@ -274,7 +274,7 @@ async function openDoc(doc) {
     const url = URL.createObjectURL(
       new Blob([bytes], { type: ext === "pdf" ? "application/pdf" : "application/octet-stream" }),
     );
-    body = el("p.empty", {}, [el("a", { href: url, download: doc.name }, `${doc.name} 열기·받기`)]);
+    body = el("p.empty", {}, [el("a", { href: url, download: doc.name }, `${doc.name} 열기·다운로드`)]);
   }
   const viewer = el("section.viewer", {}, [
     el("header", {}, [el("strong", {}, doc.name), close]),
@@ -323,9 +323,9 @@ function questionItem(question) {
   item.append(
     el("div.ctx", {}, [
       el("b", {}, "진행 중이던 작업"),
-      plain(turn?.recap) || "남은 요약이 없어요",
+      plain(turn?.recap) || "요약 없음",
       el("b", {}, "직전 요청"),
-      last ? clip(cleanSaid(last.text), 300) : "메시지 기록이 없어요",
+      last ? clip(cleanSaid(last.text), 300) : "메시지 기록 없음",
       docs.length ? [el("b", {}, "수정한 문서"), ...docLinks(docs)] : null,
       related.length
         ? [
@@ -350,7 +350,7 @@ function questionItem(question) {
             render();
           },
         },
-        "답한 것으로 표시",
+        "답변 완료로 표시",
       ),
       el(
         "button",
@@ -410,7 +410,7 @@ function renderList() {
     const items = waiting()
       .filter((question) => matches(question.ask))
       .sort((a, b) => a.time.localeCompare(b.time));
-    rows = items.length ? items.map(questionItem) : [el("p.empty", {}, "기다리는 질문이 없어요")];
+    rows = items.length ? items.map(questionItem) : [el("p.empty", {}, "답변 대기 질문 없음")];
   } else if (tab === "new") {
     const items = activity().filter((item) =>
       matches(`${data.sessions[item.session]?.title} ${item.did}`),
@@ -418,7 +418,7 @@ function renderList() {
     rows = [
       el("p.lead", {}, [
         seenBase ? `마지막 확인 이후(${shortDate(seenBase)} ${clock(seenBase)}) ` : "지난 하루 ",
-        el("b", {}, `세션 ${items.length}곳`),
+        el("b", {}, `세션 ${items.length}개`),
       ]),
       ...items.map((item) =>
         el("div.it", {}, [
@@ -428,7 +428,7 @@ function renderList() {
             {},
             `${dayDiff(item.last) ? shortDate(item.last) + " " : ""}${clock(item.last)}`,
           ),
-          el("p.text", {}, item.did || "아직 마무리 요약이 없어요"),
+          el("p.text", {}, item.did || "마무리 요약 없음"),
           item.docs.length
             ? el("small", {}, [`문서 ${item.docs.length}개 — `, ...docLinks(item.docs)])
             : null,
@@ -442,7 +442,7 @@ function renderList() {
         "p.lead",
         {},
         query
-          ? [el("b", {}, `${found.length}번`), " 검색됨"]
+          ? [el("b", {}, `${found.length}건`), " 검색됨"]
           : `내가 한 말 ${found.length.toLocaleString()}건 · 최신순`,
       ),
       ...found
@@ -505,7 +505,7 @@ function highlight(text) {
 
 function render() {
   const counts = { questions: waiting().length, new: activity().length };
-  const find = el("input.find", { type: "search", placeholder: "찾기", value: query });
+  const find = el("input.find", { type: "search", placeholder: "검색", value: query });
   find.addEventListener("input", () => {
     query = find.value;
     limit = 60;
@@ -556,7 +556,7 @@ async function start() {
       el(
         "p.empty",
         {},
-        "아직 동기화된 기록이 없어요. 동기화를 켠 PC에서 코단스를 한 번 열면 기록이 여기에 표시돼요.",
+        "동기화된 기록이 없습니다. 동기화를 켠 PC에서 코단스를 한 번 실행하면 기록이 표시됩니다.",
       ),
     );
     return;

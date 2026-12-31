@@ -16,10 +16,10 @@ const EXCERPT_LINES = 6;
 
 export const SIGNALS = {
   mark: "사용자가 표시함",
-  deny: "같은 명령이 3번 이상 권한 거부됨",
-  elsewhere: "코단스에 없는 기능을 안내함",
-  diverge: "다른 앱과 대화 기록이 어긋나 다시 불러와 이어 감",
-  phoneWide: "휴대폰에서 보낸 메시지에 넓은 표·긴 코드로 응답함",
+  deny: "같은 명령의 권한 거부 3회 이상",
+  elsewhere: "코단스에 없는 기능 안내",
+  diverge: "다른 앱과 대화 기록이 달라 다시 불러옴",
+  phoneWide: "휴대폰 메시지에 넓은 표·긴 코드로 응답",
 };
 
 /* ── 이 PC 기록 ── */
@@ -100,11 +100,11 @@ export const noteDiverge = (chat) => record(base(chat, "diverge"));
 /* ── 「이상함」 표시 ── */
 
 export async function markOdd(chat, item) {
-  const input = el("input.field", { placeholder: "어떤 문제였는지 한 줄(선택)", maxLength: 200 });
+  const input = el("input.field", { placeholder: "문제 내용 한 줄(선택)", maxLength: 200 });
   const note = await dialog({
     title: "이 응답에 문제 표시",
     body: el("div.odd-mark", {}, [
-      el("p", {}, "이 PC에만 기록해요. 개발자에게 보낼지, 내 지침에 반영할지는 나중에 고를 수 있어요."),
+      el("p", {}, "이 PC에만 기록되며, 개발자에게 보내거나 내 지침에 반영하는 작업은 나중에 선택할 수 있습니다."),
       input,
     ]),
     buttons: [
@@ -114,7 +114,7 @@ export async function markOdd(chat, item) {
   });
   if (note === null) return;
   const saved = record({ ...base(chat, "mark", item), note });
-  toast("문제로 기록했어요", { action: () => openOdd(saved), actionLabel: "열기" });
+  toast("문제 기록 완료", { action: () => openOdd(saved), actionLabel: "열기" });
 }
 
 /* ── 보내기 ── */
@@ -148,10 +148,10 @@ async function send(item, withExcerpt) {
     .join("\n\n");
   const long = text.length > ISSUE_BODY_LIMIT;
   if (long) await navigator.clipboard.writeText(text);
-  const shown = long ? `${text.slice(0, ISSUE_BODY_LIMIT)}\n\n(나머지는 클립보드에 있어요 — 여기에 붙여 넣어 주세요)` : text;
+  const shown = long ? `${text.slice(0, ISSUE_BODY_LIMIT)}\n\n(나머지 내용은 클립보드에 복사됨 — 이 자리에 붙여넣기)` : text;
   const title = encodeURIComponent(`[문제] ${body.summary}`.slice(0, 120));
   openLink(`https://github.com/${ISSUE_REPO}/issues/new?title=${title}&body=${encodeURIComponent(shown)}`);
-  return "깃허브 새 이슈 화면을 브라우저로 열었어요 — 제출하면 개발자에게 전달돼요";
+  return "브라우저에서 깃허브 새 이슈 화면 열림 — 제출하면 개발자에게 전달됩니다";
 }
 
 async function sendPreview(item) {
@@ -177,7 +177,7 @@ async function sendPreview(item) {
     title: "개발자에게 보낼 내용",
     wide: true,
     body: el("div", {}, [
-      el("p", {}, "아래 내용으로 깃허브 새 이슈 화면을 열어요. 제출 전에 수정할 수 있어요. 깃허브 계정이 필요해요."),
+      el("p", {}, "아래 내용으로 깃허브 새 이슈 화면을 엽니다. 제출 전 수정할 수 있으며 깃허브 계정이 필요합니다."),
       preview,
       toggle,
     ]),
@@ -190,21 +190,21 @@ async function sendPreview(item) {
   try {
     toast(await send(item, withExcerpt));
   } catch (error) {
-    toast(`보내지 못했어요 — ${error.message || error}`, { tone: "error" });
+    toast(`전송 실패 — ${error.message || error}`, { tone: "error" });
   }
 }
 
 /* ── 내 지침 ── */
 
 async function draftGuide(item) {
-  toast("지침 한 줄 초안을 쓰는 중이에요…");
+  toast("지침 초안 작성 중…");
   let draft = "";
   try {
     draft = await invoke("agentchat_guide_draft", {
       text: `설명: ${item.note || SIGNALS[item.kind]}\n\n${item.excerpt}`,
     });
   } catch (error) {
-    toast(`초안을 쓰지 못했어요 — ${error}`, { tone: "error" });
+    toast(`초안 작성 실패 — ${error}`, { tone: "error" });
   }
   return openMyGuide(draft);
 }
@@ -245,7 +245,7 @@ export async function openMyGuide(addLine = "") {
   if (text === null) return;
   try {
     await invoke("agent_guide_save", { text });
-    toast("저장했어요 — 다음에 여는 대화부터 적용돼요");
+    toast("저장 완료 — 다음에 여는 대화부터 적용");
   } catch (error) {
     toast(String(error), { tone: "error" });
   }
@@ -265,7 +265,7 @@ export async function openOdd(item) {
     buttons: [
       { label: "개발자에게 보내기", value: "send", primary: true },
       { label: "내 지침에 반영", value: "guide" },
-      { label: "지우기", value: "forget", danger: true },
+      { label: "삭제", value: "forget", danger: true },
       { label: "닫기", value: null },
     ],
   });
@@ -277,7 +277,7 @@ export async function openOdd(item) {
 export async function openOddities() {
   const list = oddities();
   if (!list.length) {
-    toast("기록된 문제가 없어요 — 응답 옆 「문제 표시」를 누르거나 앱이 자동으로 감지하면 여기 모여요");
+    toast("기록된 문제 없음 — 응답 옆 「문제 표시」를 누르거나 앱이 자동으로 감지한 문제가 여기에 표시됩니다");
     return;
   }
   const rows = list.map((item) =>

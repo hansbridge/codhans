@@ -41,7 +41,7 @@ async function askPassword(name, wrong) {
     if (event.key === "Enter") field.closest(".dialog").querySelector(".main").click();
   });
   return dialog({
-    title: wrong ? "암호가 일치하지 않음" : "암호가 설정된 PDF",
+    title: wrong ? "암호 불일치" : "암호가 설정된 PDF",
     subject: name,
     body: field,
     buttons: [
@@ -195,7 +195,7 @@ export async function keepUnsaved(only = null) {
     try {
       await storeDraft(desk);
     } catch (error) {
-      const reason = `저장하지 않은 수정을 보관하지 못해 닫지 않음 — ${desk.doc.name}. 문서 저장 필요`;
+      const reason = `닫기 보류 — ${desk.doc.name}의 저장하지 않은 수정 보관 실패 · 문서 저장 필요`;
       toast(reason, { tone: "danger", duration: 8000 });
       throw error;
     }
@@ -262,7 +262,7 @@ function askFirstSave(doc) {
   const list = el("div.pe-ways", { role: "radiogroup", "aria-label": "저장 방식" }, options);
   return dialog({
     title: `${doc.name} 저장`,
-    body: el("div", {}, [list, el("p", {}, "이 문서는 다음부터 같은 방식으로 저장")]),
+    body: el("div", {}, [list, el("p", {}, "이 문서는 항상 같은 방식으로 저장")]),
     buttons: [
       { label: "저장", value: () => how, primary: true },
       { label: "취소", value: null },
@@ -282,7 +282,7 @@ const askConflict = (doc) =>
   dialog({
     title: "외부에서 변경된 파일",
     subject: doc.name,
-    body: "편집을 시작한 뒤 다른 프로그램이나 다른 사람이 이 파일을 변경함. 이 파일에 저장하면 그 내용은 원본 보관으로만 남음.",
+    body: "편집을 시작한 뒤 다른 프로그램이나 다른 사용자가 이 파일을 변경했습니다. 이 파일에 저장하면 변경된 내용은 원본 보관본에만 남습니다.",
     buttons: [
       { label: "새 파일로 저장", value: "new", primary: true },
       { label: "이 파일에 저장", value: "same", danger: true },
@@ -291,8 +291,8 @@ const askConflict = (doc) =>
   });
 
 const PROBLEMS = {
-  missing: "빠진 글자",
-  extra: "더 생긴 글자",
+  missing: "누락된 글자",
+  extra: "추가된 글자",
   look: "달라진 모양",
   pages: "달라진 쪽 수",
   outside: "쪽 밖으로 잘린 글자",
@@ -312,7 +312,7 @@ function tellProblems(doc, problems) {
     );
   // 저장본은 화면과 같고, 쪽 밖으로 나간 글자만 보이지 않는다
   const same = problems.every(({ kind }) => kind === "outside");
-  const more = problems.length > 6 ? el("p", {}, `그 밖에 ${problems.length - 6}곳`) : "";
+  const more = problems.length > 6 ? el("p", {}, `그 밖의 차이 ${problems.length - 6}곳`) : "";
   return dialog({
     title: same ? "쪽 밖으로 나간 글자" : "저장 전 확인에서 차이 발견",
     subject: doc.name,
@@ -321,8 +321,8 @@ function tellProblems(doc, problems) {
         "p",
         {},
         same
-          ? "저장하면 아래 글자가 잘려 보이지 않음."
-          : "저장할 내용이 화면과 달라 파일에 쓰지 않음.",
+          ? "저장하면 아래 글자가 잘려 표시되지 않습니다."
+          : "저장할 내용이 화면과 달라 파일 저장을 중단했습니다.",
       ),
       el("ul.pe-problems", {}, lines),
       more,
@@ -445,7 +445,7 @@ async function useOriginal(doc, id, at) {
   const choice = await dialog({
     title: `${when.format(at)} 원본`,
     subject: doc.name,
-    body: "되돌리면 이 파일이 원본 내용으로 바뀜. 지금 파일도 함께 보관하므로 다시 되돌릴 수 있음.",
+    body: "이 파일이 원본 내용으로 바뀝니다. 현재 파일도 함께 보관되어 다시 되돌릴 수 있습니다.",
     buttons: [
       { label: "원본 보기", value: "view", primary: true },
       { label: "되돌리기", value: "restore" },
@@ -465,7 +465,7 @@ async function viewOriginal(doc, id, at) {
     copies.set(path, doc.path);
     await openPath(path, { recent: false });
   } catch (error) {
-    toast(`원본을 열지 못함 — ${errorText(error)}`, { tone: "danger" });
+    toast(`원본 열기 실패 — ${errorText(error)}`, { tone: "danger" });
   }
 }
 
@@ -476,7 +476,7 @@ async function restoreOriginal(doc, id) {
     await writeBytes(doc.path, bytes);
     await reopen(doc);
   } catch (error) {
-    toast(`되돌리지 못함 — ${errorText(error)}`, { tone: "danger" });
+    toast(`되돌리기 실패 — ${errorText(error)}`, { tone: "danger" });
   }
 }
 
@@ -487,5 +487,5 @@ async function reopen(doc) {
   drop(desk);
   setDirty(doc, false);
   document.dispatchEvent(new CustomEvent("pdf-reopen", { detail: doc }));
-  toast(`원본으로 되돌림 — ${basename(doc.path)}`);
+  toast(`원본으로 되돌리기 완료 — ${basename(doc.path)}`);
 }

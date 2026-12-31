@@ -25,7 +25,7 @@ pub async fn github_request(
   binary: Option<bool>,
 ) -> Result<GithubReply, String> {
   if !ALLOWED.iter().any(|prefix| url.starts_with(prefix)) {
-    return Err("깃허브 주소가 아니에요".into());
+    return Err("깃허브 주소가 아님".into());
   }
   // 업데이트 확인과 같은 TLS 부품을 쓴다. 암호 엔진은 처음 한 번만 정한다
   if rustls::crypto::CryptoProvider::get_default().is_none() {
@@ -50,7 +50,7 @@ pub async fn github_request(
   let response = request
     .send()
     .await
-    .map_err(|error| format!("인터넷에 연결되지 않았어요 — {error}"))?;
+    .map_err(|error| format!("인터넷 연결 안 됨 — {error}"))?;
   let status = response.status().as_u16();
   let bytes = response.bytes().await.map_err(|error| error.to_string())?;
   let body = if binary.unwrap_or(false) {

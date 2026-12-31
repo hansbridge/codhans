@@ -39,6 +39,8 @@ async function keyHash(key) {
 
 export const serverUrl = () => testBase || settings.server?.url || "";
 export const hasServer = () => Boolean(serverUrl());
+/** 이 PC의 대화를 내보낼 수 있는가. 다른 PC를 보기만 하는 PC는 주소만 있고 키가 없다 */
+export const hasServerKey = () => Boolean(testBase || settings.server?.key);
 
 export async function serverKey() {
   if (cachedKey) return cachedKey;
@@ -80,7 +82,11 @@ function normalize(text) {
 }
 
 function field(label, input, hint = "") {
-  return el("label.cl-field", {}, [el("span", {}, label), input, hint ? el("small", {}, hint) : null]);
+  return el("label.cl-field", {}, [
+    el("span", {}, label),
+    input,
+    hint ? el("small", {}, hint) : null,
+  ]);
 }
 
 async function claim(url, otp) {
@@ -91,11 +97,6 @@ async function claim(url, otp) {
     body: JSON.stringify({ keyHash: await keyHash(key) }),
   });
   return { status: response.status, key };
-}
-
-async function check(url, key) {
-  const response = await fetch(`${url}/setup/info`, { headers: { "x-server-key": key } });
-  return response.status;
 }
 
 async function save(url, key) {
@@ -122,36 +123,75 @@ export function savePhoneServer(text) {
   return true;
 }
 
-/** 서버 주소를 넣어 연결한다. 처음 연결하는 서버면 키를 만들어 등록하고, 이미 등록된 서버면 키를 받는다 */
-export async function connectServerDialog() {
+/** 다른 PC에서 한 번에 붙여넣는 연결 정보: 서버 주소에 서버 키를 붙인 글 */
+const connectionInfo = (url, key) => `${url}/#key=${key}`;
+
+function parseConnection(text) {
+  const [address, key = ""] = text.trim().split("#key=");
+  return { url: normalize(address), key: key.trim() };
+}
+
+/** 서버가 누구의 것인지 묻는다: mine(키가 맞음) · claimed(다른 PC가 먼저 등록) · fresh(등록 전) */
+async function probe(url, key) {
+  const response = await fetch(`${url}/setup/info`, {
+    headers: key ? { "x-server-key": key } : {},
+  });
+  const body = await response.json().catch(() => null);
+  if (response.ok && body?.version) return "mine";
+  if (response.status !== 401 || typeof body?.claimed !== "boolean") return "other";
+  return body.claimed ? "claimed" : "fresh";
+}
+
+/**
+ * 서버 주소 하나만 받고, 서버 상태를 확인한 뒤 필요한 칸(서버 키 또는 OTP)만 더 보인다.
+ * 다른 PC에서 복사한 연결 정보를 붙여넣으면 바로 끝난다. lead: 이 자리에서 서버가 왜 필요한지 한 문장
+ */
+export async function connectServerDialog(
+  lead = "이 PC를 내 서버에 등록합니다. 등록한 뒤에는 휴대폰과 다른 PC가 서버를 거쳐 이 PC에 연결됩니다.",
+) {
   const address = el("input.field", {
     value: settings.server?.url || "",
     placeholder: "https://codhans-server.내계정.workers.dev",
     spellcheck: false,
   });
-  const keyInput = el("input.field", { type: "password", placeholder: "처음이면 비워 두세요", spellcheck: false });
+  const keyInput = el("input.field", { type: "password", spellcheck: false });
   const otp = el("input.field", { inputmode: "numeric", maxlength: 6, placeholder: "000000" });
-  let needOtp = false;
+  let need = "";
   let error = "";
+  let asked = "";
 
   for (;;) {
     const body = el("div.cl-body", {}, [
-      el(
-        "p.cl-lead",
-        {},
-        "원격 제어·휴대폰 알림·동기화는 내 Cloudflare 계정에 배포한 서버를 거쳐요. " +
-          "무료 계정이면 되고, 깃허브 레포 안내의 「Deploy to Cloudflare」 버튼 한 번으로 배포돼요.",
+      el("p.cl-lead", {}, lead),
+      field(
+        "서버 주소 또는 연결 정보",
+        address,
+        "서버를 배포한 뒤 표시된 주소를 입력합니다. 다른 PC를 이미 연결했으면 그 PC의 「다른 PC 추가」에서 복사한 연결 정보를 붙여넣습니다.",
       ),
-      el("p.cl-note", {}, [el("a", { href: SERVER_GUIDE, target: "_blank" }, "내 서버 배포 방법 보기")]),
-      field("서버 주소", address, "배포 뒤 Cloudflare 화면에 보이는 workers.dev 주소, 또는 연결한 내 도메인"),
-      field("서버 키", keyInput, "다른 PC에서 이미 연결했다면 그 PC의 「서버 키 보기」에서 복사해 넣어요"),
-      needOtp ? field("이 서버의 OTP 6자리", otp, "이 서버는 처음 연결할 때 OTP를 확인하도록 설정돼 있어요") : null,
+      need === "key"
+        ? field(
+            "서버 키",
+            keyInput,
+            "다른 PC에서 먼저 등록한 서버이므로 본인 서버인지 확인합니다. 등록한 PC의 「다른 PC 추가」에 표시된 키를 입력합니다.",
+          )
+        : null,
+      need === "otp"
+        ? field(
+            "OTP 6자리",
+            otp,
+            "첫 등록 때 OTP로 본인을 확인하도록 설정한 서버입니다. OTP 앱에 표시된 번호를 입력합니다.",
+          )
+        : null,
       error ? el("p.cl-error", {}, error) : null,
+      el("p.cl-note", {}, [
+        "서버가 없는 경우 ",
+        el("a", { href: SERVER_GUIDE, target: "_blank" }, "서버 배포 방법"),
+      ]),
     ]);
     body.addEventListener("keydown", (event) => {
       if (event.key === "Enter") body.closest(".dialog")?.querySelector(".primary")?.click();
     });
-    const ok = await dialog({
+    const answer = dialog({
       title: "내 서버 연결",
       body,
       buttons: [
@@ -159,73 +199,91 @@ export async function connectServerDialog() {
         { label: "연결", value: true, primary: true },
       ],
     });
-    if (!ok) return false;
+    ({ key: keyInput, otp })[need]?.focus();
+    if (!(await answer)) return false;
 
-    const url = normalize(address.value);
+    error = "";
+    const { url, key: pasted } = parseConnection(address.value);
     if (!url) {
-      error = "서버 주소를 확인해 주세요";
+      error = "서버 주소 확인 필요";
       continue;
     }
+    if (address.value !== asked) {
+      need = "";
+      keyInput.value = "";
+      otp.value = "";
+      asked = address.value;
+    }
     try {
-      const given = keyInput.value.trim();
-      if (given) {
-        const status = await check(url, given);
-        if (status === 200) {
-          await save(url, given);
-          toast("내 서버에 연결했어요");
-          return true;
-        }
-        error = status === 401 || status === 403 ? "서버 키가 맞지 않아요" : `서버 응답 ${status} — 주소를 확인해 주세요`;
-        continue;
-      }
-      const result = await claim(url, needOtp ? otp.value.trim() : "");
-      if (result.status === 200 || result.status === 201) {
-        await save(url, result.key);
-        await showServerKey(true);
+      const key = keyInput.value.trim() || pasted;
+      const state = await probe(url, key);
+      if (state === "mine") {
+        await save(url, key);
+        toast("내 서버 연결 완료");
         return true;
       }
-      if (result.status === 401 && !needOtp) {
-        needOtp = true;
-        error = "";
+      if (state === "other") {
+        error = "코단스 서버가 아닌 주소";
         continue;
       }
-      error =
-        result.status === 409
-          ? "이 서버는 이미 다른 키로 연결돼 있어요. 처음 연결한 PC의 「서버 키 보기」에서 키를 복사해 넣어 주세요"
-          : result.status === 401
-            ? "OTP 번호가 맞지 않아요"
-            : `서버 응답 ${result.status} — 코단스 서버가 맞는지 주소를 확인해 주세요`;
+      if (state === "claimed") {
+        error = key ? "서버 키 불일치" : "";
+        need = "key";
+        continue;
+      }
+      const result = await claim(url, need === "otp" ? otp.value.trim() : "");
+      if (result.status === 201) {
+        await save(url, result.key);
+        toast("내 서버 등록 완료");
+        return true;
+      }
+      if (result.status === 409) {
+        need = "key";
+        continue;
+      }
+      if (result.status === 401) {
+        error = need === "otp" ? "OTP 번호 불일치" : "";
+        need = "otp";
+        continue;
+      }
+      error = `서버 등록 실패 — 응답 ${result.status}`;
     } catch {
-      error = "서버에 닿지 못했어요. 주소와 인터넷 연결을 확인해 주세요";
+      error = "서버 연결 실패 · 주소와 인터넷 연결 확인 필요";
     }
   }
 }
 
-/** 다른 PC·휴대폰 보관함 화면에 넣을 서버 키 */
-export async function showServerKey(first = false) {
+/** 다른 PC를 같은 서버에 붙이는 데 쓰는 연결 정보와 서버 키 */
+export async function showServerKey() {
   const key = await serverKey();
   if (!key) return;
+  const copy = (text, done) => () => {
+    navigator.clipboard.writeText(text);
+    toast(done);
+  };
   await dialog({
-    title: first ? "내 서버에 연결했어요 — 서버 키" : "서버 키",
+    title: "다른 PC 추가",
     body: el("div.cl-body", {}, [
       el(
         "p.cl-lead",
         {},
-        "다른 PC를 같은 서버에 연결하거나 휴대폰에서 동기화 기록을 볼 때 이 키를 입력해요. " +
-          "이 키가 있으면 이 서버를 쓸 수 있으니 본인만 보관하세요.",
+        "다른 PC에서도 원격 제어를 사용하거나 PC 간 기록을 동기화하려면 그 PC를 같은 서버에 등록합니다. " +
+          "아래 연결 정보를 복사해 추가할 PC의 「원격 제어」 → 「내 서버 연결」에 붙여넣습니다.",
       ),
-      el("p.cl-recovery", {}, key),
+      field(
+        "서버 키",
+        el("p.cl-recovery", {}, key),
+        "서버의 주인을 확인하는 값으로, 연결 정보에 포함되어 있습니다. 키가 있으면 누구나 이 서버를 사용할 수 있으므로 외부에 공개하지 않아야 합니다.",
+      ),
     ]),
     buttons: [
       {
-        label: "복사",
+        label: "연결 정보 복사",
         primary: true,
-        value: () => {
-          navigator.clipboard.writeText(key);
-          toast("서버 키를 복사했어요");
-          return showServerKey(first);
-        },
+        keep: true,
+        value: copy(connectionInfo(serverUrl(), key), "연결 정보 복사 완료"),
       },
+      { label: "키만 복사", keep: true, value: copy(key, "서버 키 복사 완료") },
       { label: "닫기", value: null },
     ],
   });

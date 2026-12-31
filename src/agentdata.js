@@ -197,8 +197,8 @@ export function openDoc(doc, beforeOpen) {
   if (doc.link) return openUrl(doc.path);
   if (doc.device) return hooks.openRemote?.(doc);
   if (IS_ANDROID)
-    return toast("PC에 있는 문서라 휴대폰에서는 열지 못해요. 경로는 길게 눌러 복사해요");
-  if (!doc.exists) return toast("찾을 수 없는 문서예요. 삭제됐거나 옮겨졌어요");
+    return toast("PC에 저장된 문서이므로 휴대폰에서 열 수 없습니다. 길게 누르면 경로가 복사됩니다");
+  if (!doc.exists) return toast("찾을 수 없는 문서 · 삭제 또는 이동됨");
   if (doc.kind === "이미지") return showImages([doc]);
   beforeOpen?.();
   openPath(doc.path);
@@ -342,7 +342,7 @@ let loginFor = "";
 let loggingIn = false;
 
 function loginLine(retry, redraw) {
-  if (loggingIn) return el("p.doc-summary.busy", {}, "브라우저에서 Claude 로그인을 마쳐 주세요");
+  if (loggingIn) return el("p.doc-summary.busy", {}, "브라우저에서 Claude 로그인 필요");
   const login = async () => {
     loggingIn = true;
     redraw();
@@ -357,7 +357,7 @@ function loginLine(retry, redraw) {
     retry();
   };
   return el("p.doc-summary.login", {}, [
-    "Claude 로그인이 만료됐어요",
+    "Claude 로그인 만료",
     el("button.doc-summary-btn", { type: "button", onclick: login }, "로그인"),
   ]);
 }
@@ -369,7 +369,7 @@ export function summaryBlock(doc, events, last, redraw) {
   if (summaries[key]) {
     return el("p.doc-summary", {}, [el("b", {}, "AI 요약"), summaries[key]]);
   }
-  if (summarizing.has(key)) return el("p.doc-summary.busy", {}, "요약하는 중…");
+  if (summarizing.has(key)) return el("p.doc-summary.busy", {}, "요약 중…");
   const start = () => {
     summarizing.set(key, true);
     redraw();
@@ -377,7 +377,7 @@ export function summaryBlock(doc, events, last, redraw) {
       .then((text) => saveSummary(key, text))
       .catch((error) => {
         if (LOGIN_LOST.test(String(error))) loginFor = key;
-        else toast(`요약하지 못했어요 — ${error}`);
+        else toast(`요약 실패 — ${error}`);
       })
       .finally(() => {
         summarizing.delete(key);
@@ -389,7 +389,7 @@ export function summaryBlock(doc, events, last, redraw) {
     "button.doc-summary-btn",
     {
       type: "button",
-      title: "가장 작은 모델(Haiku)로 짧게 요약해요. 사용량이 조금 들어요",
+      title: "가장 작은 모델(Haiku)로 짧게 요약 · AI 사용량 일부 차감",
       onclick: start,
     },
     "AI로 한 줄 요약",

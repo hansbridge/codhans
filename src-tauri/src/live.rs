@@ -56,14 +56,14 @@ const SERVER_GIVE_UP: Duration = Duration::from_secs(120);
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const CREATE_SUSPENDED: u32 = 0x0000_0004;
 
-const LAUNCH_HELP: &str = r#"레포의 .claude/launch.json에 개발 서버를 적어 주세요. 작업실이 이것을 읽어 서버를 창 없이 켜 두고, 탭을 닫거나 작업실이 닫히면 꺼요. 서버를 따로 켜지 마세요.
+const LAUNCH_HELP: &str = r#"레포의 .claude/launch.json에 개발 서버를 등록해야 합니다. 작업실이 이 설정으로 서버를 창 없이 실행하고, 탭이나 작업실이 닫히면 종료합니다. 서버를 따로 실행하지 않습니다.
 {
   "version": "0.0.1",
   "configurations": [
     { "name": "dev", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5173 }
   ]
 }
-적은 뒤 live_view를 다시 불러 주세요(서버가 여럿이면 server에 이름)."#;
+등록한 뒤 live_view를 다시 호출합니다(서버가 여러 개면 server에 이름 지정)."#;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
   mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -129,7 +129,7 @@ fn read_launch(root: &Path) -> Result<Option<Vec<LaunchConfig>>, String> {
     return Ok(None);
   };
   let file: LaunchFile = serde_json::from_str(&text)
-    .map_err(|err| format!("{}을 읽지 못했어요: {err}\n\n{LAUNCH_HELP}", path.display()))?;
+    .map_err(|err| format!("{} 읽기 실패: {err}\n\n{LAUNCH_HELP}", path.display()))?;
   Ok(Some(file.configurations))
 }
 
@@ -149,12 +149,12 @@ pub fn plan(path: &Path, server: Option<&str>) -> Result<Plan, String> {
   };
 
   if let Some(name) = server {
-    let configs = configs.ok_or_else(|| format!("launch.json이 없어요.\n\n{LAUNCH_HELP}"))?;
+    let configs = configs.ok_or_else(|| format!("launch.json 없음.\n\n{LAUNCH_HELP}"))?;
     let names: Vec<String> = configs.iter().map(|config| config.name.clone()).collect();
     let config = configs
       .into_iter()
       .find(|config| config.name == name)
-      .ok_or_else(|| format!("launch.json에 「{name}」 서버가 없어요. 있는 것: {}", names.join(", ")))?;
+      .ok_or_else(|| format!("launch.json에 「{name}」 서버 없음. 등록된 서버: {}", names.join(", ")))?;
     plan.page = None;
     plan.server = Some(config);
     return Ok(plan);
@@ -169,7 +169,7 @@ pub fn plan(path: &Path, server: Option<&str>) -> Result<Plan, String> {
     Some(configs) if configs.len() > 1 => {
       let names: Vec<String> = configs.iter().map(|config| config.name.clone()).collect();
       plan.note = Some(format!(
-        "launch.json에 서버가 여럿이에요({}). 실행할 서버 이름을 server로 골라 live_view를 다시 불러 주세요.",
+        "launch.json에 서버가 여러 개 등록되어 있습니다({}). 실행할 서버 이름을 server로 지정해 live_view를 다시 호출합니다.",
         names.join(", ")
       ));
     }
@@ -264,10 +264,10 @@ pub fn watch(tab: u32, root: &Path) -> Result<(), String> {
   }
   let (sender, events) = mpsc::channel();
   let mut watcher =
-    notify::recommended_watcher(sender).map_err(|err| format!("레포 변경을 감지하지 못했어요: {err}"))?;
+    notify::recommended_watcher(sender).map_err(|err| format!("레포 변경 감지 실패: {err}"))?;
   watcher
     .watch(root, RecursiveMode::Recursive)
-    .map_err(|err| format!("레포 변경을 감지하지 못했어요: {err}"))?;
+    .map_err(|err| format!("레포 변경 감지 실패: {err}"))?;
 
   let cache = Arc::new(Mutex::new(Cache::default()));
   let (root_copy, cache_copy) = (root.to_path_buf(), cache.clone());
@@ -627,11 +627,11 @@ fn start(key: &str, tab: u32, root: &Path, config: &LaunchConfig) {
   match port {
     None => {
       server.view.state = "failed";
-      server.view.message = "launch.json에 port(포트 번호)가 없어요".into();
+      server.view.message = "launch.json에 port(포트 번호) 없음".into();
     }
     Some(port) if port_open(port) => {
       server.view.state = "outside";
-      server.view.message = "이미 실행 중이던 서버라 작업실이 종료하지 않아요".into();
+      server.view.message = "이미 실행 중이던 서버로 작업실에서 종료하지 않음".into();
     }
     Some(port) => match spawn(root, config) {
       Ok((child, job, log)) => {
@@ -684,7 +684,7 @@ fn spawn(root: &Path, config: &LaunchConfig) -> Result<(Child, isize, PathBuf), 
     .stderr(errors)
     .creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED)
     .spawn()
-    .map_err(|err| format!("서버를 켜지 못했어요: {err}"))?;
+    .map_err(|err| format!("서버 시작 실패: {err}"))?;
   let job = job::contain(&child);
   job::resume(&child);
   Ok((child, job, log))
@@ -716,14 +716,14 @@ fn monitor(key: &str, port: u16, log: &Path) {
       (_, Some(status)) => Some((
         "failed",
         format!(
-          "서버가 꺼졌어요(종료 코드 {}) — {}",
+          "서버 종료됨(종료 코드 {}) — {}",
           status.code().unwrap_or(-1),
           log_tail(log)
         ),
       )),
       ("starting", None) if port_open(port) => Some(("running", String::new())),
       ("starting", None) if started.elapsed() > SERVER_GIVE_UP => {
-        Some(("failed", format!("2분 안에 켜지지 않았어요 — {}", log_tail(log))))
+        Some(("failed", format!("2분 안에 시작되지 않음 — {}", log_tail(log))))
       }
       _ => None,
     };

@@ -76,14 +76,14 @@ export function lowInk(about) {
 
 /** 사람이 풀어야 이어지는 일. [이유, 이름, 푸는 방법] */
 const OBSTACLES = [
-  [/^media-(empty|needed)/, "용지 없음", "A4 용지를 채우면 이어서 인쇄됨."],
-  [/^media-jam/, "용지 걸림", "걸린 용지를 빼면 이어서 인쇄됨."],
-  [/^(cover|door|interlock)-open/, "덮개 열림", "덮개를 닫으면 이어서 인쇄됨."],
-  [/^toner-empty/, "토너 없음", "토너를 바꾸면 이어서 인쇄됨."],
-  [/^marker-supply-empty/, "잉크 없음", "잉크를 바꾸면 이어서 인쇄됨."],
-  [/^output-area-full/, "배출함 가득 참", "나온 용지를 꺼내면 이어서 인쇄됨."],
+  [/^media-(empty|needed)/, "용지 없음", "A4 용지를 보충하면 인쇄가 재개됩니다."],
+  [/^media-jam/, "용지 걸림", "걸린 용지를 제거하면 인쇄가 재개됩니다."],
+  [/^(cover|door|interlock)-open/, "덮개 열림", "덮개를 닫으면 인쇄가 재개됩니다."],
+  [/^toner-empty/, "토너 없음", "토너를 교체하면 인쇄가 재개됩니다."],
+  [/^marker-supply-empty/, "잉크 없음", "잉크를 교체하면 인쇄가 재개됩니다."],
+  [/^output-area-full/, "배출함 가득 참", "배출된 용지를 꺼내면 인쇄가 재개됩니다."],
   [/^offline/, "프린터 연결 안 됨", "프린터의 전원과 연결 확인 필요."],
-  [/^paused/, "프린터 일시 중지됨", "프린터의 일시 중지를 해제하면 이어서 인쇄됨."],
+  [/^paused/, "프린터 일시 중지됨", "프린터의 일시 중지를 해제하면 인쇄가 재개됩니다."],
   [/^other-error/, "프린터 확인 필요", "프린터 화면의 안내 확인 필요."],
 ];
 
@@ -133,7 +133,7 @@ export function saveChoice(printer, { color, duplex }) {
 /* ── 목록 ── */
 
 const CHECKING = { tone: "idle", text: "상태 확인 중" };
-const UNKNOWN = { tone: "idle", text: "상태 확인 안 됨" };
+const UNKNOWN = { tone: "idle", text: "상태 확인 불가" };
 const SILENT = { tone: "bad", text: "연결 안 됨" };
 const UNSUPPORTED = { tone: "bad", text: "직접 전송 미지원 기종" };
 

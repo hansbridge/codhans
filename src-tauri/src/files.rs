@@ -91,7 +91,7 @@ pub(crate) fn decode(bytes: &[u8], forced: Option<&str>) -> Result<(String, &'st
 
   let head = &bytes[..bytes.len().min(8000)];
   if head.contains(&0) {
-    return Err("텍스트 파일이 아니라서 열 수 없어요".into());
+    return Err("텍스트 파일이 아니어서 열 수 없음".into());
   }
 
   match std::str::from_utf8(bytes) {
@@ -125,7 +125,7 @@ fn encode(text: &str, encoding: &str) -> Result<Vec<u8>, String> {
     "EUC-KR" => {
       let (bytes, _, unmappable) = EUC_KR.encode(text);
       if unmappable {
-        return Err("EUC-KR로 저장할 수 없는 글자가 있어요. 인코딩을 UTF-8로 바꿔 저장하세요".into());
+        return Err("EUC-KR로 저장할 수 없는 글자 포함 · 인코딩을 UTF-8로 변경 후 저장 필요".into());
       }
       bytes.into_owned()
     }
@@ -143,7 +143,7 @@ pub fn read_file_bytes(path: PathBuf) -> Result<tauri::ipc::Response, String> {
 pub fn read_text(path: String, encoding: Option<String>) -> Result<TextFile, String> {
   let meta = fs::metadata(&path).map_err(to_err)?;
   if meta.len() > 50 * 1024 * 1024 {
-    return Err("50MB가 넘는 파일은 열지 않아요".into());
+    return Err("50MB를 초과하는 파일은 열 수 없음".into());
   }
 
   let bytes = fs::read(&path).map_err(to_err)?;
@@ -440,7 +440,7 @@ pub fn create_dir(path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn rename_path(from: String, to: String) -> Result<(), String> {
   if Path::new(&to).exists() {
-    return Err("같은 이름이 이미 있어요".into());
+    return Err("같은 이름이 이미 있음".into());
   }
   fs::rename(&from, &to).map_err(to_err)
 }

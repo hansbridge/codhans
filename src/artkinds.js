@@ -106,7 +106,7 @@ function svgView(source) {
   const url = URL.createObjectURL(new Blob([named], { type: "image/svg+xml" }));
   const image = el("img.art-image", { alt: "SVG 미리보기" });
   image.onload = () => URL.revokeObjectURL(url);
-  image.onerror = () => image.replaceWith(broken("SVG를 그리지 못했어요 — 「코드」로 확인하세요"));
+  image.onerror = () => image.replaceWith(broken("SVG 표시 실패 — 「코드」에서 원문 확인"));
   image.src = url;
   return image;
 }
@@ -118,7 +118,7 @@ function mermaidView(source) {
   const draw = async () => {
     await drawMermaid(node, isDark() ? "dark" : "default");
     if (!node.querySelector("svg") || node.querySelector(".error-icon")) {
-      node.replaceChildren(broken("다이어그램 문법을 읽지 못했어요 — 「코드」로 확인하세요"));
+      node.replaceChildren(broken("다이어그램 문법 오류 — 「코드」에서 원문 확인"));
     }
   };
   // 화면에 붙은 뒤에 그려야 글자 너비가 맞는다

@@ -130,7 +130,7 @@ function passToParent(open, text) {
   const link = sideLinkOf(open.key);
   if (!link) return;
   passTo(link.parent, quoteFile(`사이드세션 「${titleOf(open.key)}」의 답변`, text));
-  toast("본세션 입력창에 붙였어요", {
+  toast("본세션 입력창에 추가 완료", {
     actionLabel: "본세션 열기",
     action: () => select(link.parent),
   });
@@ -161,7 +161,7 @@ function notices(open) {
   const done = open.sideDone || [];
   if (!held && !done.length) return null;
   const heldLine = el("p.cv-held", {}, [
-    `${held}에도 열려 있어요. 여기서 보낸 메시지는 그 앱에서 세션을 다시 열어야 보여요. `,
+    `이 세션은 ${held}에도 열려 있습니다. 여기서 보낸 메시지는 해당 앱에서 세션을 다시 열어야 표시됩니다. `,
     el("button.cv-held-fork", { type: "button", onclick: () => fork(open) }, "포크해서 쓰기"),
   ]);
   const lines = sideLines(open, {
@@ -183,7 +183,7 @@ const passButton = (open, item) =>
     "button.cv-tool",
     {
       type: "button",
-      title: "이 답변을 본세션 입력창에 붙입니다",
+      title: "이 답변을 본세션 입력창에 추가",
       onclick: () => passToParent(open, item.text),
     },
     [icon("send"), "본세션에 전달"],
@@ -194,8 +194,7 @@ const oddButton = (open, item) =>
     "button.cv-tool.cv-odd",
     {
       type: "button",
-      title:
-        "이 응답에 문제가 있으면 표시해 두세요 — 내 지침에 반영하거나 개발자에게 보낼 수 있어요",
+      title: "응답의 문제 표시 — 내 지침에 반영하거나 개발자에게 전송 가능",
       onclick: () => markOdd(open, item),
     },
     [icon("alert"), "문제 표시"],
@@ -214,13 +213,13 @@ function boardHead(open) {
     iconButton("fileText", "이 세션이 만든 문서 보기", () => hooks.showSession(key)),
     iconButton("branch", "사이드세션 만들기", () => newSide(open)),
     iconButton("pencil", "이름 바꾸기", () => rename(key)),
-    iconButton("hide", "목록에서 숨기기 — 기록은 남아요", () => hide(key)),
+    iconButton("hide", "목록에서 숨기기 — 기록 유지", () => hide(key)),
     open.status === "closed"
       ? null
-      : iconButton("power", "세션 종료 — 기록은 남아 다시 열면 이어져요", () => chat.close(open)),
+      : iconButton("power", "세션 종료 — 기록 유지, 다시 열면 이어서 진행", () => chat.close(open)),
     iconButton("window", "새 창으로 이동", () => toWindow(key)),
     board.keys().length > 1
-      ? iconButton("close", "이 칸 닫기 — 대화는 그대로예요", () => board.close(key))
+      ? iconButton("close", "이 패널 닫기 — 대화 유지", () => board.close(key))
       : null,
   ];
 }
@@ -251,7 +250,7 @@ export const sideView = () =>
     about: aboutChat,
     head: ({ key }) => [
       iconButton("external", "「세션」 화면에서 보기", () => side.toSessions(key)),
-      iconButton("close", "사이드 패널 닫기 — 대화는 그대로예요", () => side.open("")),
+      iconButton("close", "사이드 패널 닫기 — 대화 유지", () => side.open("")),
     ],
     notice: notices,
     leaving: leaveWith,
@@ -269,11 +268,7 @@ const board = createBoard({
     load: () => settings.chatBoard,
     save: (columns) => setSetting("chatBoard", columns),
   },
-  empty: el(
-    "div.cv-empty",
-    {},
-    el("p", {}, "왼쪽에서 세션을 고르면 여기서 바로 대화를 이어 가요."),
-  ),
+  empty: el("div.cv-empty", {}, el("p", {}, "왼쪽 목록에서 세션을 선택하면 대화가 표시됩니다.")),
   opened(key) {
     const open = openOf(key);
     chat.markRead(open);
@@ -334,7 +329,7 @@ const rightBar = createWidthBar({
   host: root,
   name: "ss-right",
   side: "right",
-  label: "만든 것",
+  label: "산출물",
   fallback: 280,
   min: 220,
   max: () => root.clientWidth / 2 || 560,
@@ -363,7 +358,7 @@ async function toWindow(key, atCursor = false) {
   if (showElsewhere(key)) return;
   saveDrafts();
   await openInWindow(key, atCursor).catch((error) =>
-    toast(`새 창을 열지 못했어요 — ${error}`, { tone: "danger" }),
+    toast(`새 창 열기 실패 — ${error}`, { tone: "danger" }),
   );
 }
 
@@ -400,8 +395,8 @@ function newChatMenu(anchor) {
 }
 
 const NO_TOOL = {
-  claude: "Claude Code를 찾지 못했어요 — Claude 앱을 설치하고 Code 탭을 한 번 열면 돼요",
-  codex: "Codex를 찾지 못했어요 — Codex 앱을 설치하면 돼요",
+  claude: "Claude Code 없음 — Claude 앱 설치 후 Code 탭을 한 번 열면 사용 가능",
+  codex: "Codex 없음 — Codex 앱을 설치하면 사용 가능",
 };
 
 async function newChat(agent) {
@@ -411,7 +406,7 @@ async function newChat(agent) {
     found.testFolder ||
     (await pickFolder({
       directory: true,
-      title: "대화할 폴더 고르기 — 에이전트가 이 폴더에서 일해요",
+      title: "대화할 폴더 선택 — 에이전트의 작업 폴더",
       defaultPath: settings.agentLastCwd || undefined,
     }));
   if (!folder) return;
@@ -423,7 +418,7 @@ const fork = (open) => select(chat.forkChat(open).key);
 
 async function rename(key) {
   const title = titleOf(key);
-  const next = await promptDialog("세션 이름 바꾸기", title, "새 이름", "바꾸기");
+  const next = await promptDialog("세션 이름 바꾸기", title, "새 이름", "변경");
   if (next === null || next === undefined) return;
   setTitle(key, next);
   rerender();
@@ -433,7 +428,7 @@ function hide(key) {
   setHidden(key, true);
   if (board.has(key)) board.close(key);
   rerender();
-  toast("목록에서 숨겼어요", {
+  toast("목록에서 숨김 완료", {
     actionLabel: "실행 취소",
     action: () => {
       setHidden(key, false);

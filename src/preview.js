@@ -64,9 +64,9 @@ const folderButton = (doc) =>
 
 /** 미리보기 서버를 거치지 않는 문서: 따로 둔 이미지·CSS는 못 불러온다 */
 function frameNote(doc) {
-  if (!doc.path) return "저장 전 문서 — 이미지·CSS 상대 경로는 저장 뒤에 보여요";
-  if (isGithub(doc.path)) return "깃허브 · 읽기 전용 — 외부 이미지·CSS는 표시되지 않아요";
-  return "이미지·CSS는 폴더째 열어야 보여요";
+  if (!doc.path) return "저장 전 문서 — 이미지·CSS 상대 경로는 저장 후 표시";
+  if (isGithub(doc.path)) return "깃허브 · 읽기 전용 — 외부 이미지·CSS 표시 안 됨";
+  return "이미지·CSS를 표시하려면 폴더 열기 필요";
 }
 
 /** 휴대폰 미리보기 주소의 앞부분은 켤 때마다 바뀌는 열쇠라 파일 이름만 보인다 */
@@ -206,7 +206,7 @@ export function createPreview({ docArea, pane, modesHost, view, spot = null }) {
     if (!missing) return;
     body.prepend(
       el("div.folder-hint", {}, [
-        el("span", {}, "문서에 딸린 이미지는 폴더째 열어야 보여요"),
+        el("span", {}, "문서에 포함된 이미지를 표시하려면 폴더 열기 필요"),
         folderButton(current()),
       ]),
     );
@@ -324,7 +324,7 @@ export function createPreview({ docArea, pane, modesHost, view, spot = null }) {
       .catch(() => null);
     const kind = target && (await api.pathKind(target).catch(() => null));
     if (kind === "file") host.open(target, spot);
-    else toast("링크한 파일을 찾을 수 없어요");
+    else toast("링크된 파일 없음");
   }
 
   function onMarkdownDoubleClick(event) {
@@ -490,7 +490,7 @@ export function createPreview({ docArea, pane, modesHost, view, spot = null }) {
   function goToSource(path) {
     if (current()?.kind !== "html" || modeOf(current()) !== "split") return;
     const position = sourceOf(view.state, path);
-    if (position === null) toast("원문에서 해당 태그를 찾을 수 없어요");
+    if (position === null) toast("원문에서 해당 태그를 찾을 수 없음");
     else goToLine(view.state.doc.lineAt(position).number, view);
   }
 
@@ -1053,7 +1053,7 @@ export function createPreview({ docArea, pane, modesHost, view, spot = null }) {
         el(
           "p.preview-empty",
           {},
-          `${isViewOnly(doc) ? "문서를 열지" : "미리보기를 만들지"} 못했어요 — ${errorText(error)}`,
+          `${isViewOnly(doc) ? "문서 열기" : "미리보기 생성"} 실패 — ${errorText(error)}`,
         ),
       );
     }

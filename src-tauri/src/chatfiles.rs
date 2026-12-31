@@ -63,7 +63,7 @@ pub fn chat_attach_save(app: AppHandle, request: ipc::Request<'_>) -> Result<Str
   let name = request.headers().get("x-name").and_then(|value| value.to_str().ok());
   let name = crate::preview::percent_decode(name.unwrap_or("이미지.png"));
   let ipc::InvokeBody::Raw(bytes) = request.body() else {
-    return Err("이미지를 받지 못했어요".into());
+    return Err("이미지를 받지 못함".into());
   };
   let path = free_path(&folder(&app, DRAFT.0)?, &name);
   fs::write(&path, bytes).map_err(to_err)?;

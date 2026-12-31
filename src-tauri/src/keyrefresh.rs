@@ -55,7 +55,7 @@ pub fn kick(id: String) {
 
 /// 명령에 넣기 전: 구글 액세스 토큰이 없거나 2분 안에 끝나면 지금 받는다
 pub fn ensure(id: &str) -> Result<(), String> {
-  let item = keyvault::get(id).ok_or("보관함에 없는 항목이에요")?;
+  let item = keyvault::get(id).ok_or("보관함에 없는 항목")?;
   if item.kind == "google" && item.refresh.until <= keyvault::now_ms() + 2 * MINUTE {
     refresh(id)?;
   }
@@ -70,7 +70,7 @@ struct Token {
 
 pub fn refresh(id: &str) -> Result<(), String> {
   let _busy = BUSY.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-  let item = keyvault::get(id).ok_or("보관함에 없는 항목이에요")?;
+  let item = keyvault::get(id).ok_or("보관함에 없는 항목")?;
   let secret = keyvault::unseal(&item)?;
   let result = match item.kind.as_str() {
     "google" => google(&secret),
@@ -126,7 +126,7 @@ fn google(secret: &Secret) -> Result<Token, String> {
     ("grant_type", "refresh_token"),
   ]);
   let (status, answer) = call(&url, Some(body))?;
-  token(status, &answer).map_err(|reason| format!("구글이 새 토큰을 발급하지 않았어요 — {reason}"))
+  token(status, &answer).map_err(|reason| format!("구글 토큰 갱신 실패 — {reason}"))
 }
 
 fn meta(secret: &Secret) -> Result<Token, String> {
@@ -138,7 +138,7 @@ fn meta(secret: &Secret) -> Result<Token, String> {
     ("fb_exchange_token", value(secret, "token")),
   ]);
   let (status, answer) = call(&format!("{base}?{query}"), None)?;
-  token(status, &answer).map_err(|reason| format!("메타가 새 장기 토큰을 발급하지 않았어요 — {reason}"))
+  token(status, &answer).map_err(|reason| format!("메타 장기 토큰 갱신 실패 — {reason}"))
 }
 
 fn token(status: u16, answer: &Value) -> Result<Token, String> {
@@ -204,7 +204,7 @@ pub(crate) fn call(url: &str, body: Option<String>) -> Result<(u16, Value), Stri
       .send()
       .await
       // 오류 글에 주소(메타는 주소에 비밀이 든다)를 싣지 않는다
-      .map_err(|err| format!("인터넷에 연결되지 않았어요 — {}", err.without_url()))?;
+      .map_err(|err| format!("인터넷 연결 안 됨 — {}", err.without_url()))?;
     let status = response.status().as_u16();
     let text = response
       .text()

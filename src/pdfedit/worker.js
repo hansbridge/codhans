@@ -50,7 +50,7 @@ async function preparePicture(input) {
     bitmap.close();
     return { width, height, rgba: context.getImageData(0, 0, width, height).data };
   } catch {
-    throw new PdfEditError("image", "읽을 수 없는 이미지입니다");
+    throw new PdfEditError("image", "지원하지 않는 이미지");
   }
 }
 
@@ -125,7 +125,7 @@ self.onmessage = ({ data }) => {
     const at = waiting.findIndex((task) => task.id === data.cancel);
     if (at < 0) return;
     waiting.splice(at, 1);
-    post({ id: data.cancel, error: { code: "aborted", message: "취소했습니다" } });
+    post({ id: data.cancel, error: { code: "aborted", message: "취소됨" } });
   } else {
     waiting.push(data);
     if (!running) run();

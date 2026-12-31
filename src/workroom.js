@@ -20,7 +20,7 @@ let state = { tabs: [], agents: [], requests: [], active: null, hand: false, que
 
 const address = el("input.wr-address", {
   spellcheck: false,
-  placeholder: "주소를 넣고 Enter",
+  placeholder: "주소 입력 후 Enter",
   onfocus: (event) => event.target.select(),
   onkeydown: onAddressKey,
 });
@@ -141,10 +141,10 @@ function renderAgents() {
     agents.length
       ? el("div.wr-agents", {}, agents)
       : el("div.wr-empty", {}, [
-          el("p", {}, "아직 연결된 에이전트가 없어요. MCP로 연결하면 에이전트가 이 창의 브라우저를 써요."),
+          el("p", {}, "연결된 에이전트가 없습니다. MCP로 연결하면 에이전트가 이 창의 브라우저를 사용할 수 있습니다."),
           el("button.btn", { type: "button", onclick: () => invoke("workroom_show_links") }, "MCP 연결"),
         ]),
-    el("h2.wr-head.rule", {}, "보는 중"),
+    el("h2.wr-head.rule", {}, "열린 탭"),
     el("div.wr-watching", {}, watching),
   );
 }
@@ -165,7 +165,7 @@ function renderTabs() {
           "button.wr-tab-pin",
           {
             type: "button",
-            title: tab.pinned ? "고정 풀기" : "고정 — 에이전트가 연결을 끊어도 남겨 둠",
+            title: tab.pinned ? "고정 해제" : "고정 — 에이전트가 연결을 해제해도 탭 유지",
             onclick: (event) => {
               event.stopPropagation();
               run("workroom_pin", { id: tab.id, pinned: !tab.pinned });
@@ -243,7 +243,7 @@ const button = (label, command, args, primary = false) =>
 
 function loginCard(item) {
   const fills = item.started
-    ? (item.fills || []).map((fill) => button(`보관함에서 채우기 — ${fill.title}`, "vault_fill", { id: fill.id }))
+    ? (item.fills || []).map((fill) => button(`보관함에서 자동 입력 — ${fill.title}`, "vault_fill", { id: fill.id }))
     : [];
   const actions = item.started
     ? [button("로그인 완료 — 에이전트 재개", "workroom_hand", { on: false }, true), ...fills]
@@ -252,10 +252,10 @@ function loginCard(item) {
         button("무시", "workroom_dismiss", { id: item.id }),
       ];
   return card(
-    `로그인이 필요해요 — ${item.site}`,
+    `로그인 필요 — ${item.site}`,
     item.agent,
     item.at,
-    "로그인하는 동안 에이전트는 일시 중지돼요",
+    "로그인하는 동안 에이전트가 일시 중지됩니다",
     item.reason,
     actions,
   );
@@ -264,10 +264,10 @@ function loginCard(item) {
 /** 키 요청 — 값은 여기서 받지 않는다. 편집기 창의 입력 창으로 */
 function keyCard(item) {
   return card(
-    `키가 필요해요 — ${item.title}`,
+    `키 필요 — ${item.title}`,
     item.agent,
     item.at,
-    "값은 편집기 창의 입력 창에서 입력해요",
+    "편집기 창의 입력 창에서 값 입력",
     item.why,
     [
       button("입력 창 열기", "vault_ask_show", { id: item.id }, true),
@@ -279,11 +279,11 @@ function keyCard(item) {
 /** 키 값을 찍을 수 있는 명령 — 허락하면 돌리고 출력은 가려서 돌려준다 */
 function runCard(item) {
   return card(
-    "키 값이 출력될 수 있는 명령이에요",
+    "키 값이 출력될 수 있는 명령",
     item.agent,
     item.at,
     `사용 키 ${item.keys.join(", ")}`,
-    `${item.reason} — 허용하면 실행하고, 출력에 나온 값은 ••••로 가려서 전달해요`,
+    `${item.reason} — 허용하면 명령을 실행하고, 출력에 포함된 값은 ••••로 가려서 전달합니다`,
     [
       button("허용하고 실행", "vault_run_decide", { id: item.id, allow: true }, true),
       button("거부", "vault_run_decide", { id: item.id, allow: false }),
@@ -294,10 +294,10 @@ function runCard(item) {
 
 function tokenCard(item) {
   return card(
-    `토큰을 새로 받지 못했어요 — ${item.title}`,
+    `토큰 갱신 실패 — ${item.title}`,
     null,
     item.at,
-    "보관함에서 다시 연결해 주세요",
+    "보관함에서 다시 연결 필요",
     item.message,
     [button("보관함 열기", "vault_open", {}, true), button("무시", "vault_dismiss", { id: item.id })],
   );
@@ -317,7 +317,7 @@ function renderTurn() {
     el(
       "p.wr-turn-sub",
       {},
-      pending.length ? "에이전트가 기다리는 일이에요" : "기다리는 일이 없어요",
+      pending.length ? "에이전트가 응답을 기다리는 항목" : "응답 대기 항목 없음",
     ),
     ...pending.map(renderRequest),
   );
@@ -339,7 +339,7 @@ function renderFoot() {
   const recent = controlling();
   footRecent = recent;
   const hand = state.hand
-    ? `직접 제어 모드 켜짐 · 에이전트 명령 ${state.queued}개 대기 중 · F8로 끄기`
+    ? `직접 제어 모드 켜짐 · 에이전트 명령 ${state.queued}개 대기 중 · 해제 F8`
     : "직접 제어 모드 F8";
 
   setChildren(
@@ -348,7 +348,7 @@ function renderFoot() {
       "span",
       {},
       recent
-        ? [`${agentName(last.agent)}가 제어 중 · 마지막 동작 `, ago(last.at)]
+        ? [`제어 중: ${agentName(last.agent)} · 마지막 동작 `, ago(last.at)]
         : "제어 중인 에이전트 없음",
     ),
     el("span", {}, `오늘 연 사이트 ${state.sitesToday || 0}곳`),
@@ -357,7 +357,7 @@ function renderFoot() {
       `button.wr-hand${state.hand ? ".on" : ""}`,
       {
         type: "button",
-        title: "에이전트 제어를 잠시 멈추고 이 창을 직접 써요. 끄면 쌓인 명령이 차례로 실행돼요.",
+        title: "에이전트 제어를 일시 중지하고 이 창을 직접 조작합니다. 끄면 대기 중인 명령이 차례로 실행됩니다.",
         onclick: toggleHand,
       },
       hand,

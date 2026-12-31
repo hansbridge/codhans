@@ -5,21 +5,21 @@ import { agentName, timeAgo } from "./agentnames.js";
 import { dialog, el, setChildren, toast } from "./ui.js";
 
 const INSTALL_HINT = {
-  claude: "Claude 앱을 설치하고 Code 탭을 한 번 열면 돼요",
-  codex: "Codex 앱을 설치하면 돼요",
+  claude: "Claude 앱 설치 후 Code 탭을 한 번 열면 사용 가능",
+  codex: "Codex 앱을 설치하면 사용 가능",
 };
 
 function toolStatus(link) {
   if (link.error) return el("span.link-status.bad", {}, link.error);
   if (link.state === "linked") {
     const used = link.lastUsed
-      ? ` · ${timeAgo(link.lastUsed)}에 작업실을 썼어요`
-      : " · 새로 여는 세션부터 써요";
+      ? ` · 작업실 사용 ${timeAgo(link.lastUsed)}`
+      : " · 새로 여는 세션부터 사용 가능";
     return el("span.link-status.on", {}, `작업실 MCP 연결됨${used}`);
   }
   if (link.state === "partial")
-    return el("span.link-status", {}, "작업실 MCP 일부만 연결됨 — 다시 연결하면 맞춰져요");
-  return el("span.link-status", {}, link.found ? "작업실 MCP 연결 안 됨" : "이 PC에서 못 찾음");
+    return el("span.link-status", {}, "작업실 MCP 일부만 연결됨 · 다시 연결 필요");
+  return el("span.link-status", {}, link.found ? "작업실 MCP 연결 안 됨" : "이 PC에 설치되지 않음");
 }
 
 /** 대화는 작업실 도구 연결과 따로 — 이 PC에서 실행 파일을 찾았는지로 된다 */
@@ -30,7 +30,7 @@ function chatStatus(link, exe) {
   return el(
     "span.link-status.on",
     { title: exe },
-    `채팅 가능 — ${inApp ? "데스크톱 앱 내장 버전" : "별도 설치 버전"}을 사용해요`,
+    `채팅 가능 — ${inApp ? "데스크톱 앱 내장 버전" : "별도 설치 버전"} 사용`,
   );
 }
 
@@ -45,15 +45,15 @@ function preview(link) {
       "p.link-preview-head",
       {},
       replaced
-        ? "연결을 누르면 이렇게 바뀌어요 — 이전 항목을 현재 버전으로, 다른 설정은 그대로"
-        : "연결을 누르면 이렇게 바뀌어요 — 두 항목 추가, 다른 설정은 그대로",
+        ? "연결 시 변경 내용 — 이전 항목을 현재 버전으로 교체, 다른 설정은 유지"
+        : "연결 시 변경 내용 — 두 항목 추가, 다른 설정은 유지",
     ),
     el(
       "pre.link-lines",
       {},
       link.changes.map((line) => el(line.startsWith("-") ? "del" : "ins", {}, line)),
     ),
-    el("p.link-note", {}, "변경 전 설정은 백업해요 · 「실행 취소」 한 번이면 원래대로"),
+    el("p.link-note", {}, "변경 전 설정 자동 백업 · 「실행 취소」로 복원 가능"),
   ]);
 }
 
@@ -64,7 +64,7 @@ export async function showAgentLinks() {
   const unlink = async (link) => {
     try {
       await invoke("agent_unlink", { id: link.id });
-      toast(`${link.name} 연결을 해제했어요 — 연결 전 설정으로 복원했어요`);
+      toast(`${link.name} 연결 해제 완료 — 연결 전 설정으로 복원됨`);
     } catch (error) {
       toast(String(error), { tone: "danger" });
     }
@@ -74,7 +74,7 @@ export async function showAgentLinks() {
   const linkUp = async (link) => {
     try {
       await invoke("agent_link", { id: link.id });
-      toast(`${link.name}에 연결했어요 — 새로 여는 세션부터 작업실을 써요`, {
+      toast(`${link.name} 연결 완료 — 새로 여는 세션부터 작업실 사용 가능`, {
         actionLabel: "실행 취소",
         action: () => unlink(link),
         duration: 10000,
@@ -87,7 +87,7 @@ export async function showAgentLinks() {
 
   const copySnippet = async () => {
     await navigator.clipboard.writeText(await invoke("agent_link_snippet"));
-    toast("설정을 복사했어요 — 그 도구의 MCP 설정(mcpServers)에 붙여 넣으세요");
+    toast("설정 복사 완료 — 사용할 도구의 MCP 설정(mcpServers)에 붙여넣기");
   };
 
   const row = (link, tools) => {
@@ -101,7 +101,7 @@ export async function showAgentLinks() {
     return el("section.link-row", {}, [
       el("div.link-name", {}, [
         el("strong", {}, link.name),
-        el("span", {}, `${link.found ? "찾음" : "못 찾음"} · 사용자 설정 ${link.file}`),
+        el("span", {}, `${link.found ? "설치됨" : "설치 안 됨"} · 사용자 설정 ${link.file}`),
       ]),
       statusOf(link, tools[link.id]),
       el("div.link-action", {}, button),
@@ -115,7 +115,7 @@ export async function showAgentLinks() {
     return el("section.link-row", {}, [
       el("div.link-name", {}, [
         el("strong", {}, "연결 확인"),
-        el("span", {}, "에이전트에게 「작업실 연결 확인해 줘」라고 말해 보세요"),
+        el("span", {}, "에이전트에게 「작업실 연결 확인해 줘」 메시지 전송"),
       ]),
       seen.length
         ? el(
@@ -126,7 +126,7 @@ export async function showAgentLinks() {
               .filter((name, i, all) => all.indexOf(name) === i)
               .join(" · ") + " — 작업실에 연결됨",
           )
-        : el("span.link-status", {}, "작업실이 응답하면 여기에 이름이 떠요"),
+        : el("span.link-status", {}, "작업실이 응답하면 에이전트 이름이 표시됩니다"),
       el("div.link-action"),
     ]);
   };
@@ -148,15 +148,15 @@ export async function showAgentLinks() {
       el(
         "p.links-intro",
         {},
-        "이 PC에서 찾은 에이전트예요. 「채팅」은 코단스에서 세션과 메시지를 주고받는 것으로, 앱만 있으면 따로 할 일이 없어요. 「작업실 MCP」는 연결하면 에이전트가 작업실 브라우저와 도구(로그인 요청·실시간 보기·보관함 키 요청·키 넣고 실행)를 쓸 수 있어요. 키·토큰 값은 에이전트에게 가지 않고 보관함 변수 이름으로만 참조해요.",
+        "이 PC에 설치된 에이전트 목록입니다. 「채팅」은 코단스에서 에이전트와 메시지를 주고받는 기능으로, 앱이 설치되어 있으면 별도 설정이 필요 없습니다. 「작업실 MCP」를 연결하면 에이전트가 작업실 브라우저와 도구(로그인 요청·실시간 보기·보관함 키 요청·키를 사용한 명령 실행)를 사용할 수 있습니다. 키·토큰 값은 에이전트에게 전달되지 않고 보관함 변수 이름으로만 참조됩니다.",
       ),
       ...links.map((link) => row(link, tools)),
       el("section.link-row", {}, [
         el("div.link-name", {}, [
           el("strong", {}, "다른 에이전트"),
-          el("span", {}, "Cursor · Gemini CLI · Windsurf 등 MCP를 쓰는 도구"),
+          el("span", {}, "Cursor · Gemini CLI · Windsurf 등 MCP 지원 도구"),
         ]),
-        el("span.link-status", {}, "설정을 복사해 그 도구에 붙여 넣어요"),
+        el("span.link-status", {}, "설정을 복사해 해당 도구에 붙여넣기"),
         el(
           "div.link-action",
           {},

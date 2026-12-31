@@ -30,7 +30,7 @@ export function windowButtons() {
   const syncMaximized = async () => {
     const maximized = await appWindow.isMaximized();
     maximize.replaceChildren(glyph(maximized ? "restore" : "maximize"));
-    maximize.title = maximized ? "이전 크기로" : "최대화";
+    maximize.title = maximized ? "이전 크기로 복원" : "최대화";
     document.body.classList.toggle("maximized", maximized);
   };
   appWindow.onResized(syncMaximized);

@@ -95,7 +95,7 @@ export class SessionCore {
 
   pageState(index) {
     const page = this.state.pages[index];
-    if (!page) throw new PdfEditError("page", "없는 쪽입니다", { page: index });
+    if (!page) throw new PdfEditError("page", "존재하지 않는 쪽", { page: index });
     return page;
   }
 
@@ -194,7 +194,7 @@ export class SessionCore {
           );
         }),
       );
-      if (!font) throw new PdfEditError("font", "글꼴을 읽지 못했습니다", { font: key });
+      if (!font) throw new PdfEditError("font", "글꼴 읽기 실패", { font: key });
       entry = { font, glyphs };
       loaded.push(entry);
       this.faces.set(name, loaded);
@@ -275,10 +275,7 @@ export class SessionCore {
 
   requirePermission(kind) {
     if (this.permissions & PERMISSIONS[kind]) return;
-    throw new PdfEditError(
-      "restricted",
-      "편집이 제한된 PDF입니다. 소유자 암호로 열면 편집할 수 있습니다",
-    );
+    throw new PdfEditError("restricted", "편집이 제한된 PDF · 소유자 암호로 열면 편집 가능");
   }
 
   commit(index, draft) {
@@ -287,7 +284,7 @@ export class SessionCore {
   }
 
   setPages(pages) {
-    if (!pages.length) throw new PdfEditError("page", "쪽이 하나는 남아 있어야 합니다");
+    if (!pages.length) throw new PdfEditError("page", "최소 한 쪽은 남아 있어야 함");
     this.state = { ...this.state, pages };
   }
 
@@ -376,7 +373,7 @@ export class SessionCore {
     const width = Math.max(1, Math.round(area.width * scale));
     const height = Math.max(1, Math.round(area.height * scale));
     const bitmap = api.FPDFBitmap_CreateEx(width, height, BGRX, 0, 0);
-    if (!bitmap) throw new PdfEditError("memory", "화면을 그릴 메모리가 부족합니다");
+    if (!bitmap) throw new PdfEditError("memory", "화면 표시에 필요한 메모리 부족");
     api.FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xffffffff);
     const flags = RENDER_RGBA | (annotations ? RENDER_ANNOTATIONS : 0);
     const place = [-area.x, -area.y, pageWidth, pageHeight].map((v) => Math.round(v * scale));

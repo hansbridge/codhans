@@ -39,7 +39,7 @@ async function acceptSigned(desk) {
   const go = await dialog({
     title: "전자서명된 PDF",
     subject: desk.doc.name,
-    body: "수정하면 전자서명의 효력이 사라짐. 원본은 그대로 두고 사본으로 저장.",
+    body: "수정하면 전자서명의 효력이 사라집니다. 원본은 유지하고 사본으로 저장합니다.",
     buttons: [
       { label: "사본으로 편집", value: true, primary: true },
       { label: "취소", value: null },
@@ -54,7 +54,7 @@ export async function openScreen(stage, doc, host) {
   const desk = await openDesk(doc);
   const { content, annotate, assemble } = desk.info.allows;
   if (!content && !annotate && !assemble) {
-    throw new Error("작성자가 편집을 제한한 PDF. 열람만 가능");
+    throw new Error("작성자가 편집을 제한한 PDF · 열람만 가능");
   }
   if (!(await acceptSigned(desk))) throw Object.assign(new Error("편집 취소"), { quiet: true });
   return createScreen(stage, desk, {

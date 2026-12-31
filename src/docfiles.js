@@ -99,7 +99,7 @@ export const pickAgain = (path) => (items.get(path)?.dir ? pickFolder() : pickFi
 
 export const needsAccess = (error) => /다시 골라/.test(String(error?.message || error));
 
-const noAccess = () => new Error("권한이 사라졌어요 — 다시 골라 주세요");
+const noAccess = () => new Error("접근 권한 만료 — 다시 선택 필요");
 
 /* ── 붙잡아 둔 권한 ── */
 
@@ -213,7 +213,7 @@ export async function find(root, query, limit, retry) {
   const answer = await ed("findDocs", { uri: root, query, limit, retry });
   for (const folder of answer.above) remember(folder, folder.parent);
   const error =
-    answer.error === "NO_ACCESS" ? noAccess() : answer.error ? new Error("폴더를 읽지 못했어요") : null;
+    answer.error === "NO_ACCESS" ? noAccess() : answer.error ? new Error("폴더 읽기 실패") : null;
   return { ...answer, error, entries: answer.entries.map((entry) => remember(entry, entry.parent)) };
 }
 
@@ -275,5 +275,5 @@ export async function rename(from, target) {
 }
 
 export async function trash() {
-  throw new Error("휴대폰 파일 앱에서 지워 주세요");
+  throw new Error("휴대폰 파일 앱에서 삭제 필요");
 }

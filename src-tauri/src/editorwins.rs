@@ -88,9 +88,9 @@ fn open_window(
   adjust: impl FnOnce(&mut WindowConfig),
 ) -> Result<(), String> {
   if !(is_extra(&label) || label.starts_with(ART)) || app.get_webview_window(&label).is_some() {
-    return Err("이미 열린 창이에요".into());
+    return Err("이미 열린 창".into());
   }
-  let mut config = app.config().app.windows.first().cloned().ok_or("창 설정이 없어요")?;
+  let mut config = app.config().app.windows.first().cloned().ok_or("창 설정 없음")?;
   config.label = label;
   adjust(&mut config);
   let window = tauri::WebviewWindowBuilder::from_config(app, &config)

@@ -74,7 +74,7 @@ pub(crate) fn dpapi(bytes: &[u8], protect: bool) -> Result<Vec<u8>, String> {
     }
   };
   if done == 0 {
-    return Err("이 PC의 키 보관함을 쓰지 못했어요".into());
+    return Err("이 PC의 키 보관함 저장 실패".into());
   }
   let result = unsafe { std::slice::from_raw_parts(output.data, output.len as usize).to_vec() };
   unsafe { LocalFree(output.data.cast()) };
@@ -101,7 +101,7 @@ pub fn computer_name() -> String {
 pub fn read_bytes(path: String) -> Result<Response, String> {
   let meta = fs::metadata(&path).map_err(|error| error.to_string())?;
   if meta.len() > 5 * 1024 * 1024 {
-    return Err("5MB가 넘는 문서는 업로드하지 않아요".into());
+    return Err("5MB를 초과하는 문서는 업로드 불가".into());
   }
   fs::read(&path)
     .map(Response::new)
@@ -136,7 +136,7 @@ fn percent_decode(text: &str) -> String {
 #[tauri::command]
 pub fn save_temp(app: AppHandle, request: Request<'_>) -> Result<String, String> {
   let InvokeBody::Raw(bytes) = request.body() else {
-    return Err("사본 내용이 비었어요".into());
+    return Err("사본 내용 없음".into());
   };
   let name = request
     .headers()

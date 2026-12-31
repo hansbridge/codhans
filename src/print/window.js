@@ -422,7 +422,7 @@ export function openPrintWindow(source, carry = null) {
     // 지난번 프린터 대신 고른 것으로는 확인 없이 보내지 않는다
     if (first && state.wanted && settings.printerPick && first.id !== settings.printerPick) {
       state.wanted = false;
-      toast(`지난번 프린터가 목록에 없음 — ${first.name} 선택됨. 확인 후 인쇄 필요`);
+      toast(`이전에 사용한 프린터를 찾을 수 없어 ${first.name} 선택됨 · 확인 후 인쇄`);
     }
     // 「다른 프린터」로 다시 열었으면 펼친 목록을 그대로 둔다
     if (first) choosePrinter(first, { keep: true, listOpen: state.listOpen });
@@ -442,7 +442,7 @@ export function openPrintWindow(source, carry = null) {
       );
       state.blocked = blocked;
     } catch (error) {
-      toast(`프린터를 찾을 수 없음 — ${errorText(error)}`, { tone: "danger" });
+      toast(`프린터 검색 실패 — ${errorText(error)}`, { tone: "danger" });
     }
     if (opened !== self) return;
     state.searched = true;
@@ -464,7 +464,7 @@ export function openPrintWindow(source, carry = null) {
       state.printers = [...state.printers.filter((item) => item.id !== printer.id), printer];
       choosePrinter(printer);
     } catch (error) {
-      toast(`프린터를 추가할 수 없음 — ${errorText(error)}`, { tone: "danger" });
+      toast(`프린터 추가 실패 — ${errorText(error)}`, { tone: "danger" });
     }
   }
 
@@ -537,7 +537,7 @@ export function openPrintWindow(source, carry = null) {
       icon("plus"),
       el("span", {}, [
         el("b", {}, "주소로 추가"),
-        IS_ANDROID ? el("small", {}, "자동으로 찾지 못한 프린터") : null,
+        IS_ANDROID ? el("small", {}, "자동 검색되지 않은 프린터") : null,
       ]),
     ]);
 
@@ -549,16 +549,16 @@ export function openPrintWindow(source, carry = null) {
     const group = (name, items) => (items.length ? [el("h3", {}, name), ...items] : []);
     const wifi = of(VIA.direct, VIA.queue).map(printerItem);
     const searching = !state.searched
-      ? el("p", {}, "프린터 찾는 중")
+      ? el("p", {}, "프린터 검색 중")
       : state.blocked
         ? el("button", { type: "button", onclick: () => searchPrinters(true) }, [
             icon("wifi"),
             el("span", {}, [
               el("b", {}, "주변 기기 접근 허용"),
-              el("small", {}, "와이파이 프린터 찾기에 필요"),
+              el("small", {}, "와이파이 프린터 검색에 필요"),
             ]),
           ])
-        : el("p", {}, "찾은 프린터 없음");
+        : el("p", {}, "검색된 프린터 없음");
     return el("div.print-list", {}, [
       el("header.print-top", {}, [
         iconButton("back", "뒤로", () => toggleList(false)),
@@ -584,7 +584,7 @@ export function openPrintWindow(source, carry = null) {
       [
         icon("printer"),
         el("span", {}, [
-          el("b", {}, printer?.name || (state.searched ? "프린터 없음" : "프린터 찾는 중")),
+          el("b", {}, printer?.name || (state.searched ? "프린터 없음" : "프린터 검색 중")),
           el(
             "small",
             {},
@@ -744,9 +744,14 @@ export function openPrintWindow(source, carry = null) {
 
   const isManyAllowed = async (sheets) =>
     sheets <= MANY_SHEETS ||
-    confirmDialog(`용지 ${sheets}장 인쇄`, `${source.name} · 한 번에 많은 용지를 사용함.`, "인쇄", {
-      safe: true,
-    });
+    confirmDialog(
+      `용지 ${sheets}장 인쇄`,
+      `${source.name} · 많은 용지를 사용하는 인쇄 작업입니다.`,
+      "인쇄",
+      {
+        safe: true,
+      },
+    );
 
   async function print() {
     if (state.problem) return;
@@ -794,7 +799,7 @@ export function openPrintWindow(source, carry = null) {
       saveChoice(request.printer, state);
       close();
     } catch (error) {
-      toast(`인쇄 서비스를 열 수 없음 — ${errorText(error)}`, { tone: "danger" });
+      toast(`인쇄 서비스 열기 실패 — ${errorText(error)}`, { tone: "danger" });
     }
   }
 
@@ -829,7 +834,7 @@ export function openPrintWindow(source, carry = null) {
       close({ keep: paper });
       startJob(request);
     } catch (error) {
-      toast(`윈도우 인쇄 창을 열 수 없음 — ${errorText(error)}`, { tone: "danger" });
+      toast(`윈도우 인쇄 창 열기 실패 — ${errorText(error)}`, { tone: "danger" });
     } finally {
       shade.inert = false;
     }

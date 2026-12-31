@@ -26,14 +26,6 @@ function repoName(path) {
     .pop();
 }
 
-/** 「토큰이」·「키가」 — 영문·숫자로 끝나면 읽는 소리로 고른다 */
-function subject(word) {
-  const last = word.trim().at(-1) || "";
-  const code = last.charCodeAt(0);
-  if (code >= 0xac00 && code <= 0xd7a3) return `${word}${(code - 0xac00) % 28 ? "이" : "가"}`;
-  return `${word}${/[013678lmnrLMNR]/.test(last) ? "이" : "가"}`;
-}
-
 /** 칸 하나: 이름 줄(굵은 이름 + 흐린 도움말)과 입력 */
 function fieldBlock(label, hint, input) {
   return el("label.ask-field", {}, [
@@ -43,7 +35,7 @@ function fieldBlock(label, hint, input) {
 }
 
 function secretInput(id) {
-  const pasted = el("span.ask-pasted", {}, "붙여 넣음");
+  const pasted = el("span.ask-pasted", {}, "붙여넣기 완료");
   const input = el("input.field", {
     type: "password",
     autocomplete: "off",
@@ -82,14 +74,14 @@ function show(ask) {
         : el("input.field", { spellcheck: false, dataset: { field: field.id } });
     const hint =
       field.kind === "secret"
-        ? ["에이전트에게는 보이지 않아요", field.hint].filter(Boolean).join(" · ")
+        ? ["에이전트에게 표시되지 않음", field.hint].filter(Boolean).join(" · ")
         : field.hint;
     return fieldBlock(field.label, hint, input);
   });
   // 에이전트가 끝나는 날 칸을 따로 보냈으면 그것을, 아니면 기본 칸
   const expiresBlock = fieldBlock(
     dates[0]?.label || "만료일",
-    dates[0]?.hint || "모르면 비워 두세요",
+    dates[0]?.hint || "모르는 경우 비워 두기",
     expiresInput,
   );
   const link = ask.url
@@ -129,7 +121,7 @@ function show(ask) {
     }
     const empty = values.find((field) => !answer.values[field.id]);
     if (empty) {
-      toast(`「${empty.label}」 칸을 채워 주세요`, { tone: "danger" });
+      toast(`「${empty.label}」 입력 필요`, { tone: "danger" });
       box.querySelector(`[data-field="${empty.id}"]`)?.focus();
       return;
     }
@@ -137,7 +129,7 @@ function show(ask) {
     try {
       await invoke("vault_ask_answer", { answer });
       close();
-      toast(`보관함에 저장했어요 — ${agentName(ask.agent)}에게는 「입력 완료」만 알렸어요`);
+      toast(`보관함 저장 완료 — ${agentName(ask.agent)}에는 「입력 완료」만 전달`);
       openAsks();
     } catch (error) {
       toast(String(error), { tone: "danger" });
@@ -150,7 +142,7 @@ function show(ask) {
     await invoke("vault_ask_cancel", { id: ask.id });
     settling = false;
     close();
-    toast(`거부했어요 — ${agentName(ask.agent)}에게 거부를 전달했어요`);
+    toast(`거부 완료 — ${agentName(ask.agent)}에 거부 전달`);
     openAsks();
   };
 
@@ -186,7 +178,7 @@ function show(ask) {
       readInput,
       () => {
         close();
-        toast(`${agentName(ask.agent)}에게는 「입력 완료」만 알렸어요`);
+        toast(`${agentName(ask.agent)}에는 「입력 완료」만 전달`);
         openAsks();
       },
       () => (settling = false),
@@ -213,13 +205,13 @@ function show(ask) {
     el("div.ask-head", {}, [
       brandSymbol("ask-sym"),
       el("span", {}, "보관함 · 입력 요청"),
-      el("button.tool", { type: "button", title: "닫기(요청은 남아 있어요)", onclick: close }, [
+      el("button.tool", { type: "button", title: "닫기(요청 유지)", onclick: close }, [
         icon("close"),
       ]),
     ]),
     el("div.ask-body", {}, [
       el("p.ask-from", {}, from),
-      el("h2", {}, `${subject(ask.title)} 필요해요`),
+      el("h2", {}, `${ask.title} 입력 필요`),
       ask.why ? el("p.ask-why", {}, ask.why) : null,
       fieldBlock("변수 이름", "에이전트가 참조하는 이름", nameInput),
       ...body,
@@ -231,7 +223,7 @@ function show(ask) {
       el(
         "p.ask-note",
         {},
-        "이 창은 에이전트가 제어할 수 없는 편집기 창에서 열려요. 에이전트는 「입력 완료」 응답만 받아요.",
+        "이 창은 에이전트가 제어할 수 없는 편집기 창에서 열리며, 에이전트에게는 「입력 완료」 응답만 전달됩니다.",
       ),
     ]),
   ]);
@@ -257,7 +249,7 @@ export const isShowing = (id) => showing === id;
 export function closeIfGone(openIds) {
   if (showing === null || settling || openIds.has(showing)) return;
   closeShowing();
-  toast("에이전트 세션이 끝나 키 요청이 취소됐어요");
+  toast("에이전트 세션 종료로 키 요청 취소됨");
 }
 
 /** 사장님이 「입력 창 열기」를 누른 요청을 띄운다(id를 주면 그 요청) */

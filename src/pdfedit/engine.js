@@ -48,7 +48,7 @@ export class Engine {
 
   allocate(size) {
     const pointer = this.runtime.wasmExports.malloc(size);
-    if (!pointer) throw new PdfEditError("memory", "문서를 다룰 메모리가 부족합니다");
+    if (!pointer) throw new PdfEditError("memory", "문서 처리에 필요한 메모리 부족");
     return pointer;
   }
 
@@ -145,7 +145,7 @@ export class Engine {
     const ok = this.api.FPDF_SaveAsCopy(handle, this.writer, flag);
     const chunks = this.sink;
     this.sink = null;
-    if (!ok) throw new PdfEditError("save", "PDF를 저장하지 못했습니다");
+    if (!ok) throw new PdfEditError("save", "PDF 저장 실패");
     return joinBytes(chunks);
   }
 
@@ -177,7 +177,7 @@ export class EngineDocument {
     this.handle = handle ?? api.FPDF_LoadMemDocument64(source.pointer, source.size, password);
     if (!this.handle) {
       const reason = OPEN_ERRORS[api.FPDF_GetLastError()] ?? "unknown";
-      const message = reason === "password" ? "암호가 필요한 PDF입니다" : "PDF를 열지 못했습니다";
+      const message = reason === "password" ? "암호가 필요한 PDF" : "PDF 열기 실패";
       throw new PdfEditError(reason, message);
     }
     if (source) source.users++;
@@ -197,7 +197,7 @@ export class EngineDocument {
 
   loadPage(index) {
     const page = this.engine.api.FPDF_LoadPage(this.handle, index);
-    if (!page) throw new PdfEditError("page", "쪽을 읽지 못했습니다", { index });
+    if (!page) throw new PdfEditError("page", "쪽 읽기 실패", { index });
     return page;
   }
 

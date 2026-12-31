@@ -13,7 +13,7 @@ import { el, icon, iconButton, pathText, setChildren, toast } from "./ui.js";
 
 const PLACEHOLDER = IS_ANDROID
   ? "파일 이름 · 경로 · 깃허브 주소"
-  : "파일 열기 — 경로를 붙여 넣거나 이름으로 찾기";
+  : "파일 열기 — 경로 붙여넣기 또는 이름 검색";
 /** 휴대폰에서 찾을 곳을 고르는 칸 */
 const KINDS = [
   [null, "전체"],
@@ -36,7 +36,7 @@ box.append(
   iconButton("back", "검색 닫기", () => reset(), "goto-back"),
   icon("search"),
   input,
-  iconButton("close", "지우기", () => clearText(), "goto-clear"),
+  iconButton("close", "검색어 지우기", () => clearText(), "goto-clear"),
   el("kbd.goto-key", {}, "Ctrl+Shift+F"),
   kindBar,
   list,

@@ -23,7 +23,7 @@ val releaseKey = Properties().apply {
     }
 }
 if (!releaseKeyFile.exists()) {
-    logger.warn("경고: ${releaseKeyFile.path} 가 없어 release apk도 시험 서명(debug)으로 만듭니다. 공개용으로 올리지 마세요")
+    logger.warn("경고: ${releaseKeyFile.path} 가 없어 release apk도 시험 서명(debug)으로 만듭니다. 공개 배포용 사용 금지")
 }
 
 android {

@@ -108,7 +108,7 @@ pub fn pty_spawn(
 #[tauri::command]
 pub fn pty_write(state: State<PtyState>, id: u32, data: String) -> Result<(), String> {
   let mut sessions = state.sessions.lock().unwrap();
-  let session = sessions.get_mut(&id).ok_or("터미널이 이미 닫혔어요")?;
+  let session = sessions.get_mut(&id).ok_or("이미 닫힌 터미널")?;
   session.writer.write_all(data.as_bytes()).map_err(to_err)?;
   session.writer.flush().map_err(to_err)
 }
@@ -116,7 +116,7 @@ pub fn pty_write(state: State<PtyState>, id: u32, data: String) -> Result<(), St
 #[tauri::command]
 pub fn pty_resize(state: State<PtyState>, id: u32, cols: u16, rows: u16) -> Result<(), String> {
   let sessions = state.sessions.lock().unwrap();
-  let session = sessions.get(&id).ok_or("터미널이 이미 닫혔어요")?;
+  let session = sessions.get(&id).ok_or("이미 닫힌 터미널")?;
   let size = PtySize {
     rows,
     cols,

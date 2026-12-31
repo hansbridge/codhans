@@ -21,8 +21,8 @@ async function quit() {
   const busy = remoteWork();
   if (busy.length) {
     const ok = await confirmDialog(
-      "휴대폰에서 요청한 작업이 아직 실행 중이에요",
-      `${busy.length}개 대화가 작업 중이에요. 종료하면 작업이 중지되고, 휴대폰에서도 이어서 볼 수 없어요.`,
+      "휴대폰에서 요청한 작업 실행 중",
+      `대화 ${busy.length}개가 작업 중입니다. 종료하면 작업이 중지되고 휴대폰에서도 이어서 볼 수 없습니다.`,
       "그래도 종료",
       { danger: true },
     );
@@ -38,10 +38,10 @@ export async function closeToTray() {
   if (!remoteState().on) return false;
   if (!settings.trayNoticeSeen) {
     const choice = await dialog({
-      title: "창을 닫아도 알림 영역에서 계속 실행돼요",
+      title: "창을 닫아도 알림 영역에서 계속 실행",
       body: el("p", {}, [
-        "원격 제어가 켜져 있어서, 휴대폰에서 이 PC의 대화를 이어 갈 수 있게 남아 있어요. ",
-        "완전히 종료하려면 화면 오른쪽 아래 알림 영역의 코단스 아이콘에서 「완전히 종료」를 누르세요.",
+        "원격 제어가 켜져 있어 휴대폰에서 이 PC의 대화를 이어 갈 수 있도록 실행 상태를 유지합니다. ",
+        "완전히 종료하려면 화면 오른쪽 아래 알림 영역의 코단스 아이콘에서 「완전히 종료」를 선택합니다.",
       ]),
       buttons: [
         { label: "완전히 종료", value: "quit" },

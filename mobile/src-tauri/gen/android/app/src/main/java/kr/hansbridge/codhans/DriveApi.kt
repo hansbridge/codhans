@@ -204,7 +204,7 @@ object DriveApi {
     start.setFixedLengthStreamingMode(0)
     start.outputStream.close()
     answer(start)
-    val place = start.getHeaderField("Location") ?: throw DriveError(0, "올릴 자리를 받지 못했어요")
+    val place = start.getHeaderField("Location") ?: throw DriveError(0, "업로드 주소 수신 실패")
 
     val send = open(token, "PUT", place)
     send.readTimeout = 120_000
@@ -248,12 +248,12 @@ object DriveApi {
     val message = error.message ?: ""
     return when {
       message.contains("has not been used") || message.contains("is disabled") ->
-        "구글 클라우드에서 Google Drive API가 꺼져 있어요"
+        "구글 클라우드의 Google Drive API 사용 안 함"
       message.contains("binary content") || message.contains("export") ->
-        "구글 문서·시트·슬라이드는 이 앱에서 열 수 없어요"
-      status == 404 -> "드라이브에서 파일을 찾지 못했어요. 지워졌거나 옮겨졌을 수 있어요"
-      status == 403 -> "드라이브가 허락하지 않았어요 — $message"
-      error is java.io.IOException -> "인터넷에 연결되지 않았어요 — $message"
+        "구글 문서·시트·슬라이드는 지원하지 않는 형식"
+      status == 404 -> "드라이브에서 삭제되었거나 이동한 파일"
+      status == 403 -> "드라이브 접근 거부 — $message"
+      error is java.io.IOException -> "인터넷 연결 없음 — $message"
       else -> message
     }
   }

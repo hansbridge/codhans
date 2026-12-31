@@ -58,12 +58,12 @@ private val GITHUB_HOSTS = listOf(
 private const val GRANT_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
 /** 화면은 이 말(「다시 골라」)을 보고 그 자리에서 「다시 고르기」를 띄운다 */
-private const val NO_ACCESS = "권한이 사라졌어요 — 다시 골라 주세요"
+private const val NO_ACCESS = "접근 권한 만료 — 파일 또는 폴더를 다시 선택해야 합니다"
 
 /** 드라이브 항목 주소의 앞머리. 뒤에 드라이브 ID가 온다(drive.js와 짝) */
 private const val DRIVE_PREFIX = "gdrive://"
 
-private const val NEED_LOGIN = "구글 드라이브에 다시 연결해 주세요"
+private const val NEED_LOGIN = "구글 드라이브 재연결 필요"
 
 /** 화면을 가로로 둘지 기억하는 이름 */
 private const val WIDE = "wide"
@@ -125,9 +125,9 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
       } catch (error: SecurityException) {
         invoke.reject(NO_ACCESS, "NO_ACCESS")
       } catch (error: FileNotFoundException) {
-        invoke.reject("$failed — 파일이 없어요. 지워졌거나 옮겨졌을 수 있어요")
+        invoke.reject("$failed — 삭제되었거나 이동한 파일")
       } catch (error: OutOfMemoryError) {
-        invoke.reject("$failed — 파일이 너무 커요")
+        invoke.reject("$failed — 파일 용량 초과")
       } catch (error: Exception) {
         invoke.reject("$failed — ${error.message}")
       }
@@ -243,7 +243,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   fun readUri(invoke: Invoke) {
     val uri = uriArg(invoke)
     val forced = invoke.getArgs().getString("encoding", null)
-    background(invoke, "파일을 읽지 못했어요") {
+    background(invoke, "파일 읽기 실패") {
       val bytes = resolver.openInputStream(uri)!!.use { it.readBytes() }
       val (text, encoding) =
         if (forced == "EUC-KR") String(bytes, Charset.forName("MS949")) to "EUC-KR" else decode(bytes)
@@ -263,7 +263,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.getArgs()
     val uri = uriArg(invoke)
     val bytes = encode(args.getString("text") ?: "", args.getString("encoding") ?: "UTF-8")
-    background(invoke, "저장하지 못했어요") {
+    background(invoke, "저장 실패") {
       // "wt" = 기존 내용을 지우고 쓴다. 구글 드라이브처럼 "wt"를 못 받는 곳은 "w"로
       val stream = runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull()
         ?: resolver.openOutputStream(uri, "w")!!
@@ -275,7 +275,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   /** 화면이 나눠 담아 둔 임시 파일(printjob.rs) */
   private fun spoolArg(invoke: Invoke): File {
     val id = invoke.getArgs().getString("file") ?: ""
-    require(id.isNotEmpty() && id.all { it.isLetterOrDigit() || it == '-' }) { "저장할 내용이 없어요" }
+    require(id.isNotEmpty() && id.all { it.isLetterOrDigit() || it == '-' }) { "저장할 내용 없음" }
     return File(activity.cacheDir, "print/$id")
   }
 
@@ -283,7 +283,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun writeUriFile(invoke: Invoke) {
     val uri = uriArg(invoke)
-    background(invoke, "저장하지 못했어요") {
+    background(invoke, "저장 실패") {
       val file = spoolArg(invoke)
       val stream = runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull()
         ?: resolver.openOutputStream(uri, "w")!!
@@ -300,7 +300,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     "EUC-KR" -> {
       val korean = Charset.forName("MS949")
       require(korean.newEncoder().canEncode(text)) {
-        "EUC-KR로 저장할 수 없는 글자가 있어요. 인코딩을 UTF-8로 바꿔 저장하세요"
+        "EUC-KR로 저장할 수 없는 글자 포함 · 인코딩을 UTF-8로 변경 후 저장 필요"
       }
       text.toByteArray(korean)
     }
@@ -311,7 +311,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun readUriData(invoke: Invoke) {
     val uri = uriArg(invoke)
-    background(invoke, "이미지를 읽지 못했어요") {
+    background(invoke, "이미지 읽기 실패") {
       val bytes = resolver.openInputStream(uri)!!.use { it.readBytes() }
       val mime = resolver.getType(uri) ?: "application/octet-stream"
       JSObject().put("url", "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP))
@@ -330,7 +330,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
         JSObject().put("data", bytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
       }
     }
-    background(invoke, "파일을 읽지 못했어요") {
+    background(invoke, "파일 읽기 실패") {
       val found = DocFiles.findNear(resolver, folders.map(Uri::parse), path)
       val bytes = found?.let { resolver.openInputStream(it) }?.use { it.readBytes() }
       JSObject().put("data", bytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
@@ -351,7 +351,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
       return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE) to "UTF-16BE"
     }
     require((0 until minOf(bytes.size, 8000)).none { bytes[it] == 0.toByte() }) {
-      "텍스트 파일이 아니라서 열 수 없어요"
+      "텍스트 형식이 아닌 파일"
     }
     val strict = Charsets.UTF_8.newDecoder()
       .onMalformedInput(CodingErrorAction.REPORT)
@@ -365,7 +365,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun listDocs(invoke: Invoke) {
     val folder = uriArg(invoke)
-    background(invoke, "폴더를 읽지 못했어요") {
+    background(invoke, "폴더 읽기 실패") {
       JSObject().put("entries", DocFiles.list(resolver, folder))
     }
   }
@@ -376,7 +376,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     val root = uriArg(invoke)
     val query = args.getString("query") ?: ""
     val limit = args.getInteger("limit", 400)
-    background(invoke, "찾지 못했어요") {
+    background(invoke, "검색 실패") {
       DocFiles.search(resolver, root, query, limit)
     }
   }
@@ -389,7 +389,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     val query = args.getString("query") ?: ""
     val limit = args.getInteger("limit", 60)
     val retry = args.getBoolean("retry", false) == true
-    background(invoke, "찾지 못했어요") {
+    background(invoke, "검색 실패") {
       DocIndex.find(activity, root, query, limit, retry)
     }
   }
@@ -398,7 +398,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun docMeta(invoke: Invoke) {
     val uris = invoke.getArgs().getJSONArray("uris")
-    background(invoke, "파일 상태를 읽지 못했어요") {
+    background(invoke, "파일 상태 확인 실패") {
       val items = JSArray()
       for (index in 0 until uris.length()) items.put(DocFiles.meta(resolver, Uri.parse(uris.getString(index))))
       JSObject().put("items", items)
@@ -411,7 +411,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     val parent = uriArg(invoke, "parent")
     val name = args.getString("name") ?: "새 파일.md"
     val dir = args.getBoolean("dir", false) == true
-    background(invoke, "만들지 못했어요") {
+    background(invoke, "생성 실패") {
       DocFiles.meta(resolver, DocFiles.create(resolver, parent, name, dir))
     }
   }
@@ -420,7 +420,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   fun renameDoc(invoke: Invoke) {
     val uri = uriArg(invoke)
     val name = invoke.getArgs().getString("name") ?: ""
-    background(invoke, "이름을 바꾸지 못했어요") {
+    background(invoke, "이름 변경 실패") {
       DocFiles.meta(resolver, DocFiles.rename(resolver, uri, name))
     }
   }
@@ -432,7 +432,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.getArgs()
     val name = args.getString("name") ?: ""
     val value = args.getString("value") ?: ""
-    background(invoke, "암호화해 저장하지 못했어요") {
+    background(invoke, "암호화 저장 실패") {
       Secrets.save(activity, name, value)
       JSObject()
     }
@@ -441,7 +441,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun secretLoad(invoke: Invoke) {
     val name = invoke.getArgs().getString("name") ?: ""
-    background(invoke, "암호화된 값을 읽지 못했어요") {
+    background(invoke, "암호화된 값 읽기 실패") {
       JSObject().put("value", Secrets.load(activity, name))
     }
   }
@@ -490,9 +490,9 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
     } catch (error: NeedLogin) {
       invoke.reject(NEED_LOGIN, "NEED_LOGIN")
     } catch (error: ExecutionException) {
-      invoke.reject("구글 로그인을 확인하지 못했어요 — ${error.cause?.message ?: error.message}")
+      invoke.reject("구글 로그인 확인 실패 — ${error.cause?.message ?: error.message}")
     } catch (error: OutOfMemoryError) {
-      invoke.reject("파일이 너무 커요")
+      invoke.reject("파일 용량 초과")
     } catch (error: Exception) {
       invoke.reject(DriveApi.explain(error))
     }
@@ -514,14 +514,14 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
         }
       }
       .addOnFailureListener { error ->
-        invoke.reject("구글 로그인을 하지 못했어요 — ${error.message}")
+        invoke.reject("구글 로그인 실패 — ${error.message}")
       }
   }
 
   @ActivityCallback
   fun driveConsented(invoke: Invoke, result: ActivityResult) {
     if (result.resultCode != Activity.RESULT_OK) {
-      return invoke.reject("구글 드라이브 로그인을 마치지 않았어요", "CANCELED")
+      return invoke.reject("구글 드라이브 로그인 취소됨", "CANCELED")
     }
     drive(invoke, ::driveAccount)
   }
@@ -654,7 +654,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   fun githubRequest(invoke: Invoke) {
     val args = invoke.getArgs()
     val url = args.getString("url", "") ?: ""
-    if (GITHUB_HOSTS.none { url.startsWith(it) }) return invoke.reject("깃허브 주소가 아니에요")
+    if (GITHUB_HOSTS.none { url.startsWith(it) }) return invoke.reject("깃허브 주소가 아님")
     val method = args.getString("method", "GET") ?: "GET"
     val token = args.getString("token", "") ?: ""
     val body = args.getString("body", "") ?: ""
@@ -679,7 +679,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
         val text = if (binary) Base64.encodeToString(bytes, Base64.NO_WRAP) else String(bytes)
         invoke.resolve(JSObject().put("status", status).put("body", text))
       } catch (error: Exception) {
-        invoke.reject("인터넷에 연결되지 않았어요 — ${error.message}")
+        invoke.reject("인터넷 연결 없음 — ${error.message}")
       }
     }
   }
@@ -688,7 +688,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun openLink(invoke: Invoke) {
     val url = invoke.getArgs().getString("url") ?: ""
-    if (!url.startsWith("https://") && !url.startsWith("http://")) return invoke.reject("웹 주소가 아니에요")
+    if (!url.startsWith("https://") && !url.startsWith("http://")) return invoke.reject("웹 주소가 아님")
     activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     invoke.resolve()
   }
@@ -834,7 +834,7 @@ class EdPlugin(private val activity: Activity) : Plugin(activity) {
       )
       invoke.resolve()
     } catch (error: IllegalArgumentException) {
-      invoke.reject("다른 앱으로 넘길 수 없는 자리에 있는 파일이에요")
+      invoke.reject("다른 앱에서 열 수 없는 위치의 파일")
     } catch (error: SecurityException) {
       invoke.reject(NO_ACCESS, "NO_ACCESS")
     }

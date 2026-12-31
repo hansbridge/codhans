@@ -24,7 +24,7 @@ const appWindow = getCurrentWindow();
 async function act(open, name, args) {
   const reply = await ask(FIRST, "chat-do", { key: open.key, name, args });
   if (reply) return reply.result;
-  toast("코단스 첫 창이 응답하지 않아 처리하지 못했어요", { tone: "danger" });
+  toast("코단스 첫 창의 응답이 없어 처리 실패", { tone: "danger" });
   return false;
 }
 
@@ -74,7 +74,7 @@ function notices(open) {
   const done = open.sideDone || [];
   if (!held && !done.length) return null;
   const heldLine = el("p.cv-held", {}, [
-    `${held}에도 열려 있어요. 여기서 보낸 메시지는 그 앱에서 세션을 다시 열어야 보여요. `,
+    `이 세션은 ${held}에도 열려 있습니다. 여기서 보낸 메시지는 해당 앱에서 세션을 다시 열어야 표시됩니다. `,
     el("button.cv-held-fork", { type: "button", onclick: () => fork(open) }, "포크해서 쓰기"),
   ]);
   const lines = sideLines(open, {
@@ -92,7 +92,7 @@ function notices(open) {
 }
 
 async function rename(open) {
-  const next = await promptDialog("세션 이름 바꾸기", about(open).title, "새 이름", "바꾸기");
+  const next = await promptDialog("세션 이름 바꾸기", about(open).title, "새 이름", "변경");
   if (next !== null && next !== undefined) act(open, "rename", [next]);
 }
 
@@ -115,16 +115,16 @@ const head = (open) => [
   iconButton("pencil", "이름 바꾸기", () => rename(open)),
   open.status === "closed"
     ? null
-    : iconButton("power", "세션 종료 — 기록은 남아 다시 열면 이어져요", () => chat.close(open)),
+    : iconButton("power", "세션 종료 — 기록 유지, 다시 열면 이어서 진행", () => chat.close(open)),
   board.keys().length > 1
-    ? iconButton("close", "이 칸 닫기 — 대화는 그대로예요", () => board.close(open.key))
+    ? iconButton("close", "이 패널 닫기 — 대화 유지", () => board.close(open.key))
     : null,
 ];
 
 const oddButton = (open, item) =>
   el(
     "button.cv-tool.cv-odd",
-    { type: "button", title: "이 응답의 문제를 표시", onclick: () => markOdd(open, item) },
+    { type: "button", title: "응답의 문제 표시", onclick: () => markOdd(open, item) },
     [icon("alert"), "문제 표시"],
   );
 
@@ -133,10 +133,10 @@ const passButton = (open, item) =>
     "button.cv-tool",
     {
       type: "button",
-      title: "이 답변을 본세션 입력창에 붙입니다",
+      title: "이 답변을 본세션 입력창에 추가",
       onclick: async () => {
         await act(open, "passToParent", [item.text]);
-        toast("본세션 입력창에 붙였어요");
+        toast("본세션 입력창에 추가 완료");
       },
     },
     [icon("send"), "본세션에 전달"],

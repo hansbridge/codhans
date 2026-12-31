@@ -11,7 +11,7 @@ export async function openManual() {
     await openPath(await invoke("manual_path"));
     setMode("preview");
   } catch (error) {
-    toast(`매뉴얼을 열지 못했어요 — ${error}`, { tone: "danger" });
+    toast(`매뉴얼 열기 실패 — ${error}`, { tone: "danger" });
   }
 }
 

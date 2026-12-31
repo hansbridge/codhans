@@ -17,7 +17,7 @@ const headLine = (title, at) =>
 function permissionCard(open, card) {
   const reply = (choice) => () => chat.answer(open, card, choice, byName());
   return el("section.cv-card", {}, [
-    headLine(`허용할까요 — ${card.title}`, card.at),
+    headLine(`허용 요청 — ${card.title}`, card.at),
     card.detail ? el("pre.cv-detail", {}, card.detail) : null,
     card.reason ? el("p", {}, card.reason) : null,
     el("div.cv-card-actions", {}, [
@@ -57,7 +57,7 @@ function questionCard(open, card) {
         ...question.options.map((option) => choice(question, option)),
         el("input.field.cv-other", {
           type: question.secret ? "password" : "text",
-          placeholder: question.options.length ? "직접 쓰기" : "답",
+          placeholder: question.options.length ? "직접 입력" : "답변",
           oninput: ({ target }) => (others[question.id] = target.value),
         }),
       ]),
@@ -74,7 +74,7 @@ function questionCard(open, card) {
   };
 
   return el("section.cv-card", {}, [
-    headLine("에이전트가 묻고 있어요", card.at),
+    headLine("에이전트 질문", card.at),
     ...questions,
     el(
       "div.cv-card-actions",
@@ -92,20 +92,20 @@ function loginCard(open) {
   const site = isCodex ? "ChatGPT" : "claude.ai";
   if (login.state === "browser") {
     return el("section.cv-card", {}, [
-      el("strong", {}, `${site} 로그인 창을 브라우저에 열었어요`),
-      el("p", {}, "로그인을 마치면 자동으로 이어서 보내요."),
+      el("strong", {}, `브라우저에 ${site} 로그인 창 열림`),
+      el("p", {}, "로그인을 마치면 메시지가 자동으로 전송됩니다."),
     ]);
   }
   if (login.state === "code") {
     return el("section.cv-card", {}, [
-      el("strong", {}, `${login.url} 에서 아래 코드를 넣어 주세요`),
+      el("strong", {}, `${login.url} 에서 아래 코드 입력`),
       el("p.cv-code-word", {}, login.code),
     ]);
   }
   const start = (options) => () => chat.login(open, options);
   return el("section.cv-card", {}, [
-    el("strong", {}, login.message || `${site} 로그인이 만료됐어요`),
-    el("p", {}, "브라우저에서 로그인하면 보내려던 메시지를 그대로 이어서 보내요."),
+    el("strong", {}, login.message || `${site} 로그인 만료`),
+    el("p", {}, "브라우저에서 로그인하면 보내려던 메시지가 이어서 전송됩니다."),
     el("div.cv-card-actions", {}, [
       el("button.btn.primary", { type: "button", onclick: start({}) }, [
         icon("external"),

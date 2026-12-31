@@ -28,7 +28,7 @@ export class PdfEditSession extends QuerySession {
 
   findBlock(live, id) {
     const block = live.reading.blocks.find((b) => b.id === id);
-    if (!block) throw new PdfEditError("block", "글을 찾지 못했습니다", { block: id });
+    if (!block) throw new PdfEditError("block", "텍스트를 찾을 수 없음", { block: id });
     return block;
   }
 
@@ -177,7 +177,7 @@ export class PdfEditSession extends QuerySession {
       const live = this.page(index);
       const blocks = ids.map((id) => this.findBlock(live, id));
       if (blocks.some((b) => b.frame !== blocks[0].frame)) {
-        throw new PdfEditError("merge", "방향이 다른 글은 한 문단으로 묶을 수 없습니다");
+        throw new PdfEditError("merge", "방향이 다른 텍스트는 한 문단으로 합칠 수 없음");
       }
       const draft = new Draft(live.edit);
       const members = new TextTool(live).isolate(draft, blocks);
@@ -271,7 +271,7 @@ export class PdfEditSession extends QuerySession {
     const notes = plain.filter((id) => isNoteId(id));
     const objects = new Set(plain.filter((id) => !notes.includes(id)));
     for (const id of objects) {
-      if (!known.has(id)) throw new PdfEditError("object", "개체를 찾지 못했습니다", { id });
+      if (!known.has(id)) throw new PdfEditError("object", "개체를 찾을 수 없음", { id });
     }
     if (blocks.length) for (const id of new TextTool(live).isolate(draft, blocks)) objects.add(id);
     return { objects, notes };
@@ -364,8 +364,7 @@ export class PdfEditSession extends QuerySession {
           draft.change(id, next);
         } else {
           const now = this.objects(index).find((o) => o.id === id);
-          if (now?.kind !== "path")
-            throw new PdfEditError("object", "도형을 찾지 못했습니다", { id });
+          if (now?.kind !== "path") throw new PdfEditError("object", "도형을 찾을 수 없음", { id });
           const patch = {};
           if (fill) patch.fill = fill;
           if (stroke) patch.stroke = stroke;
@@ -422,7 +421,7 @@ export class PdfEditSession extends QuerySession {
     const { engine } = this;
     const original = live.originals.get(id);
     const isImage = original && engine.api.FPDFPageObj_GetType(original.object) === 3;
-    if (!isImage) throw new PdfEditError("image", "이미지를 찾지 못했습니다", { id });
+    if (!isImage) throw new PdfEditError("image", "이미지를 찾을 수 없음", { id });
     const [object] = [...live.owners].findLast(([, owner]) => owner.id === id);
     return { matrix: live.imageMatrix(id, object) };
   }
@@ -517,7 +516,7 @@ export class PdfEditSession extends QuerySession {
       const texts = this.placeCells(index, place, cells);
       if (result.excess > 0) {
         if (!overflow) {
-          throw new PdfEditError("overflow", "행을 넣으면 아래 내용이 쪽을 넘칩니다", {
+          throw new PdfEditError("overflow", "행을 추가하면 아래 내용이 쪽을 벗어남", {
             choices: ["shrink", "newPage"],
           });
         }
@@ -539,7 +538,7 @@ export class PdfEditSession extends QuerySession {
 
   edgeOf(index, number) {
     const table = this.page(index).reading.analysis.tables[number];
-    if (!table) throw new PdfEditError("table", "표를 찾지 못했습니다", { table: number });
+    if (!table) throw new PdfEditError("table", "표를 찾을 수 없음", { table: number });
     return { left: table.xs[0], right: table.xs.at(-1), top: table.ys[0] };
   }
 
@@ -562,7 +561,7 @@ export class PdfEditSession extends QuerySession {
     const columns = writable(own).map((c) => c.col);
     const texts = [...cells].map((text, i) => [columns[i], text]).filter(([, text]) => text);
     if (texts.some(([col]) => col == null)) {
-      const message = `새 행에서 글을 넣을 수 있는 칸은 ${columns.length}개입니다`;
+      const message = `새 행에서 텍스트를 입력할 수 있는 칸은 ${columns.length}개`;
       throw new PdfEditError("cells", message, { columns, count: cells.length });
     }
     return texts;
@@ -597,7 +596,7 @@ export class PdfEditSession extends QuerySession {
       rest -= by;
     }
     if (rest > 0.1) {
-      const message = "행 높이를 줄여도 쪽을 넘칩니다";
+      const message = "행 높이를 줄여도 쪽을 벗어남";
       throw new PdfEditError("overflow", message, { choices: ["newPage"] });
     }
     return result;
@@ -746,7 +745,7 @@ export class PdfEditSession extends QuerySession {
       if (!rows.has(row)) rows.set(row, []);
       rows.get(row).push(source);
     });
-    if (!rows.size) throw new PdfEditError("annotation", "표시할 글자를 고르지 않았습니다");
+    if (!rows.size) throw new PdfEditError("annotation", "표시할 텍스트가 선택되지 않음");
     return [...rows].map(([row, chars]) => {
       const { y0, y1 } = lineBox(lines[row]);
       const x0 = Math.min(...chars.map((c) => c.x0));
@@ -816,7 +815,7 @@ export class PdfEditSession extends QuerySession {
           return { id };
         }
         let note = old ? this.convertNote(old) : draft.notes.items.find((n) => n.id === id);
-        if (!note) throw new PdfEditError("annotation", "주석을 찾지 못했습니다", { id });
+        if (!note) throw new PdfEditError("annotation", "주석을 찾을 수 없음", { id });
         const freetext = note.type === "freetext";
         if (freetext && values.contents != null) values.text ??= values.contents;
         if (rect && !freetext) note = moveNote(note, fitMatrix(note.rect, rect));
@@ -838,7 +837,7 @@ export class PdfEditSession extends QuerySession {
     const old = live.oldNotes[oldNoteIndex(id)];
     const change = live.edit.notes.changes.get(oldNoteIndex(id));
     if (!old || change?.removed) {
-      throw new PdfEditError("annotation", "주석을 찾지 못했습니다", { id });
+      throw new PdfEditError("annotation", "주석을 찾을 수 없음", { id });
     }
     return { ...old, ...change };
   }
@@ -847,7 +846,7 @@ export class PdfEditSession extends QuerySession {
   convertNote(old) {
     const known = [...MARKS, "text", "freetext", "ink", "square", "circle", "line"];
     if (!known.includes(old.type)) {
-      const message = "이 종류의 주석은 위치와 내용만 바꿀 수 있습니다";
+      const message = "이 종류의 주석은 위치와 내용만 변경 가능";
       throw new PdfEditError("annotation", message, { type: old.type });
     }
     const { rect } = old;
@@ -922,7 +921,7 @@ export class PdfEditSession extends QuerySession {
       const src = this.addSource(normalized);
       const wanted = pages ?? Array.from({ length: count }, (_, i) => i);
       if (wanted.some((i) => !(i >= 0 && i < count))) {
-        throw new PdfEditError("page", "가져올 PDF에 없는 쪽입니다", { count });
+        throw new PdfEditError("page", "가져올 PDF에 없는 쪽", { count });
       }
       const added = wanted.map((i) => newPage(src, i));
       this.setPages(replaceAt(this.state.pages, at, added, 0));
@@ -1052,7 +1051,7 @@ export class PdfEditSession extends QuerySession {
   /** 파일에 다 쓴 뒤에 save가 준 version으로 부른다. 그 뒤에 고친 내용은 저장 전으로 남는다 */
   markSaved(version) {
     const state = version == null ? this.state : this.versions.get(version);
-    if (!state) throw new PdfEditError("version", "저장하지 않은 버전입니다", { version });
+    if (!state) throw new PdfEditError("version", "저장하지 않은 버전", { version });
     this.savedState = state;
     if (state === this.state) this.lastMerge = null;
   }

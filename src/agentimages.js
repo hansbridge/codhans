@@ -80,7 +80,7 @@ async function copyImage(image) {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": pngOf(image) })]);
     toast("이미지 복사 완료");
   } catch (error) {
-    toast(`이미지를 복사하지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    toast(`이미지 복사 실패 — ${errorText(error)}`, { tone: "danger" });
   }
 }
 
@@ -97,7 +97,7 @@ async function saveImage(doc) {
     await writeBytes(path, new Uint8Array(await blob.arrayBuffer()));
     toast("저장 완료", { actionLabel: "열기", action: () => opener.files([path]) });
   } catch (error) {
-    toast(`저장하지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    toast(`저장 실패 — ${errorText(error)}`, { tone: "danger" });
   }
 }
 

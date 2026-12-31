@@ -258,7 +258,7 @@ export function createScan({ stage, pdf, sheet, attempt, tell, checks }) {
       (one) => inside(one, middle, 2) && one.text.includes(item.text),
     );
     if (!block) {
-      toast("고친 값을 넣을 글을 찾지 못함", { tone: "danger" });
+      toast("수정한 값을 적용할 텍스트를 찾을 수 없음", { tone: "danger" });
       return false;
     }
     // 한 줄에 같은 값이 여럿이면 자리가 가장 가까운 것을 바꾼다

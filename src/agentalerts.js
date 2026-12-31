@@ -30,8 +30,8 @@ async function warnIfBlocked() {
     setSetting("notifyOffSaid", true);
     toast(
       blocked === "all"
-        ? "윈도우 알림이 꺼져 있어 응답 대기 알림이 오지 않아요"
-        : "윈도우 설정에서 이 앱의 알림이 꺼져 있어 응답 대기 알림이 오지 않아요",
+        ? "윈도우 알림 꺼짐 · 응답 대기 알림 수신 불가"
+        : "윈도우 설정에서 이 앱의 알림이 꺼져 있어 응답 대기 알림을 받을 수 없습니다",
       {
         action: () => api.openDefault("ms-settings:notifications"),
         actionLabel: "알림 설정 열기",
@@ -84,10 +84,10 @@ async function updateBadge(count) {
 
 function whatItWants(open) {
   const card = open.cards[0];
-  if (card?.kind === "question") return "에이전트가 묻고 있어요";
-  if (card) return `허용을 기다려요 — ${card.title}`;
-  if (open.login) return "로그인이 만료됐어요";
-  return "답이 왔어요";
+  if (card?.kind === "question") return "에이전트 질문 · 답변 대기";
+  if (card) return `허용 대기 — ${card.title}`;
+  if (open.login) return "로그인 만료";
+  return "새 응답 도착";
 }
 
 /** 이번에 새로 내 차례가 된 대화만 한 번씩 알린다(지금 보고 있는 대화는 빼고) */

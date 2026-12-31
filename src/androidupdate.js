@@ -31,16 +31,16 @@ async function look(manual) {
   try {
     const latest = await latestRelease();
     if (!isNewer(latest.version, await getVersion())) {
-      if (manual) toast("최신 버전을 사용 중이에요");
+      if (manual) toast("최신 버전 사용 중");
       return;
     }
-    toast(`새 버전(${versionLabel(latest.version)})이 나왔어요`, {
+    toast(`새 버전 ${versionLabel(latest.version)} 업데이트 가능`, {
       action: () => openLink(latest.url),
       actionLabel: "업데이트",
       duration: 20000,
     });
   } catch {
-    if (manual) toast("새 버전을 확인하지 못했어요. 인터넷 연결을 확인해 주세요");
+    if (manual) toast("새 버전 확인 실패 · 인터넷 연결 확인 필요");
   }
 }
 

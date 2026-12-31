@@ -6,7 +6,7 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification("코단스", {
-      body: "응답을 기다리는 세션이 있어요",
+      body: "응답을 기다리는 세션이 있습니다",
       icon: "/rc/icon-192.png",
       badge: "/rc/icon-192.png",
       tag: "codhans-waiting",

@@ -10,7 +10,7 @@ let ready = null;
 let beforeInstall = async () => {};
 
 function offerInstall() {
-  toast(`새 버전 ${versionLabel(ready.version)}을 받았어요. 앱을 닫을 때 설치돼요.`, {
+  toast(`새 버전 ${versionLabel(ready.version)} 다운로드 완료 · 앱을 닫을 때 설치됩니다.`, {
     duration: 8000,
     actionLabel: "지금 다시 시작",
     action: installNow,
@@ -20,15 +20,15 @@ function offerInstall() {
 async function look(manual = false) {
   if (ready) return manual && offerInstall();
   try {
-    if (manual) toast("새 버전을 확인하는 중이에요");
+    if (manual) toast("새 버전 확인 중");
     const update = await check();
-    if (!update) return manual && toast("최신 버전을 사용 중이에요");
+    if (!update) return manual && toast("최신 버전 사용 중");
     await update.download();
     ready = update;
     offerInstall();
   } catch {
     // 인터넷이 없거나 저장소가 잠시 답하지 않으면 다음 확인 때 다시 본다
-    if (manual) toast("업데이트 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요");
+    if (manual) toast("업데이트 서버 연결 실패 · 인터넷 연결 확인 필요");
   }
 }
 

@@ -14,8 +14,8 @@ const PREVIEW_KINDS = { html: "html", htm: "html", svg: "svg", md: "markdown", m
 // 편집기 보기 단추와 같은 이름
 const MODE_NAMES = { source: "원문", split: "나란히", preview: "보기" };
 const SERVER_STATES = {
-  starting: "켜는 중",
-  running: "작업실이 실행함",
+  starting: "시작 중",
+  running: "작업실에서 실행함",
   outside: "이미 실행 중이던 서버",
   failed: "실행 실패",
 };
@@ -217,7 +217,7 @@ async function openFile(st, path, change) {
     try {
       text = (await invoke("read_text", { path })).text.replace(/\r\n?/g, "\n");
     } catch (error) {
-      toast(`원문을 열지 못했어요 — ${error}`, { tone: "danger" });
+      toast(`원문 열기 실패 — ${error}`, { tone: "danger" });
       return;
     }
   }
@@ -292,7 +292,7 @@ function renderHead(st) {
     el(
       "span.wr-file-meta",
       {},
-      st.path ? agentName(st.tab.owner) : "에이전트가 파일을 수정하면 여기 열려요",
+      st.path ? agentName(st.tab.owner) : "에이전트가 파일을 수정하면 여기에 표시됩니다",
     ),
     st.path && changed ? el("span.wr-file-change", {}, ["· ", ...changed]) : null,
     el(
@@ -300,8 +300,8 @@ function renderHead(st) {
       {
         type: "button",
         title: st.following
-          ? "에이전트가 수정하는 파일을 따라가요. 누르면 현재 파일에 머물러요."
-          : "현재 파일에 머물러요. 누르면 에이전트가 수정하는 파일을 다시 따라가요.",
+          ? "에이전트가 수정하는 파일을 따라가는 중 · 클릭하면 현재 파일에 고정"
+          : "현재 파일에 고정됨 · 클릭하면 에이전트가 수정하는 파일 따라가기",
         onclick: () => setFollowing(st, !st.following),
       },
       st.following ? "따라가기" : "따라가기 꺼짐",
@@ -313,7 +313,7 @@ function renderHead(st) {
           "button.wr-open",
           {
             type: "button",
-            title: "편집기 창에서 이 파일을 열어요(여기서는 읽기 전용이에요)",
+            title: "편집기 창에서 이 파일 열기(이 화면은 읽기 전용)",
             onclick: () => invoke("workroom_open_in_editor", { path: st.path }),
           },
           "편집기에서 열기",
@@ -446,14 +446,14 @@ export function addressOf(tab) {
   const st = states.get(tab.id);
   const server = tab.live?.server;
   const where = st?.path || tab.address;
-  const how = server ? `개발 서버 ${server.url.replace(/^https?:\/\//, "")}` : "저장하면 바로 반영";
+  const how = server ? `개발 서버 ${server.url.replace(/^https?:\/\//, "")}` : "저장하면 즉시 반영";
   return `실시간 보기 · ${where} · ${how}`;
 }
 
 /** 「보는 중」 목록의 종류 줄 */
 export function kindOf(tab) {
   const server = tab.live?.server;
-  if (!server) return "파일 바로 열기";
+  if (!server) return "파일 직접 열기";
   return `개발 서버 :${server.port} · ${SERVER_STATES[server.state] || ""}`;
 }
 

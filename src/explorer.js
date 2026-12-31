@@ -152,7 +152,7 @@ function forget(dir) {
   children.delete(dir);
   if (dir !== root) return;
   const parent = dirname(dir);
-  toast(`「${basename(dir)}」 폴더를 찾을 수 없어 상위 폴더를 보여 드려요`);
+  toast(`「${basename(dir)}」 폴더를 찾을 수 없어 상위 폴더 표시`);
   if (parent && parent !== dir) setRoot(parent);
 }
 
@@ -172,7 +172,12 @@ async function openGithubAddress(text) {
 }
 
 async function askGithubAddress() {
-  const text = await promptDialog("깃허브 주소로 열기", "", "https://github.com/소유자/저장소", "열기");
+  const text = await promptDialog(
+    "깃허브 주소로 열기",
+    "",
+    "https://github.com/소유자/저장소",
+    "열기",
+  );
   if (!text) return;
   await openGithubAddress(text).catch((error) => toast(errorText(error), { tone: "danger" }));
 }
@@ -186,15 +191,17 @@ function githubPlaces(fallback) {
   return [
     "-",
     { label: "깃허브 — 읽기 전용", icon: "cloud", action: openGithub },
-    github.isConnected() ? { label: "깃허브 주소로 열기", icon: "link", action: askGithubAddress } : null,
+    github.isConnected()
+      ? { label: "깃허브 주소로 열기", icon: "link", action: askGithubAddress }
+      : null,
     github.isConnected()
       ? {
-          label: "깃허브 연결 끊기",
+          label: "깃허브 연결 해제",
           icon: "close",
           action: async () => {
             await github.disconnect();
             if (github.isGithub(root)) await setRoot(await fallback());
-            toast("깃허브 연결을 끊었어요");
+            toast("깃허브 연결 해제 완료");
           },
         }
       : null,
@@ -209,7 +216,10 @@ async function openFolderPicker(near) {
   if (!picked) {
     if (!pickerHintShown) {
       pickerHintShown = true;
-      toast("휴대폰 맨 위·Download, 드라이브 맨 위·내 드라이브는 통째로 고를 수 없어요. 한 단계 안의 폴더를 골라 주세요", { duration: 9000 });
+      toast(
+        "휴대폰과 드라이브의 최상위 폴더, Download, 내 드라이브는 전체를 선택할 수 없습니다. 그 안의 하위 폴더를 선택해야 합니다",
+        { duration: 9000 },
+      );
     }
     return null;
   }
@@ -229,7 +239,7 @@ async function reopenInFolder(doc) {
     (entry) => !entry.dir && basename(entry.path) === doc.name,
   );
   if (!found) {
-    toast(`고른 폴더에 「${doc.name}」이 없어요. 문서가 든 폴더를 골라 주세요`);
+    toast(`선택한 폴더에 「${doc.name}」 파일이 없습니다. 문서가 있는 폴더를 선택해야 합니다`);
     return;
   }
   await openPath(found.path);
@@ -239,7 +249,7 @@ async function reopenInFolder(doc) {
 
 document.addEventListener("open-doc-folder", (event) => {
   reopenInFolder(event.detail).catch((error) =>
-    toast(`폴더를 열지 못했어요 — ${errorText(error)}`, { tone: "danger" }),
+    toast(`폴더 열기 실패 — ${errorText(error)}`, { tone: "danger" }),
   );
 });
 
@@ -250,7 +260,7 @@ function recentPlace(path, dir, granted) {
   return {
     label: basename(path),
     icon: dir ? "folder" : fileIcon({ name: basename(path) }),
-    hint: ok ? null : "다시 골라 주세요",
+    hint: ok ? null : "다시 선택 필요",
     action: ok
       ? () => open(path)
       : async () => {
@@ -287,7 +297,7 @@ async function leaveDrive() {
   await drive.disconnect();
   if (drive.isDrive(root)) await setRoot(PLACES);
   else refresh();
-  toast("구글 드라이브 연결을 해제했어요");
+  toast("구글 드라이브 연결 해제 완료");
 }
 
 function drivePlaces() {
@@ -547,7 +557,7 @@ async function createIn(dir, isDir) {
     render();
     if (!isDir) openPath(path);
   } catch (error) {
-    toast(`만들지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    toast(`생성 실패 — ${errorText(error)}`, { tone: "danger" });
   }
 }
 
@@ -573,7 +583,7 @@ async function renameEntry(entry) {
     selected = target;
     render();
   } catch (error) {
-    toast(`이름을 바꾸지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    toast(`이름 변경 실패 — ${errorText(error)}`, { tone: "danger" });
   }
 }
 
@@ -590,7 +600,7 @@ async function trashEntry(entry) {
     await load(folder);
     render();
   } catch (error) {
-    toast(`옮기지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    toast(`이동 실패 — ${errorText(error)}`, { tone: "danger" });
   }
 }
 
@@ -793,7 +803,7 @@ function row(entry, depth, detail = null) {
 
 function treeRows(dir, depth, out) {
   if (failed.has(dir)) {
-    const why = `폴더를 읽지 못했어요 — ${failed.get(dir)}`;
+    const why = `폴더 읽기 실패 — ${failed.get(dir)}`;
     out.push(el("p.ex-note.danger", { style: `--depth:${depth}` }, why));
   }
   if (loading.has(dir)) {
@@ -814,7 +824,7 @@ function treeRows(dir, depth, out) {
 /** 탐색기 머리 둘째 줄: 지나온 위치, 맨 위 폴더면 어디 저장소인지 */
 function rootPlace() {
   if (isPlaces(root)) return { trail: "구글 드라이브 · 휴대폰 · 깃허브", home: "" };
-  if (isUri(root)) return { trail: docfiles.docTrail(root), home: "고른 폴더" };
+  if (isUri(root)) return { trail: docfiles.docTrail(root), home: "선택한 폴더" };
   if (drive.isDrive(root)) return { trail: drive.driveTrail(root), home: drive.accountName() };
   if (github.isGithub(root)) return { trail: github.githubTrail(root), home: "읽기 전용" };
   if (isPhoneRoot(root)) return { trail: "내장 저장공간", home: "" };
@@ -828,11 +838,7 @@ function header() {
   return el("div.ex-head", {}, [
     el("div.ex-root", { title: root }, [el("strong", {}, name), el("span", {}, pathText(place))]),
     el("div.ex-tools", {}, [
-      iconButton(
-        "up",
-        "상위 폴더",
-        () => folderAbove(root) && setRoot(folderAbove(root)),
-      ),
+      iconButton("up", "상위 폴더", () => folderAbove(root) && setRoot(folderAbove(root))),
       IS_ANDROID
         ? iconButton("fileText", "파일 열기 — 휴대폰·구글 드라이브·원드라이브 등", openWithDialog)
         : null,
@@ -842,10 +848,14 @@ function header() {
         if (picked) setRoot(picked);
       }),
       IS_ANDROID
-        ? iconButton("drive", "저장 위치 — 구글 드라이브·휴대폰·깃허브, 최근 연 폴더·파일", async (event) => {
-            const anchor = event.currentTarget;
-            menuAt(anchor, await androidPlaces());
-          })
+        ? iconButton(
+            "drive",
+            "저장 위치 — 구글 드라이브·휴대폰·깃허브, 최근 연 폴더·파일",
+            async (event) => {
+              const anchor = event.currentTarget;
+              menuAt(anchor, await androidPlaces());
+            },
+          )
         : iconButton("drive", "드라이브", async (event) => {
             const anchor = event.currentTarget;
             const drives = await api.listDrives();
@@ -865,7 +875,7 @@ function header() {
         : iconButton("crosshair", "터미널 현재 폴더를 루트로 열기", () => {
             const cwd = terminal.cwd();
             if (cwd) setRoot(cwd);
-            else toast("열린 터미널이 없어요");
+            else toast("열린 터미널 없음");
           }),
       iconButton("refresh", "새로고침", () => {
         github.forgetTrees();
@@ -903,13 +913,13 @@ async function openFavorite(path) {
   }
   const kind = await api.pathKind(path).catch((error) => {
     if (connectionLost(path, error)) lostToast(path, (next) => openFavorite(next));
-    else toast(`열지 못했어요 — ${errorText(error)}`, { tone: "danger" });
+    else toast(`열기 실패 — ${errorText(error)}`, { tone: "danger" });
     return null;
   });
   if (!kind) return;
   if (kind === "dir") setRoot(path);
   else if (kind === "file") openPath(path);
-  else toast("찾을 수 없는 경로예요. 삭제됐거나 옮겨졌어요");
+  else toast("찾을 수 없는 경로 · 삭제 또는 이동됨");
 }
 
 /** 「묶음으로 옮기기」 하위 목록. 묶음을 옮길 때는 자기와 그 안의 묶음을 뺀다 */
@@ -920,7 +930,7 @@ function moveTargets(what, event) {
     action: () => moveFavorite(what, { into: choice.id }),
   }));
   menu(
-    [{ label: "맨 위(묶음 밖)", icon: "up", action: () => moveFavorite(what) }, ...choices],
+    [{ label: "최상위", icon: "up", action: () => moveFavorite(what) }, ...choices],
     event.clientX,
     event.clientY,
   );
@@ -932,7 +942,7 @@ async function askGroupName(title, initial = "") {
 }
 
 async function newGroup(parentId = null) {
-  const name = await askGroupName(parentId ? "안에 만들 묶음 이름" : "새 묶음 이름");
+  const name = await askGroupName(parentId ? "하위 그룹 이름" : "새 그룹 이름");
   if (name) createGroup(name, parentId);
 }
 
@@ -964,14 +974,14 @@ function favoriteMenu(node, event) {
         icon: "pencil",
         action: async () => {
           const alias = await promptDialog(
-            "즐겨찾기에 보일 이름 (비우면 원래 이름)",
+            "즐겨찾기 표시 이름 (비우면 원래 이름)",
             node.alias || basename(path),
             basename(path),
           );
           if (alias !== null) setAlias(path, alias.trim() === basename(path) ? "" : alias.trim());
         },
       },
-      { label: "묶음으로 옮기기", icon: "folderInput", action: () => moveTargets({ path }, event) },
+      { label: "그룹으로 이동", icon: "folderInput", action: () => moveTargets({ path }, event) },
       { label: "즐겨찾기에서 제거", icon: "star", action: () => toggleFavorite(path) },
     ].filter(Boolean),
     event.clientX,
@@ -983,23 +993,23 @@ function groupMenu(group, event) {
   event.preventDefault();
   menu(
     [
-      { label: "안에 새 묶음", icon: "folderPlus", action: () => newGroup(group.id) },
+      { label: "하위 그룹 추가", icon: "folderPlus", action: () => newGroup(group.id) },
       {
-        label: "묶음 이름 바꾸기",
+        label: "그룹 이름 바꾸기",
         icon: "pencil",
         action: async () => {
-          const name = await askGroupName("묶음 이름", group.name);
+          const name = await askGroupName("그룹 이름", group.name);
           if (name) renameGroup(group.id, name);
         },
       },
       {
-        label: "묶음 옮기기",
+        label: "그룹 이동",
         icon: "folderInput",
         action: () => moveTargets({ id: group.id }, event),
       },
       "-",
       {
-        label: "묶음 풀기 (안의 항목은 남음)",
+        label: "그룹 해제 (항목은 유지)",
         icon: "trash",
         action: () => removeGroup(group.id),
       },
@@ -1066,7 +1076,11 @@ function startFavDrag(event, moving) {
 
 /** 끌어 옮길 수 있는 즐겨찾기 줄 */
 function favRow(spec, target, props, children) {
-  const row = el(spec, { ...props, onpointerdown: (event) => startFavDrag(event, target) }, children);
+  const row = el(
+    spec,
+    { ...props, onpointerdown: (event) => startFavDrag(event, target) },
+    children,
+  );
   favTargets.set(row, target);
   return row;
 }
@@ -1088,18 +1102,14 @@ function favoriteRow(node, depth) {
     { path },
     {
       ...indent(depth),
-      title: `${isUri(path) ? name : path}\n${IS_ANDROID ? "길게 눌러" : "끌거나 오른쪽 클릭해"} 옮기거나 이름을 바꿔요`,
+      title: `${isUri(path) ? name : path}\n이동·이름 변경: ${IS_ANDROID ? "길게 누르기" : "드래그 또는 오른쪽 클릭"}`,
       onclick: () => openFavorite(path),
       oncontextmenu: (event) => favoriteMenu(node, event),
     },
     [
       icon(extname(name) ? fileIcon({ name }) : "folder"),
       el("span.fav-name", {}, node.alias || name),
-      el(
-        "span.fav-where",
-        {},
-        lost ? "다시 골라 주세요" : node.alias ? name : parentLabel(path),
-      ),
+      el("span.fav-where", {}, lost ? "다시 선택 필요" : node.alias ? name : parentLabel(path)),
     ],
   );
 }
@@ -1136,23 +1146,23 @@ function favoritesBlock() {
     el("div.fav-head", {}, [
       icon("star"),
       el("span", {}, "즐겨찾기"),
-      iconButton("folderPlus", "새 묶음", () => newGroup(), "fav-add"),
+      iconButton("folderPlus", "새 그룹", () => newGroup(), "fav-add"),
     ]),
     nodes.length
       ? el("div.fav-list", {}, favoriteNodes(nodes, 0))
       : el(
           "p.fav-empty",
           {},
-          `탐색기 줄의 ☆를 누르거나 폴더·파일·탭을 ${IS_ANDROID ? "길게 눌러" : "오른쪽 클릭해"} 넣어요`,
+          IS_ANDROID ? "☆ 또는 길게 눌러 추가" : "☆ 또는 오른쪽 클릭 메뉴에서 추가",
         ),
   ]);
 }
 
 function searchBox() {
   const input = el("input.field.search", {
-    placeholder: isPlaces(root) ? "폴더 경로로 이동" : "이름 찾기 · 폴더 경로로 이동",
-    "aria-label": "이름 찾기 또는 폴더 경로로 이동",
-    title: "이름은 하위 폴더까지 찾고, 폴더 경로는 붙여 넣으면 바로 이동",
+    placeholder: isPlaces(root) ? "폴더 경로로 이동" : "이름 검색 · 폴더 경로로 이동",
+    "aria-label": "이름 검색 또는 폴더 경로로 이동",
+    title: "이름은 하위 폴더까지 검색, 폴더 경로는 붙여넣으면 바로 이동",
     value: query,
     spellcheck: false,
     autocapitalize: "off",
@@ -1183,7 +1193,13 @@ function searchBox() {
       submitSearch(input.value);
     }
     const next = pathView?.entries.find((entry) => entry.dir);
-    if (event.key === "Tab" && !event.shiftKey && next && !pathView.target && !remoteOf(next.path)) {
+    if (
+      event.key === "Tab" &&
+      !event.shiftKey &&
+      next &&
+      !pathView.target &&
+      !remoteOf(next.path)
+    ) {
       event.preventDefault();
       input.value = joinPath(next.path, "");
       runSearch(input.value);
@@ -1214,19 +1230,23 @@ function githubGate() {
   return el("div.ex-gate", {}, [
     el("form", { onsubmit: submit }, [
       el("h3", {}, "공개 저장소 열기"),
-      el("p", {}, "깃허브 주소를 붙여 넣으면 로그인 없이 열려요."),
+      el("p", {}, "깃허브 주소를 붙여넣으면 로그인 없이 열 수 있습니다."),
       input,
       note,
       el("button.btn.primary", { type: "submit" }, "열기"),
       el(
         "button.ex-gate-example",
         { type: "button", onclick: () => open("hansbridge/codhans") },
-        "코단스 저장소로 열어 보기",
+        "코단스 저장소 열기",
       ),
     ]),
     el("div.ex-gate-mine", {}, [
-      el("p", {}, "비공개 저장소는 깃허브에 로그인하면 열려요."),
-      el("button.btn", { type: "button", onclick: () => openPlace(github.GITHUB_ROOT) }, "내 깃허브 연결"),
+      el("p", {}, "비공개 저장소는 깃허브 로그인이 필요합니다."),
+      el(
+        "button.btn",
+        { type: "button", onclick: () => openPlace(github.GITHUB_ROOT) },
+        "내 깃허브 연결",
+      ),
     ]),
   ]);
 }
@@ -1235,18 +1255,14 @@ function githubGate() {
 function githubEmpty() {
   if (root !== github.GITHUB_ROOT || children.get(root)?.length !== 0) return null;
   return el("div.ex-ask", {}, [
-    el(
-      "p",
-      {},
-      "볼 수 있는 레포가 없어요. 깃허브에서 코단스에 보여 줄 레포를 선택해 주세요.",
-    ),
+    el("p", {}, "볼 수 있는 레포가 없습니다. 깃허브에서 코단스에 허용할 레포를 선택해야 합니다."),
     el("div.ex-ask-actions", {}, [
       el(
         "button.btn.primary",
         { type: "button", onclick: () => openLink(github.INSTALL_URL) },
-        "레포 선택하기",
+        "레포 선택",
       ),
-      el("button.btn", { type: "button", onclick: refresh }, "다시 보기"),
+      el("button.btn", { type: "button", onclick: refresh }, "새로고침"),
     ]),
   ]);
 }
@@ -1274,7 +1290,7 @@ function render() {
 function renderResults(searching) {
   const list = host.querySelector(".ex-tree");
   if (searching) {
-    list.replaceChildren(el("p.ex-note", {}, "찾는 중…"));
+    list.replaceChildren(el("p.ex-note", {}, "검색 중…"));
     return;
   }
   if (pathView) {
@@ -1289,7 +1305,7 @@ function renderResults(searching) {
   list.replaceChildren(
     ...(results.length
       ? results.map((entry) => row(entry, 0, where(entry)))
-      : [el("p.ex-note", {}, "맞는 이름이 없어요")]),
+      : [el("p.ex-note", {}, "일치하는 이름 없음")]),
   );
 }
 
@@ -1324,9 +1340,17 @@ async function androidHome() {
   setChildren(
     host,
     el("div.ex-ask", {}, [
-      el("p", {}, "폴더나 파일을 고르면 열려요. 구글 드라이브·원드라이브도 파일 선택 창의 메뉴에 있어요."),
+      el(
+        "p",
+        {},
+        "폴더나 파일을 선택하면 열립니다. 구글 드라이브·원드라이브는 파일 선택 창의 메뉴에 있습니다.",
+      ),
       el("div.ex-ask-actions", {}, [
-        el("button.btn.primary", { type: "button", onclick: () => openFolderPicker() }, "폴더 열기"),
+        el(
+          "button.btn.primary",
+          { type: "button", onclick: () => openFolderPicker() },
+          "폴더 열기",
+        ),
         el("button.btn", { type: "button", onclick: openWithDialog }, "파일 열기"),
         el(
           "button.btn",

@@ -369,7 +369,7 @@ function loginPage(message = "", next = "/") {
 <body class="login">
 <main>
   <h1>코단스 동기화 기록</h1>
-  <p>PC 코단스의 「내 서버」 설정에 있는 서버 키를 붙여 넣어 주세요. 한 번 입력하면 이 기기에서는 ${SESSION_DAYS}일 동안 다시 묻지 않아요.</p>
+  <p>PC 코단스의 「내 서버」 설정에 있는 서버 키를 입력합니다. 한 번 입력하면 이 기기에서는 ${SESSION_DAYS}일 동안 다시 묻지 않습니다.</p>
   ${message ? `<p class="warn">${message}</p>` : ""}
   <form method="post" action="/_in">
     <input type="hidden" name="next" value="${safeNext}">
@@ -386,11 +386,51 @@ function loginPage(message = "", next = "/") {
   });
 }
 
+/** 배포 직후, PC가 등록하기 전의 첫 화면: 받은 적 없는 서버 키를 묻는 대신 PC에 붙여넣을 주소와 순서를 보인다 */
+function welcomePage(origin) {
+  const html = `<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>코단스 서버 배포 완료</title>
+<link rel="stylesheet" href="/phone.css">
+<body class="login">
+<main>
+  <h1>코단스 서버 배포 완료</h1>
+  <p>휴대폰과 다른 PC가 내 PC에 연결될 때 거치는 서버입니다. 아래 주소를 PC 코단스에 등록하면 사용할 수 있습니다.</p>
+  <form class="address">
+    <input id="address" value="${origin}" readonly aria-label="서버 주소">
+    <button>주소 복사</button>
+  </form>
+  <ol>
+    <li>PC 코단스에서 「AI」 → 「세션」 탭 위 휴대폰 아이콘(「원격 제어」) 선택</li>
+    <li>「내 서버 연결」을 누르고 주소를 붙여넣은 뒤 「연결」 선택</li>
+  </ol>
+  <p>처음 등록한 PC가 이 서버의 주인이 되므로 배포한 직후에 등록해야 합니다.</p>
+</main>
+<script>
+  document.querySelector("form").onsubmit = (event) => {
+    event.preventDefault();
+    const address = document.querySelector("#address");
+    address.select();
+    navigator.clipboard.writeText(address.value).then(() => {
+      document.querySelector("button").textContent = "복사 완료";
+    });
+  };
+</script>
+</body>
+</html>`;
+  return new Response(html, {
+    headers: { ...BASE_HEADERS, "content-type": "text/html; charset=utf-8" },
+  });
+}
+
 async function handleLogin(request, env) {
   const form = await request.formData();
   const key = String(form.get("key") || "").trim();
   const next = String(form.get("next") || "/");
-  if (!(await serverKeyOk(env, key))) return loginPage("서버 키가 맞지 않아요.", next);
+  if (!(await serverKeyOk(env, key))) return loginPage("서버 키 불일치", next);
   const expires = Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400;
   const mac = await hmac(await sessionSecret(env), `s:${expires}`);
   return new Response(null, {
@@ -1101,7 +1141,10 @@ export default {
     if (path === "/phone.css") return env.ASSETS.fetch(request);
     // 원격 화면은 짝지은 기기 키로 지켜진다 — 서버 키 없이 열고, QR 주소의 #pair가 입장 화면에서 사라지지 않게
     const remotePage = path === "/rc" || path.startsWith("/rc/") || path === "/rccrypto.js";
-    if (!remotePage && !(await signedIn(request, env))) return loginPage("", path + url.search);
+    if (!remotePage && !(await signedIn(request, env))) {
+      if (!(await serverOf(env).isClaimed())) return welcomePage(url.origin);
+      return loginPage("", path + url.search);
+    }
 
     const response = await env.ASSETS.fetch(request);
     const out = new Response(response.body, response);

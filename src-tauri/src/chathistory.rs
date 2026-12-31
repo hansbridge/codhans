@@ -422,7 +422,7 @@ pub async fn agentchat_history(
   limit: Option<usize>,
 ) -> Result<Vec<HistoryItem>, String> {
   tauri::async_runtime::spawn_blocking(move || {
-    let file = file_of(&agent, &id).ok_or("이 세션의 기록 파일을 찾지 못했어요")?;
+    let file = file_of(&agent, &id).ok_or("이 세션의 기록 파일을 찾을 수 없음")?;
     Ok(read(&agent, &file, limit.unwrap_or(200)))
   })
   .await

@@ -11,8 +11,8 @@ globalThis.pdfjsLib = pdfjs;
 const asset = (folder) => new URL(`pdfjs/${folder}/`, document.baseURI).href;
 
 const OPEN_ERRORS = {
-  InvalidPDFException: "파일이 손상되어 PDF로 읽을 수 없어요",
-  PasswordException: "암호를 넣지 않아 열지 않았어요",
+  InvalidPDFException: "손상된 파일로 PDF를 열 수 없음",
+  PasswordException: "암호를 입력하지 않아 열기 취소됨",
 };
 
 export const pdfErrorText = (error) => OPEN_ERRORS[error.name] || error.message;
@@ -27,12 +27,7 @@ export function openPdfTask(source) {
   });
   task.onPassword = async (answer, reason) => {
     const wrong = reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD;
-    const password = await promptDialog(
-      wrong ? "암호가 맞지 않습니다" : "PDF 암호",
-      "",
-      "암호",
-      "열기",
-    );
+    const password = await promptDialog(wrong ? "암호 불일치" : "PDF 암호", "", "암호", "열기");
     if (password === null) task.destroy();
     else answer(password);
   };

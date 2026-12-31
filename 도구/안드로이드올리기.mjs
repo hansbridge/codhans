@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = "hansbridge/codhans";
 const [apk, ...options] = process.argv.slice(2);
-if (!apk || apk.startsWith("--")) throw new Error("apk 경로를 먼저 주세요");
+if (!apk || apk.startsWith("--")) throw new Error("apk 경로 지정 필요");
 const notesAt = options.indexOf("--notes");
 const notes = notesAt >= 0 ? options[notesAt + 1] || "" : "";
 

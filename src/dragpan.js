@@ -48,13 +48,13 @@ export function dragPan(scroller, { leftButton = true } = {}) {
     scroller.classList.toggle("pannable", leftButton);
     for (const button of buttons) {
       button.classList.toggle("on", on);
-      button.title = on ? "끌어서 이동 중 — 누르면 글자 선택" : "끌어서 이동";
+      button.title = on ? "드래그 이동 중 — 해제하면 텍스트 선택" : "드래그 이동";
       button.setAttribute("aria-pressed", on);
     }
   }
 
   function makeButton() {
-    const button = iconButton("hand", "끌어서 이동", () => {
+    const button = iconButton("hand", "드래그 이동", () => {
       chosen = !hand();
       update();
     });

@@ -92,12 +92,12 @@ function questionContext(question, actions) {
         el("span.ag-from", {}, `${shortDate(last.time)} ${clock(last.time)}`),
         clip(cleanSaid(last.text), 400),
       ]
-    : [el("span.ag-none", {}, "메시지 기록이 없어요")];
+    : [el("span.ag-none", {}, "메시지 기록 없음")];
 
   return [
     el("dl.ag-ctx", {}, [
       el("dt", {}, "진행 중이던 작업"),
-      el("dd", {}, plain(turn?.recap) || el("span.ag-none", {}, "요약이 없어요")),
+      el("dd", {}, plain(turn?.recap) || el("span.ag-none", {}, "요약 없음")),
       el("dt", {}, "직전 요청"),
       el("dd", {}, said),
       el("dt", {}, "수정한 문서"),
@@ -113,7 +113,7 @@ function questionContext(question, actions) {
                 clip(cleanSaid(item.text), 160),
               ]),
             )
-          : el("span.ag-none", {}, "같은 주제의 이전 요청을 찾지 못했어요"),
+          : el("span.ag-none", {}, "같은 주제의 이전 요청 없음"),
       ),
     ]),
     el("div.ag-acts", {}, [
@@ -123,13 +123,13 @@ function questionContext(question, actions) {
           type: "button",
           onclick: () => {
             markAnswered(question);
-            toast("답한 것으로 표시했어요", {
+            toast("답변 완료로 표시함", {
               actionLabel: "실행 취소",
               action: () => markAnswered(question, false),
             });
           },
         },
-        "답한 것으로 표시",
+        "답변 완료로 표시",
       ),
       el(
         "button.ag-act",
@@ -142,10 +142,10 @@ function questionContext(question, actions) {
           type: "button",
           onclick: () => {
             navigator.clipboard.writeText(question.ask);
-            toast("질문 문장을 복사했어요");
+            toast("질문 복사 완료");
           },
         },
-        "질문 문장 복사",
+        "질문 복사",
       ),
     ]),
   ];
@@ -199,11 +199,11 @@ export function renderQuestions(host, query, actions) {
     el(
       "p.ag-sub",
       {},
-      "오래 기다린 순서예요. 질문 뒤에 그 세션에 메시지를 보내면 목록에서 빠져요.",
+      "오래된 순으로 표시됩니다. 해당 세션에 메시지를 보내면 목록에서 제외됩니다.",
     ),
     ...(recent.length
       ? recent.map((question) => questionRow(question, actions))
-      : [el("p.ad-empty", {}, terms.length ? "맞는 질문이 없어요" : "기다리는 질문이 없어요")]),
+      : [el("p.ad-empty", {}, terms.length ? "일치하는 질문 없음" : "답변 대기 질문 없음")]),
     old.length
       ? el(
           "button.ad-show-more",
@@ -285,9 +285,9 @@ export function renderNew(host, query, base, actions) {
     el("p.ag-sum", {}, [
       `${lead} `,
       el("b", {}, `세션 ${items.length}개`),
-      "에서 작업했고, 문서 ",
+      " · 문서 ",
       el("b", {}, `${changes}개`),
-      "를 생성·수정했어요.",
+      " 생성·수정",
     ]),
     ...(items.length
       ? items.map((item) =>
@@ -302,7 +302,7 @@ export function renderNew(host, query, base, actions) {
                 { type: "button", onclick: () => actions.showSession(item.session) },
                 sessionTitle(item.session),
               ),
-              el("p.ag-did", {}, item.did || el("span.ag-none", {}, "아직 마무리 요약이 없어요")),
+              el("p.ag-did", {}, item.did || el("span.ag-none", {}, "마무리 요약 없음")),
               item.docs.length || item.asks.length
                 ? el(
                     "p.ag-out",
@@ -324,7 +324,7 @@ export function renderNew(host, query, base, actions) {
             ]),
           ]),
         )
-      : [el("p.ad-empty", {}, "그 뒤로 새 활동이 없어요")]),
+      : [el("p.ad-empty", {}, "이후 새 활동 없음")]),
   );
 }
 
@@ -368,10 +368,10 @@ export function renderSaid(host, query) {
     ? found.length
       ? [
           `${when(first.time).replace(/ \d+:\d+$/, "")}부터 `,
-          el("b", {}, `${found.length.toLocaleString()}번`),
+          el("b", {}, `${found.length.toLocaleString()}건`),
           ` · 세션 ${sessions.size}개`,
         ]
-      : ["검색 결과가 없어요"]
+      : ["검색 결과 없음"]
     : [`내가 한 말 ${everything.length.toLocaleString()}건 · 최신순`];
 
   setChildren(
@@ -384,7 +384,7 @@ export function renderSaid(host, query) {
           el("div.ag-d", {}, [shortDate(said.time), el("small", {}, clock(said.time))]),
           el("div", {}, [
             said.reply_to && said.text.length < 40
-              ? el("p.ag-reply", {}, `「${plain(said.reply_to)}」에 답함`)
+              ? el("p.ag-reply", {}, `「${plain(said.reply_to)}」에 대한 답변`)
               : null,
             el("p.ag-text", {}, highlighted(said.text, terms, 60)),
           ]),

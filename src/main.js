@@ -140,7 +140,7 @@ const KIND_LABELS = {
   svg: "SVG",
   image: "이미지",
   pdf: "PDF",
-  text: "글자",
+  text: "텍스트",
 };
 
 /* ── 상태 표시줄 ── */
@@ -237,7 +237,7 @@ function sniffPaste(doc, update) {
   // 편집기가 고치는 도중에는 문서를 다시 올릴 수 없어 한 박자 뒤에 바꾼다
   setTimeout(() => {
     setDocType(doc, ext);
-    toast(`${typeLabel(doc)} 문서로 보고 있어요`, {
+    toast(`${typeLabel(doc)} 문서로 표시 중`, {
       actionLabel: "실행 취소",
       action: () => setDocType(doc, before),
       duration: 5000,
@@ -281,14 +281,14 @@ function renderStatus() {
                 action: () => runFix(issue.fix, doc),
               })),
               "-",
-              { label: "서식 지정으로 한 번에", icon: "wand", action: () => autoFormat(doc) },
+              { label: "서식 지정으로 일괄 정리", icon: "wand", action: () => autoFormat(doc) },
             ]),
         },
         [icon("alert"), guideIssues.map((issue) => issue.label).join(" · ")],
       )
     : el(
         "span.status-item.ok",
-        { title: "줄 끝 공백·빈 줄·들여쓰기에 수정할 곳이 없어요" },
+        { title: "줄 끝 공백·빈 줄·들여쓰기에 수정할 항목 없음" },
         "공백 정리됨",
       );
 
@@ -302,7 +302,7 @@ function renderStatus() {
       },
       {
         label: "EUC-KR로 다시 읽기",
-        hint: "글자가 깨져 보일 때",
+        hint: "글자가 깨져 보이는 경우",
         disabled: !doc.path,
         action: () => reopenWithEncoding(doc, "EUC-KR"),
       },
@@ -331,16 +331,16 @@ function renderStatus() {
     el("span.status-item", {}, `${state.doc.lines.toLocaleString()}줄`),
     statusButton(
       doc.indent === "tab" ? "탭 들여쓰기" : `공백 ${doc.indent}칸`,
-      "들여쓰기 단위 — 도구 모음에서 바꿔요",
+      "들여쓰기 단위 — 도구 모음에서 변경",
       null,
     ),
     statusButton(doc.encoding, "인코딩 — 다시 읽기·저장 형식", encodingMenu),
-    statusButton(doc.eol, "줄바꿈 형식 — 눌러서 바꾸기", () => {
+    statusButton(doc.eol, "줄바꿈 형식 — 클릭해 변경", () => {
       doc.eol = doc.eol === "CRLF" ? "LF" : "CRLF";
       markChanged(doc);
       renderStatus();
     }),
-    statusButton(language, "문서 종류 — 눌러서 바꾸기", (event) =>
+    statusButton(language, "문서 종류 — 클릭해 변경", (event) =>
       menuAt(event.currentTarget, typeMenu(doc)),
     ),
     !preview.isPreviewable(doc) || modeOf(doc) !== "preview" ? fontSizeButtons() : null,
@@ -351,9 +351,9 @@ function renderStatus() {
 
 const fontSizeButtons = () =>
   el("span.status-zoom", {}, [
-    statusButton("−", "글자 작게 (Ctrl+-)", () => setFontSize(settings.fontSize - 1)),
+    statusButton("−", "글자 크기 축소 (Ctrl+-)", () => setFontSize(settings.fontSize - 1)),
     el("span", { title: "원문 글자 크기" }, `${settings.fontSize}`),
-    statusButton("+", "글자 크게 (Ctrl+=)", () => setFontSize(settings.fontSize + 1)),
+    statusButton("+", "글자 크기 확대 (Ctrl+=)", () => setFontSize(settings.fontSize + 1)),
   ]);
 
 /** 배율 단축키: 보기 화면을 보고 있으면 그 배율을, 원문을 고치는 중이면 글자 크기를 바꾼다 */
@@ -399,11 +399,11 @@ function renderNotice(pane) {
   if (late) {
     const retry = () => refreshTab(doc, { now: true });
     const failed = doc.unread
-      ? "문서를 불러오지 못했어요"
-      : "마지막으로 본 내용이에요. 최신 내용인지 확인하지 못했어요";
+      ? "문서 불러오기 실패"
+      : "마지막으로 본 내용 표시 중 · 최신 내용 확인 실패";
     noticeHost.replaceChildren(
       icon("alert"),
-      el("span", {}, doc.why ? `${failed} — ${doc.why}` : "문서를 불러오는 중이에요"),
+      el("span", {}, doc.why ? `${failed} — ${doc.why}` : "문서 불러오는 중"),
       doc.why ? el("button.link", { type: "button", onclick: retry }, "다시 불러오기") : "",
     );
     return;
@@ -415,8 +415,8 @@ function renderNotice(pane) {
       "span",
       {},
       change === 0
-        ? "이 파일이 지워졌거나 옮겨졌어요. 저장하면 이 자리에 다시 만들어요."
-        : "이 파일이 외부에서 변경됐어요. 여기서 편집한 내용도 아직 저장하지 않았어요.",
+        ? "삭제되거나 이동된 파일입니다. 저장하면 같은 위치에 다시 생성됩니다."
+        : "외부에서 변경된 파일입니다. 여기에서 편집한 내용은 아직 저장되지 않았습니다.",
     ),
     change === 0
       ? el("button.link", { type: "button", onclick: () => ignoreExternal(doc) }, "확인")

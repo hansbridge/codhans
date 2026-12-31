@@ -148,7 +148,7 @@ async function mount(host, options, register, render) {
         "x 형식으로 저장 후 다시 열기"
       : locked
         ? "암호 문서 · 원본 프로그램에서 암호 해제 후 다시 열기"
-        : "문서를 열 수 없습니다. 파일 형식과 다운로드 상태 확인 후 다시 열기";
+        : "문서 열기 실패 · 파일 형식과 다운로드 상태 확인 후 다시 열기";
     const buttons = [];
     if (outside) buttons.push(outside);
     if (!legacy)
@@ -189,9 +189,9 @@ async function mount(host, options, register, render) {
         );
       if (options.writeImage) await options.writeImage(await png);
       else await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-      notice("슬라이드 그림 복사 완료");
+      notice("슬라이드 이미지 복사 완료");
     } catch {
-      notice("그림 복사 실패 · 클립보드 권한 확인 필요");
+      notice("이미지 복사 실패 · 클립보드 권한 확인 필요");
     }
   }
   const position = el("input.dv-number", {
@@ -205,13 +205,13 @@ async function mount(host, options, register, render) {
   const total = el("span");
   const prev = iconButton("chevronLeft", "이전 쪽", () => jump(page - 1));
   const next = iconButton("chevronRight", "다음 쪽", () => jump(page + 1));
-  const mode = button("이어 보기", () => view.mode());
+  const mode = button("연속 보기", () => view.mode());
   function show(n, count, single) {
     position.value = page = n;
     total.textContent = "/ " + count;
     prev.disabled = n === 1;
     next.disabled = n === count;
-    mode.textContent = mode.title = single ? "이어 보기" : "한 장씩 보기";
+    mode.textContent = mode.title = single ? "연속 보기" : "한 쪽씩 보기";
   }
   function jump(n) {
     if (sheet) return stage.querySelector(".dv-address")?.focus();
@@ -258,7 +258,7 @@ async function mount(host, options, register, render) {
   }
   const query = el("input", {
     type: "search",
-    placeholder: "찾을 말",
+    placeholder: "찾을 내용",
     "aria-label": "문서 안 찾기",
     oninput: () => search(),
   });
@@ -308,7 +308,7 @@ async function mount(host, options, register, render) {
   }
   function toolbar() {
     if (view.hasList) {
-      const outline = iconButton("outline", slide ? "장 목록" : "목차", () => {
+      const outline = iconButton("outline", slide ? "슬라이드 목록" : "목차", () => {
         side.hidden = !side.hidden;
         outline.classList.toggle("on", !side.hidden);
         document.dispatchEvent(new CustomEvent("outline-changed"));
@@ -329,7 +329,7 @@ async function mount(host, options, register, render) {
     if (slide) {
       tools.append(mode);
       menu("보기 방식 전환", () => view.mode());
-      menu("그림으로 복사", copyImage);
+      menu("이미지로 복사", copyImage);
     }
     if (outside && !mobile) tools.append(outside);
     if (openOutside) menu("다른 앱으로 열기", action(openOutside));

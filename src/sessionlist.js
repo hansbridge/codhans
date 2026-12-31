@@ -97,7 +97,7 @@ export function createSessionList(on, marks) {
             row.link === "guess"
               ? el(
                   "span.ss-guess",
-                  { title: "폴더·시각·첫 요청으로 맞춰 찾은 연결" },
+                  { title: "폴더·시각·첫 요청을 기준으로 추정한 연결" },
                   " · 추정 연결",
                 )
               : null,
@@ -195,7 +195,7 @@ export function createSessionList(on, marks) {
             on.changed();
           },
         },
-        "다시 보이기",
+        "다시 표시",
       ),
     ]);
 
@@ -243,7 +243,7 @@ export function createSessionList(on, marks) {
             ),
           )
         : null;
-    const empty = terms.length ? "맞는 세션이 없어요" : "아직 세션이 없어요";
+    const empty = terms.length ? "일치하는 세션 없음" : "세션 없음";
     syncChildren(
       node,
       [

@@ -8,7 +8,7 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const DEVICE = "내 휴대폰";
 const DEMO_REPLY =
-  "예시 화면이라 정해 둔 답이 나와요.\n\n실제로 연결하면 **PC의 에이전트**가 이 메시지를 받아 작업하고, 진행 상황과 결과를 여기에 보여 줘요.";
+  "예시 화면의 응답은 미리 정해져 있습니다.\n\n실제로 연결하면 **PC의 에이전트**가 메시지를 받아 작업하고, 진행 상황과 결과를 여기에 표시합니다.";
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const now = () => new Date().toISOString();
@@ -38,10 +38,10 @@ const CLAUDE_OPTIONS = {
 
 const COMMANDS = {
   claude: [
-    { name: "compact", note: "대화를 요약해 컨텍스트를 줄여요" },
-    { name: "review", note: "바뀐 코드를 검토해요" },
+    { name: "compact", note: "대화를 요약해 컨텍스트 축소" },
+    { name: "review", note: "변경된 코드 검토" },
   ],
-  codex: [{ name: "compact", note: "대화를 요약해 컨텍스트를 줄여요" }],
+  codex: [{ name: "compact", note: "대화를 요약해 컨텍스트 축소" }],
 };
 
 const FOLDERS = ["C:\\문서\\견적서", "C:\\문서\\블로그"];
@@ -90,7 +90,7 @@ const chats = {
       { role: "step", text: "Edit · 견적서.css" },
       {
         role: "agent",
-        text: "금액 칸과 합계 줄을 오른쪽으로 맞췄어요.\n\n- 품목 이름은 왼쪽 그대로예요\n- 인쇄할 때도 같은 정렬로 나와요\n\n화면이 깨지지 않는지 시험을 돌려 볼게요.",
+        text: "금액 칸과 합계 줄을 오른쪽으로 정렬했습니다.\n\n- 품목 이름은 왼쪽 정렬 유지\n- 인쇄할 때도 같은 정렬 적용\n\n화면이 깨지지 않는지 테스트를 실행하겠습니다.",
         time: ago(4),
       },
     ],
@@ -100,7 +100,7 @@ const chats = {
         kind: "permission",
         title: "Bash",
         detail: "npm test",
-        reason: "표 정렬을 바꾼 뒤 화면이 깨지지 않는지 확인해요",
+        reason: "정렬 변경 후 화면 표시 확인",
       },
     ],
   },
@@ -108,7 +108,7 @@ const chats = {
     status: "working",
     items: [
       { role: "me", text: "거실 리모델링 후기 글 제목을 골라 줘", time: ago(14) },
-      { role: "agent", text: "본문을 읽고 세 가지로 추렸어요. 하나를 골라 주세요.", time: ago(12) },
+      { role: "agent", text: "본문을 읽고 제목 후보 3개를 정리했습니다.", time: ago(12) },
     ],
     cards: [
       {
@@ -118,12 +118,12 @@ const chats = {
           {
             id: "title",
             header: "글 제목",
-            text: "어떤 제목으로 할까요?",
+            text: "사용할 제목",
             multi: false,
             options: [
-              { label: "18일 걸린 거실 공사, 무엇이 달라졌나", note: "기간을 앞에" },
-              { label: "34평 거실 리모델링 비용 공개", note: "비용을 앞에" },
-              { label: "창호부터 바꾼 이유", note: "순서를 앞에" },
+              { label: "거실 리모델링 18일 공정 기록", note: "공사 기간 중심" },
+              { label: "34평 거실 리모델링 비용 공개", note: "비용 중심" },
+              { label: "창호 공사를 먼저 진행한 이유", note: "공사 순서 중심" },
             ],
           },
         ],
@@ -250,7 +250,7 @@ class DemoSocket extends EventTarget {
         await done();
         return this.reply(chatMessage(key));
       case "stop":
-        chats[key].items.push({ role: "note", text: "멈췄어요" });
+        chats[key].items.push({ role: "note", text: "중지됨" });
         await done();
         return this.update(key, "idle");
       case "queue": {
@@ -292,14 +292,14 @@ class DemoSocket extends EventTarget {
     if (!card) return;
     if (card.kind === "question") {
       const picked = Object.values(choice).flat().join(", ");
-      chat.items.push({ role: "note", text: `답함 (${DEVICE}) · ${picked}` });
-      return this.work(key, "Edit · 거실 리모델링 후기.md", `글 제목을 「${picked}」로 바꿨어요.`);
+      chat.items.push({ role: "note", text: `답변함 (${DEVICE}) · ${picked}` });
+      return this.work(key, "Edit · 거실 리모델링 후기.md", `글 제목을 「${picked}」로 변경했습니다.`);
     }
     const denied = choice === "deny";
     chat.items.push({ role: "note", text: `${denied ? "거부" : "허용"} (${DEVICE}) · ${card.detail}` });
     return denied
-      ? this.work(key, "", "알겠어요. 시험은 돌리지 않았어요. 고친 정렬은 그대로 있어요.")
-      : this.work(key, "Bash · npm test", "시험을 모두 통과했어요. 견적서 표 정렬을 마쳤어요.");
+      ? this.work(key, "", "테스트를 실행하지 않았습니다. 수정한 정렬은 유지됩니다.")
+      : this.work(key, "Bash · npm test", "테스트를 모두 통과해 견적서 표 정렬을 완료했습니다.");
   }
 }
 

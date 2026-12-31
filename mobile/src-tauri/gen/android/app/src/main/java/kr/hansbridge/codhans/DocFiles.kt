@@ -165,7 +165,7 @@ object DocFiles {
     else MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
       ?: "application/octet-stream"
     return DocumentsContract.createDocument(resolver, parent, mime, name)
-      ?: throw IllegalStateException("이 폴더에는 새로 만들 수 없어요")
+      ?: throw IllegalStateException("새 항목을 만들 수 없는 폴더")
   }
 
   /** 제공자에 따라 이름을 바꾸면 주소도 바뀐다. 바뀐 주소를 돌려준다 */
